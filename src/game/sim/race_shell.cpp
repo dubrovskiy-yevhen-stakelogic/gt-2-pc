@@ -347,6 +347,15 @@ void RecordSector(SectorBoard& board, int32_t lapIndex, int32_t sector, int32_t 
     board.count[row] = int8_t(board.count[row] + 1);
 }
 
+void AwardFinishPoints(std::array<uint8_t, 6>& pointsRace, std::array<uint8_t, 6>& pointsTotal, const std::array<uint8_t, 6>& pointsByPosition, const int16_t* carOfPosition, int positions) {
+    pointsRace.fill(0);
+    for (int i = 0; i < positions && i < 6; i++) {
+        const int16_t car = carOfPosition[i];
+        if (car >= 0 && car < 6) pointsRace[size_t(car)] = pointsByPosition[size_t(i)];
+    }
+    for (size_t i = 0; i < 6; i++) pointsTotal[i] = uint8_t(pointsTotal[i] + pointsRace[i]); // 0x8005E67C
+}
+
 void InitPlayerResults(PlayerResults& r) { // 0x8005E2FC
     r.position = 0;
     r.lapNumber = 0;
@@ -448,14 +457,11 @@ void OnLapLine(ShellContext& ctx, int car, int32_t lap, int32_t lapTime, int32_t
                 s.endTimer = 0; // 0x8002A6F8: the race-end sequence starts
                 if (mode == 2 || mode == 11) {
                     int16_t byPosition[6] = {-1, -1, -1, -1, -1, -1};
-                    s.pointsRace.fill(0);
                     for (int i = 0; i < int(g.carCountShell); i++) {
                         const uint32_t p = uint32_t(int32_t(int8_t(BodyOf(ctx, i).racePosition)) - 1);
                         if (p < 6) byPosition[p] = int16_t(i);
                     }
-                    for (int i = 0; i < 6; i++)
-                        if (byPosition[i] >= 0) s.pointsRace[size_t(byPosition[i])] = g.pointsByPosition[size_t(i)];
-                    for (size_t i = 0; i < 6; i++) s.pointsTotal[i] = uint8_t(s.pointsTotal[i] + s.pointsRace[i]); // 0x8005E67C
+                    AwardFinishPoints(s.pointsRace, s.pointsTotal, g.pointsByPosition, byPosition, 6); // 0x8005E67C
                 }
             }
         } else {

@@ -364,7 +364,7 @@ std::vector<std::string> ApplyEventRace(EventPlan& p, career::CareerState& s, in
     }
     std::printf("points:");
     std::string points = "Points ";
-    for (size_t car = 0; car < p.grid.size(); car++) {
+    for (size_t car = 0; car < p.grid.size() && car < std::size(p.series.pointsTotal); car++) { // the points tables hold 6 car slots
         std::printf(" %s %d (+%d)%s", UnpackCarId(p.grid[car].carId).c_str(), p.series.pointsTotal[car], p.series.pointsRace[car], car == 0 ? " [player]" : "");
         points += " " + std::to_string(p.series.pointsTotal[car]);
     }

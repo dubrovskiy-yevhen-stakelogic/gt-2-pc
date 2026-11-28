@@ -52,10 +52,10 @@ uint32_t RandomIndex(uint32_t vsyncCounter, uint32_t count) { // 0x800597C4
 }
 
 RaceOutcome ApplyRaceResult(CareerRecord& r, GarageBlock& g, const PrizeBlock& prizes, int32_t position, int32_t resultIndex, uint32_t vsyncCounter) { // 0x80059A7C
-    if (position < 1 || position > 6) throw std::out_of_range("race result: position outside 1..6 (the original indexes the prize table with it)");
+    if (position < 1) throw std::out_of_range("race result: position below 1 (the original indexes the prize table with it)");
     RaceOutcome o;
     o.position = position;
-    o.prize = prizes.prize[position - 1];
+    o.prize = (position >= 1 && position <= 6) ? prizes.prize[position - 1] : 0; // the 6-entry prize table: above 6th pays nothing
     AddRaceStats(r, position);
     AddPrizeTotal(r, o.prize);
     SetResult(r, resultIndex, position);
@@ -70,7 +70,7 @@ RaceOutcome ApplyRaceResult(CareerRecord& r, GarageBlock& g, const PrizeBlock& p
 RaceOutcome ApplyChampionshipRace(CareerRecord& r, GarageBlock& g, const PrizeBlock& prizes, int32_t position) { // 0x80059704
     RaceOutcome o;
     o.position = position;
-    o.prize = prizes.prize[position - 1];
+    o.prize = (position >= 1 && position <= 6) ? prizes.prize[position - 1] : 0; // the 6-entry prize table: above 6th pays nothing
     AddRaceStats(r, position);
     AddPrizeTotal(r, o.prize);
     AddMoney(g, o.prize);

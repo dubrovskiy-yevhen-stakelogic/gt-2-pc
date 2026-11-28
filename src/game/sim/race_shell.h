@@ -316,6 +316,11 @@ void Finish(ShellContext& ctx, CarBody& body);
 void SectionState(ShellContext& ctx, CarBody& body, int32_t current, int32_t previous);
 // 0x8003C520: enters `time` of `car` at line `sector` of lap `lapIndex` into the board.
 void RecordSector(SectorBoard& board, int32_t lapIndex, int32_t sector, int32_t time, int32_t car);
+// The in-race points of a mode 2 / 11 finish (0x8005E67C's table write): clears `pointsRace`, then for the first
+// `positions` finishing positions (1-based in `carOfPosition`) stores `pointsByPosition[position - 1]` at the car's
+// entry, and adds the race points into `pointsTotal`. The points tables hold 6 car slots: a finisher at slot >= 6
+// or an empty position stores nothing there (places 7-12 earn no points).
+void AwardFinishPoints(std::array<uint8_t, 6>& pointsRace, std::array<uint8_t, 6>& pointsTotal, const std::array<uint8_t, 6>& pointsByPosition, const int16_t* carOfPosition, int positions);
 // 0x8005E2FC: clears a player's result record (run for both records by the race load 0x8001523C outside the attract
 // race): position / lap number / count 0, best lap number -1, every lap entry, the best and the pending entry cleared
 // (0x8005DD68: times -1), finish time -1.
