@@ -31,8 +31,7 @@ PlayerResults* ResultsOfRecord(ShellContext& ctx, const Car& record) {
     return nullptr;
 }
 int32_t GridDistance(const ShellCourse& course, int32_t slot) {
-    if (slot < 0 || slot >= int32_t(course.grid.distance.size())) throw std::runtime_error("race shell: grid slot outside the list");
-    return course.grid.distance[size_t(slot)];
+    return GridBoxDistance(course.grid, slot);
 }
 
 // 0x8005DD68: clears the pending lap entry.

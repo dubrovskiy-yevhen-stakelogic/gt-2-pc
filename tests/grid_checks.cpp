@@ -154,6 +154,18 @@ void CheckSectorBoardTwelveRows() {
     Check(board.count[0] == 12, "row capacity is twelve");
 }
 
+void CheckGridBoxExtrapolation() {
+    gt2::sim::RaceGridInfo g;
+    g.count = 9;
+    g.distance = {100, 200, 300, 1000, 1100, 1200, 1300, 1400, 1500}; // entries 0..2 lines, 3..8 the six car boxes
+    g.heading = {10, 20, 30, 100, 110, 120, 130, 140, 150};
+    Check(gt2::sim::GridBoxDistance(g, 3) == 1000, "a defined box distance comes from the list");
+    Check(gt2::sim::GridBoxDistance(g, 8) == 1500, "the player's box (slot 8) is raw");
+    Check(gt2::sim::GridBoxDistance(g, -1) == 600, "slot -1 continues the box step below entry 3"); // 1000 + (-1-3)*(1100-1000)
+    Check(gt2::sim::GridBoxDistance(g, -3) == 400, "slot -3 is the third synthetic box");
+    Check(gt2::sim::GridBoxHeading(g, -2) == 100, "synthetic boxes share the first box's heading");
+}
+
 } // namespace
 
 int main() {
@@ -163,6 +175,7 @@ int main() {
         CheckTwelveCarContact();
         CheckTwelveCarSimSetup();
         CheckSectorBoardTwelveRows();
+        CheckGridBoxExtrapolation();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

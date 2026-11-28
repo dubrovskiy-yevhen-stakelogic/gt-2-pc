@@ -509,7 +509,7 @@ void SuspensionPass(Car* cars, int count, uint8_t* scratch, const GroundGlobals&
             const int32_t lift = ResetLift(body.penaltyFrames, globals.rate, phase);
             if (LiftBodyToGround(body, lift)) {
                 if (phase == 2) {
-                    const int32_t target = globals.grid.heading.at(size_t(body.gridSlot));
+                    const int32_t target = GridBoxHeading(globals.grid, body.gridSlot);
                     const int32_t difference = AngleDifference(target, body.heading);
                     if (difference != 0) {
                         const int32_t step = MulLow(ScratchS32(scratch, 0), kResetHeadingRate) >> 16; // stepTime as left by the callers

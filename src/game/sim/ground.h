@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include "game/sim/car_body.h"
@@ -162,6 +163,22 @@ struct RaceGridInfo {
     std::vector<int32_t> distance;     // course distance of each slot (16.16 m)
     std::vector<int32_t> heading;      // heading of each slot (angle units)
 };
+
+// The grid-line boxes of a race: raw list entries for slots 0..count-1. Cars 9..11 of a 12-car race keep the
+// guest's `8 - carIndex` mapping (car_setup.cpp) and land on negative slots; their boxes continue the car-box
+// sequence below entry 3 at the box step (mechanical continuation, no polish — the 12-car grid mod's start-grid
+// non-goal).
+inline int32_t GridBoxDistance(const RaceGridInfo& grid, int32_t slot) {
+    if (slot >= 0) {
+        if (slot >= int32_t(grid.distance.size())) throw std::runtime_error("race shell: grid slot outside the list");
+        return grid.distance[size_t(slot)];
+    }
+    return grid.count > 4 ? grid.distance[3] + (slot - 3) * (grid.distance[4] - grid.distance[3]) : grid.distance[0];
+}
+
+inline int32_t GridBoxHeading(const RaceGridInfo& grid, int32_t slot) {
+    return slot >= 0 ? grid.heading.at(size_t(slot)) : grid.heading[size_t(grid.count > 3 ? 3 : 0)];
+}
 
 struct GroundGlobals {
     int32_t rate = 30;                 // 0x801C8570  simulation frames per second
