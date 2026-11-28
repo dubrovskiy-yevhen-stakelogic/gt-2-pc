@@ -19,27 +19,26 @@ struct ContactCorner {          // 0x14 bytes; index [buffer] = step parity (0x8
     int32_t y[2];                // along the heading
 };
 
-// The original keeps this state in global RAM (0x801C8608..0x801C90A0); laid out identically so that the
-// verification tool can run both on the same image.
+constexpr size_t kContactCars = 12, kContactSlots = 11; // 12 cars, each tracking the other 11
+
+// The original keeps this state in global RAM (0x801C8608..0x801C90A0) as 6 cars in 5 slots. The port's 12-car
+// layout no longer matches the guest image byte for byte; gt2verify compares cars 0..5 field-wise against the
+// guest image (fraction at 0x801C8608 + 0x008, corner 0x048, side 0x068, corners 0x138).
 struct CarContactState {
-    int32_t buffer;                          // 0x000 (0x801C8608) current step parity, flipped every step
-    uint8_t reserved004[4];
-    int16_t fraction[6][5];                  // 0x008 (0x801C8610) [car][other slot]: earliest crossing, 0x1000 = none
-    uint8_t reserved044[4];
-    uint8_t corner[6][5];                    // 0x048 (0x801C8650) crossing corner, 0xFF = none
-    uint8_t reserved066[2];
-    int8_t side[6][5];                       // 0x068 (0x801C8670) edge crossed: 0 front, 1 rear, 2 left, 3 right, -1 none
-    uint8_t reserved086[0x138 - 0x086];
-    ContactCorner corners[6][5][4];          // 0x138 (0x801C8740) [car][other slot][corner]
+    int32_t buffer;                          // 0x000 current step parity, flipped every step
+    int16_t fraction[kContactCars][kContactSlots]; // [car][other slot]: earliest crossing, 0x1000 = none
+    uint8_t corner[kContactCars][kContactSlots];   // crossing corner, 0xFF = none
+    int8_t side[kContactCars][kContactSlots];      // edge crossed: 0 front, 1 rear, 2 left, 3 right, -1 none
+    ContactCorner corners[kContactCars][kContactSlots][4]; // [car][other slot][corner]
 };
 #pragma pack(pop)
 
 static_assert(sizeof(ContactCorner) == 0x14);
-static_assert(offsetof(CarContactState, fraction) == 0x08);
-static_assert(offsetof(CarContactState, corner) == 0x48);
-static_assert(offsetof(CarContactState, side) == 0x68);
-static_assert(offsetof(CarContactState, corners) == 0x138);
-static_assert(sizeof(CarContactState) == 0x138 + 6 * 5 * 4 * 0x14);
+static_assert(offsetof(CarContactState, fraction) == 0x04);
+static_assert(offsetof(CarContactState, corner) == 0x10C);
+static_assert(offsetof(CarContactState, side) == 0x190);
+static_assert(offsetof(CarContactState, corners) == 0x214);
+static_assert(sizeof(CarContactState) == 0x214 + 12 * 11 * 4 * 0x14);
 
 // Cars take part in contact unless excluded or out of the race (0x800400CC, 0x800407A0).
 inline bool TakesPartInContact(const CarBody& body) { return body.contactType == 0 && body.aiLine != 4; }

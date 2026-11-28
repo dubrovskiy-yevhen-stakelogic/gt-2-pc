@@ -401,7 +401,7 @@ private:
     DriveStepWork work_{};
     std::array<GearRequest, kMaxCars> requests_{};
     int32_t deltas_[kMaxCars][4] = {};
-    std::vector<uint8_t> scratch_ = std::vector<uint8_t>(0x400); // the 1 KB scratchpad of the ground passes
+    std::vector<uint8_t> scratch_ = std::vector<uint8_t>(0x484); // the ground passes' scratchpad: +0x004 + car * 0x60 + wheel * 0x18 (ground.h), 12 cars end at 0x484
     PhysicsContext physics_;
     GroundGlobals groundGlobals_;
     RaceShell shell_;

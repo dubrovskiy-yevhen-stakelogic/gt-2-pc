@@ -251,7 +251,7 @@ RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_
 
 void RaceSim::Setup(const Track& track, const CourseExtras& extras, const SimConstants& constants, const RaceCourseData& courseData,
                     std::vector<CarParams> params, const std::vector<RaceSlot>& slots, const RaceShellOptions& shellOptions) {
-    if (slots.empty() || slots.size() > kMaxCars) throw std::runtime_error("race: 1 to 6 cars");
+    if (slots.empty() || slots.size() > kMaxCars) throw std::runtime_error("race: 1 to 12 cars");
     if (params.size() != slots.size()) throw std::runtime_error("race: one parameter record per slot");
     if (extras.chunks.size() != track.chunks.size()) throw std::runtime_error("race: course extras do not match the track");
     setupIdentity_ = std::make_shared<const uint8_t>(uint8_t(0));
@@ -374,8 +374,8 @@ int32_t HandicapGridOffset(uint8_t entryKind, int8_t handicap, uint8_t gameMode)
 
 void InitContactState(CarContactState& state) { // 0x8003FE8C
     for (int buffer = 0; buffer < 2; buffer++)
-        for (int car = 0; car < 6; car++)
-            for (int slot = 0; slot < 5; slot++) {
+        for (int car = 0; car < int(kMaxCars); car++)
+            for (int slot = 0; slot < int(kMaxCars) - 1; slot++) {
                 for (int corner = 0; corner < 4; corner++) {
                     ContactCorner& c = state.corners[car][slot][corner];
                     c.edgeFlags[buffer] = 0xF;

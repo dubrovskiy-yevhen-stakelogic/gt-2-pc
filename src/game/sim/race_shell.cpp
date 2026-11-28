@@ -114,13 +114,12 @@ bool HasFinished(const ShellContext& ctx, const CarBody& body) { // 0x80035714
 // ================================================================ race state / section machine
 
 void MarkContactCorners(CarContactState& contact, uint32_t car, uint32_t carCount) { // 0x8003FFDC
-    constexpr uint32_t kTableCars = 6; // the contact tables hold six cars
-    if (car >= kTableCars) throw std::runtime_error("race shell: car index outside the contact tables");
+    if (car >= kMaxCars) throw std::runtime_error("race shell: car index outside the contact tables");
     for (uint32_t parity = 0; parity < 2; parity++) {
         for (uint32_t slot = 0; slot + 1 < carCount; slot++)
             for (uint32_t corner = 0; corner < 4; corner++) contact.corners[car][slot][corner].edgeFlags[parity] = 0xF;
         for (uint32_t other = 0; other < carCount; other++) {
-            if (other == car || other >= kTableCars) continue;
+            if (other == car || other >= kMaxCars) continue;
             const uint32_t slot = car - (other <= car ? 1 : 0);
             for (uint32_t corner = 0; corner < 4; corner++) contact.corners[other][slot][corner].edgeFlags[parity] = 0xF;
         }

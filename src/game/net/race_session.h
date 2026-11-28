@@ -6,7 +6,7 @@
 #include "game/sim/race_sim.h"
 
 namespace gt2::net {
-constexpr size_t kSlots = sim::kMaxCars;
+constexpr size_t kSlots = 6; // the 12-car grid mod keeps net rooms at the stock 6 slots; net behaviour is unchanged (only the sim layouts grew)
 using PlayerId = uint32_t; // zero is a server-owned AI slot
 using Tick = uint32_t;
 using Inputs = std::array<sim::PadRecord, kSlots>;

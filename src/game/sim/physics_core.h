@@ -22,7 +22,8 @@
 // 0x68) or the car's scratchpad block (0x1F800004 + car * 0x90).
 namespace gt2::sim {
 
-constexpr size_t kMaxCars = 6;
+constexpr size_t kMaxCars = 12;
+static_assert(kMaxCars == kContactCars && kMaxCars == kDriveCars, "the contact and drive tables follow kMaxCars");
 
 // Curve objects of one car's data, resolved from the table objects (guest pointers) by the caller.
 struct CarCurves {

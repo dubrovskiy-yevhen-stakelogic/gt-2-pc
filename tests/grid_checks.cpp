@@ -3,10 +3,14 @@
 #include "game/career/championship.h"
 #include "game/career/results.h"
 #include "game/sim/race_shell.h"
+#include "game/sim/race_sim.h"
+#include "gt2formats/track.h"
 
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -66,12 +70,71 @@ void CheckFinishPointsSkipsUntrackedCars() {
     Check(pointsRace == std::array<uint8_t, 6>{0, 0, 0, 0, 0, 0}, "AwardFinishPoints stores nothing without finishers");
 }
 
+void CheckTwelveCarContact() {
+    std::array<gt2::sim::Car, 12> cars{};
+    for (size_t i = 0; i < cars.size(); i++) {
+        gt2::sim::CarBody& body = cars[i].body;
+        body.position[0] = int32_t(i % 4) * 0x4000; // a 4 m grid: beyond car length, every pair within 16 m
+        body.position[1] = int32_t(i / 4) * 0x4000;
+        body.heading = int16_t(i * 0x100);
+        for (int k = 0; k < 4; k++) {
+            body.footprint[0][k][0] = body.position[0] + ((k & 1) ? 0x800 : -0x800);
+            body.footprint[0][k][1] = body.position[1] + ((k & 2) ? 0x800 : -0x800);
+            body.footprint[1][k][0] = body.footprint[0][k][0];
+            body.footprint[1][k][1] = body.footprint[0][k][1];
+        }
+    }
+    gt2::sim::CarContactState state{};
+    gt2::sim::MarkContactCorners(state, 11, 12); // today throws "car index outside the contact tables" for car >= 6
+    Check(state.corners[11][0][0].edgeFlags[0] == 0xF, "MarkContactCorners accepts the 12th car");
+    Check(state.corners[5][10][3].edgeFlags[1] == 0xF, "MarkContactCorners marks the grown tables");
+    gt2::sim::UpdateCarProximity(state, cars.data(), 12);
+    gt2::sim::UpdateCarProximity(state, cars.data(), 12); // a standing grid: both step parities hold the same corners
+    gt2::sim::SweepCarPairs(state, cars.data(), 12);
+    gt2::sim::MoveContext context;
+    gt2::sim::ResolveCarContacts(context, state, cars.data(), 12);
+    for (int car = 0; car < 12; car++) {
+        for (int other = 0; other < 12; other++) {
+            if (other == car) continue;
+            const int slot = other < car ? other : other - 1;
+            const gt2::sim::ContactCorner& c = state.corners[car][slot][0];
+            Check(c.x[0] != 0 || c.y[0] != 0 || c.x[1] != 0 || c.y[1] != 0,
+                  "UpdateCarProximity records every other car's corners in the grown tables");
+        }
+    }
+}
+
+void CheckTwelveCarSimSetup() {
+    gt2::Track track{};
+    track.chunks.resize(1); // the car start queries the road surface of the car's chunk
+    gt2::sim::CourseExtras extras{};
+    extras.chunks.resize(1);
+    extras.grids.resize(1);
+    gt2::sim::SimConstants constants{};
+    gt2::sim::RaceCourseData courseData{};
+    courseData.sections[0].push_back({}); // the setup's car start walks an AI section list (0x800367AC)
+    std::vector<gt2::sim::CarParams> params(12);
+    std::vector<gt2::sim::RaceSlot> slots(13);
+    gt2::sim::RaceSim sim;
+    bool rejected = false;
+    try {
+        sim.Setup(track, extras, constants, courseData, params, slots);
+    } catch (const std::runtime_error& e) {
+        rejected = std::strcmp(e.what(), "race: 1 to 12 cars") == 0;
+    }
+    Check(rejected, "RaceSim::Setup rejects a 13-car grid");
+    slots.resize(12);
+    sim.Setup(track, extras, constants, courseData, params, slots);
+}
+
 } // namespace
 
 int main() {
     try {
         CheckPrizeAboveSixth();
         CheckFinishPointsSkipsUntrackedCars();
+        CheckTwelveCarContact();
+        CheckTwelveCarSimSetup();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {
