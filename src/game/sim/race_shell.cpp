@@ -52,7 +52,7 @@ void InitRaceState(ShellContext& ctx) { // 0x8003C3F4
     const ShellGlobals& g = *ctx.globals;
     s.raceClock = 0;
     for (uint32_t row = 0; row < 4; row++) {
-        for (uint32_t i = 0; i < 6; i++) s.board.times[row][i] = kNoTime;
+        for (uint32_t i = 0; i < std::size(s.board.times[0]); i++) s.board.times[row][i] = kNoTime;
         s.board.bestLap[row] = -1;
         s.board.count[row] = 0;
         s.board.shown[row] = 0;
@@ -323,9 +323,9 @@ void RecordSector(SectorBoard& board, int32_t lapIndex, int32_t sector, int32_t 
         return;
     }
     if (lapIndex != best) return; // 0x800156B0: an older lap (empty routine)
-    // Every car records every line once per lap, so a row never gets a 7th entry; the original would write it
-    // past the board into the contact tables (0x801C8608), which the port's layout cannot reproduce.
-    if (board.count[row] >= 6) throw std::runtime_error("race shell: a sector row already holds six entries");
+    // Every car records every line once per lap, so a row never gets a 13th entry; the guard keeps a broken race
+    // from corrupting what follows the board (the port's layout is not the guest image).
+    if (board.count[row] >= int8_t(std::size(board.times[0]))) throw std::runtime_error("race shell: a sector row already holds twelve entries");
     const int32_t count = board.count[row], shown = board.shown[row];
     int32_t at = count;
     if (count != shown) {

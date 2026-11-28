@@ -127,6 +127,33 @@ void CheckTwelveCarSimSetup() {
     sim.Setup(track, extras, constants, courseData, params, slots);
 }
 
+static int32_t BoardTime(const gt2::sim::SectorBoard& board, int row, int entry) { return board.times[row][entry]; }
+static int8_t BoardCar(const gt2::sim::SectorBoard& board, int row, int entry) { return board.car[row][entry]; }
+
+void CheckSectorBoardTwelveRows() {
+    gt2::sim::SectorBoard board{};
+    board.bestLap[0] = -1;
+    const int32_t arrivals[12] = {900, 100, 1200, 400, 1100, 200, 800, 300, 1300, 500, 700, 600};
+    const int32_t cars[12] = {5, 2, 11, 0, 8, 3, 10, 1, 7, 4, 9, 6};
+    for (int i = 0; i < 12; i++) gt2::sim::RecordSector(board, 0, 0, arrivals[i], cars[i]);
+    Check(board.count[0] == 12, "the sector board holds twelve arrivals on one row");
+    for (int i = 1; i < 12; i++)
+        Check(uint32_t(BoardTime(board, 0, i - 1)) < uint32_t(BoardTime(board, 0, i)), "sector entries sort by arrival time");
+    Check(BoardTime(board, 0, 0) == 100 && BoardCar(board, 0, 0) == 2, "the fastest arrival leads the row");
+    // Only the lead pairing is guaranteed: the guest's insert (0x8003C520) shifts the times and writes the car at
+    // the insertion slot, so shifted entries keep their time but not their car (verify_shell's SectorRec pins this).
+    Check(BoardTime(board, 0, 11) == 1300, "the slowest arrival closes the row");
+    bool rejected = false;
+    try {
+        gt2::sim::RecordSector(board, 0, 0, 2000, 3);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    Check(rejected, "a thirteenth arrival is rejected instead of corrupting the row");
+    for (int i = board.shown[0]; i < board.count[0]; i++) (void)BoardCar(board, 0, i); // the ShowGap walk over a full row
+    Check(board.count[0] == 12, "row capacity is twelve");
+}
+
 } // namespace
 
 int main() {
@@ -135,6 +162,7 @@ int main() {
         CheckFinishPointsSkipsUntrackedCars();
         CheckTwelveCarContact();
         CheckTwelveCarSimSetup();
+        CheckSectorBoardTwelveRows();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

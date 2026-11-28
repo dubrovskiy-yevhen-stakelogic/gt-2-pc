@@ -79,17 +79,18 @@ namespace gt2::sim {
 
 // ---------------------------------------------------------------- state as the original lays it out
 
-// Sector leaderboard 0x801C8580..0x801C8607: per line (the sector lines and, in row `startLineCount`, the lap
-// line) the arrival times of the cars on the latest lap, sorted, with the car of each entry. The gap of
-// every entry to the first is shown once (ShowGap 0x800155C4) when the frame loop notices new entries.
+// Sector leaderboard (guest 0x801C8580..0x801C8607): per line (the sector lines and, in row `startLineCount`, the
+// lap line) the arrival times of the cars on the latest lap, sorted, with the car of each entry. The gap of
+// every entry to the first is shown once (ShowGap 0x800155C4) when the frame loop notices new entries. The guest
+// keeps 6 entries per row; gt2verify compares the first 6 columns field-wise against its image.
 struct SectorBoard {
-    int32_t times[4][6];   // 0x801C8580  1/1000 s (359999999 = none)
-    int16_t bestLap[4];    // 0x801C85E0  lap index of the entries (-1 = none)
-    int8_t count[4];       // 0x801C85E8
-    int8_t shown[4];       // 0x801C85EC  entries already displayed
-    int8_t car[4][6];      // 0x801C85F0
+    int32_t times[4][12];  // 1/1000 s (359999999 = none)
+    int16_t bestLap[4];    // lap index of the entries (-1 = none)
+    int8_t count[4];
+    int8_t shown[4];       // entries already displayed
+    int8_t car[4][12];
 };
-static_assert(sizeof(SectorBoard) == 0x88);
+static_assert(sizeof(SectorBoard) == 0x100);
 
 // One lap of the player's result record (20 bytes).
 struct LapEntry {
