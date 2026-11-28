@@ -59,7 +59,22 @@ sim::RaceShellState LoadState(const uint8_t* ram) {
     s.holdInitial = Get<uint16_t>(ram, D(kHoldInitial));
     s.hold = Get<uint16_t>(ram, D(kHold));
     s.sinceFinish = Get<uint16_t>(ram, D(kSinceFinish));
-    std::memcpy(&s.board, ram + (D(kBoard) & 0x1FFFFF), sizeof(s.board));
+    { // the guest board has 6 columns; the port's columns 6..11 stay at kNoTime in 6-car runs
+        const GuestSectorBoard& gb = *reinterpret_cast<const GuestSectorBoard*>(ram + (D(kBoard) & 0x1FFFFF));
+        for (int row = 0; row < 4; row++) {
+            for (int i = 0; i < 6; i++) {
+                s.board.times[row][i] = gb.times[row][i];
+                s.board.car[row][i] = gb.car[row][i];
+            }
+            for (int i = 6; i < 12; i++) {
+                s.board.times[row][i] = sim::kNoTime;
+                s.board.car[row][i] = 0;
+            }
+            s.board.bestLap[row] = gb.bestLap[row];
+            s.board.count[row] = gb.count[row];
+            s.board.shown[row] = gb.shown[row];
+        }
+    }
     s.startTimer = Get<int16_t>(ram, D(kStartTimer));
     s.endTimer = Get<int16_t>(ram, D(kEndTimer));
     s.endTimerAux = Get<int16_t>(ram, D(kEndTimerAux));
@@ -89,7 +104,18 @@ void StoreState(uint8_t* ram, const sim::RaceShellState& s) {
     Put<uint16_t>(ram, D(kHoldInitial), s.holdInitial);
     Put<uint16_t>(ram, D(kHold), s.hold);
     Put<uint16_t>(ram, D(kSinceFinish), s.sinceFinish);
-    std::memcpy(ram + (D(kBoard) & 0x1FFFFF), &s.board, sizeof(s.board));
+    {
+        GuestSectorBoard& gb = *reinterpret_cast<GuestSectorBoard*>(ram + (D(kBoard) & 0x1FFFFF));
+        for (int row = 0; row < 4; row++) {
+            for (int i = 0; i < 6; i++) {
+                gb.times[row][i] = s.board.times[row][i];
+                gb.car[row][i] = s.board.car[row][i];
+            }
+            gb.bestLap[row] = s.board.bestLap[row];
+            gb.count[row] = s.board.count[row];
+            gb.shown[row] = s.board.shown[row];
+        }
+    }
     Put<int16_t>(ram, D(kStartTimer), s.startTimer);
     Put<int16_t>(ram, D(kEndTimer), s.endTimer);
     Put<int16_t>(ram, D(kEndTimerAux), s.endTimerAux);
@@ -357,7 +383,7 @@ struct Scenario {
         std::memcpy(At(ram, address), &r, sizeof(r));
     }
     void Board(uint8_t* ram) {
-        sim::SectorBoard b;
+        GuestSectorBoard b{};
         for (uint32_t row = 0; row < 4; row++) {
             const int32_t count = rng.Range(0, 5); // at most five: a sixth entry may be added (a seventh would overflow the board in the original)
             b.count[row] = int8_t(count);

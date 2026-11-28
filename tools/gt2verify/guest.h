@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "game/sim/ai_driver.h"
+#include "game/race_block.h"
 #include "gt2formats/exe_profile.h"
 #include "gt2formats/track.h"
 #include "guest/bus.h"
@@ -72,6 +73,59 @@ private:
 // Cars taking part in the dump's race: 0x800AF231 (the count every physics pass gets), set by main; 6 when the
 // byte is not plausible (attract race dumps have 6).
 inline uint32_t kCarCount = kMaxCars;
+
+// The guest's car-contact tables (0x801C8608..0x801C90A0): byte-exact replica of the original's 6-car layout. The
+// port's sim::CarContactState grew to 12 cars x 11 slots (the 12-car grid mod) and no longer overlays the image; the
+// contact rows compare cars 0..5 / slots 0..4 field-wise against this view (both layouts compress the other-car
+// index identically there: guest [car][slot] = port [car][slot]).
+#pragma pack(push, 1)
+struct GuestContactCorner {
+    uint8_t edgeFlags[2];        // bits: 8 = beyond the front edge, 4 = behind the rear, 2 = left of, 1 = right of; 0xF = out of range
+    uint8_t reserved2[2];
+    int32_t x[2];                // across, 1/4096 m
+    int32_t y[2];                // along the heading
+};
+struct GuestContactState {
+    int32_t buffer;                          // 0x000 (0x801C8608) current step parity
+    uint8_t reserved004[4];
+    int16_t fraction[6][5];                  // 0x008 (0x801C8610) [car][other slot]: earliest crossing, 0x1000 = none
+    uint8_t reserved044[4];
+    uint8_t corner[6][5];                    // 0x048 (0x801C8650) crossing corner, 0xFF = none
+    uint8_t reserved066[2];
+    int8_t side[6][5];                       // 0x068 (0x801C8670) edge crossed: 0 front, 1 rear, 2 left, 3 right, -1 none
+    uint8_t reserved086[0x138 - 0x086];
+    GuestContactCorner corners[6][5][4];     // 0x138 (0x801C8740) [car][other slot][corner]
+};
+#pragma pack(pop)
+static_assert(sizeof(GuestContactCorner) == 0x14);
+static_assert(offsetof(GuestContactState, fraction) == 0x08);
+static_assert(offsetof(GuestContactState, corner) == 0x48);
+static_assert(offsetof(GuestContactState, side) == 0x68);
+static_assert(offsetof(GuestContactState, corners) == 0x138);
+static_assert(sizeof(GuestContactState) == 0x138 + 6 * 5 * 4 * 0x14);
+
+// The guest's sector board (0x801C8580..0x801C8607): byte-exact replica of the original's 6-column board (the
+// port's sim::SectorBoard grew to 12 columns for the 12-car grid mod; rows compare the first 6 columns field-wise).
+#pragma pack(push, 1)
+struct GuestSectorBoard {
+    int32_t times[4][6];   // 0x801C8580  1/1000 s (359999999 = none)
+    int16_t bestLap[4];    // 0x801C85E0  lap index of the entries (-1 = none)
+    int8_t count[4];       // 0x801C85E8
+    int8_t shown[4];       // 0x801C85EC  entries already displayed
+    int8_t car[4][6];      // 0x801C85F0
+};
+#pragma pack(pop)
+static_assert(sizeof(GuestSectorBoard) == 0x88);
+
+// Projects the port's race block (raceblock::kSize, the 12-entry internal layout) into the guest's 6-entry block at
+// `guestBlock`: head and entries 0..5 keep their offsets, the name and the control tail move back to the guest's
+// 0x53C / 0x57C. Entries 6..11 have no guest counterpart and are dropped (the MtSetup / ArcadeBuild rows compare
+// the guest-comparable subset).
+inline void StoreGuestRaceBlock(uint8_t* guestBlock, const std::array<uint8_t, raceblock::kSize>& block) {
+    std::memcpy(guestBlock, block.data(), raceblock::kEntryBase + 6 * raceblock::kEntryStride); // head and entries 0..5
+    std::memcpy(guestBlock + 0x53C, block.data() + raceblock::kName, raceblock::kNameSize);
+    std::memcpy(guestBlock + 0x57C, block.data() + raceblock::kResultIndex, 0x10);
+}
 // The guest's scratchpad (0x1F800000, 1 KB) is the physics step's work area; compared like RAM.
 constexpr uint32_t kScratchSize = 0x400;
 

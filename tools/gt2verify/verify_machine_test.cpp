@@ -263,7 +263,7 @@ int VerifyMachineTest(Guest& guest, const std::vector<uint8_t>& pristine, std::m
             CareerState& s = At<CareerState>(ours.data(), kStateAddress);
             const MachineTestRace m = PrepareMachineTest(s, data, menu, infos, courses, name, At<TuneSheet>(ours.data(), D(kCarSheetAddress)), ourScratch.data(),
                                                          &At<TuneSheet>(ours.data(), D(kTuneSheetAddress)));
-            std::memcpy(ours.data() + (kRaceBlock & 0x1FFFFF), m.raceBlock.data(), m.raceBlock.size());
+            StoreGuestRaceBlock(ours.data() + (kRaceBlock & 0x1FFFFF), m.raceBlock);
             std::memcpy(ours.data() + (kSettingsBlock & 0x1FFFFF), m.settings.data(), m.settings.size());
             std::memcpy(ours.data() + (kSlot0Record & 0x1FFFFF), &m.params, sizeof(m.params));
             for (size_t k = 0; k < m.carNames.bytes.size(); k++)

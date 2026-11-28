@@ -7,7 +7,48 @@ namespace gt2::verify {
 namespace {
 constexpr uint32_t kStateBase = 0x801C8608u; // CarContactState in the original's RAM
 sim::Car* CarsOf(uint8_t* ram) { return reinterpret_cast<sim::Car*>(ram + (kCarBase & 0x1FFFFF)); }
-sim::CarContactState& StateOf(uint8_t* ram) { return *reinterpret_cast<sim::CarContactState*>(ram + (ContactBase() & 0x1FFFFF)); }
+GuestContactState& StateOf(uint8_t* ram) { return *reinterpret_cast<GuestContactState*>(ram + (ContactBase() & 0x1FFFFF)); }
+
+// The port runs on its own grown tables; the image keeps the guest's 6-car layout and the rows compare cars 0..5 /
+// slots 0..4 field-wise (both layouts compress the other-car index identically there: guest [car][slot] = port
+// [car][slot]; the port's extra rows are never touched by the 6-car calls).
+sim::CarContactState LoadContact(const GuestContactState& g) {
+    sim::CarContactState s{};
+    s.buffer = g.buffer;
+    for (int car = 0; car < 6; car++)
+        for (int slot = 0; slot < 5; slot++) {
+            s.fraction[car][slot] = g.fraction[car][slot];
+            s.corner[car][slot] = g.corner[car][slot];
+            s.side[car][slot] = g.side[car][slot];
+            for (int k = 0; k < 4; k++) {
+                s.corners[car][slot][k].edgeFlags[0] = g.corners[car][slot][k].edgeFlags[0];
+                s.corners[car][slot][k].edgeFlags[1] = g.corners[car][slot][k].edgeFlags[1];
+                s.corners[car][slot][k].x[0] = g.corners[car][slot][k].x[0];
+                s.corners[car][slot][k].x[1] = g.corners[car][slot][k].x[1];
+                s.corners[car][slot][k].y[0] = g.corners[car][slot][k].y[0];
+                s.corners[car][slot][k].y[1] = g.corners[car][slot][k].y[1];
+            }
+        }
+    return s;
+}
+
+void StoreContact(GuestContactState& g, const sim::CarContactState& s) {
+    g.buffer = s.buffer;
+    for (int car = 0; car < 6; car++)
+        for (int slot = 0; slot < 5; slot++) {
+            g.fraction[car][slot] = s.fraction[car][slot];
+            g.corner[car][slot] = s.corner[car][slot];
+            g.side[car][slot] = s.side[car][slot];
+            for (int k = 0; k < 4; k++) {
+                g.corners[car][slot][k].edgeFlags[0] = s.corners[car][slot][k].edgeFlags[0];
+                g.corners[car][slot][k].edgeFlags[1] = s.corners[car][slot][k].edgeFlags[1];
+                g.corners[car][slot][k].x[0] = s.corners[car][slot][k].x[0];
+                g.corners[car][slot][k].x[1] = s.corners[car][slot][k].x[1];
+                g.corners[car][slot][k].y[0] = s.corners[car][slot][k].y[0];
+                g.corners[car][slot][k].y[1] = s.corners[car][slot][k].y[1];
+            }
+        }
+}
 
 // Puts the cars close to each other with random headings so that corners fall inside other cars' frames.
 void ScatterCars(std::mt19937& rng, uint8_t* ram, size_t variant) {
@@ -43,7 +84,11 @@ int VerifyContact(Guest& guest, const std::vector<uint8_t>& pristine, std::mt199
             ScatterCars(rng, ram, variant);
             StateOf(ram).buffer = int32_t(rng() & 1);
         },
-        [&](uint8_t* ram, uint8_t*, uint32_t) { sim::UpdateCarProximity(StateOf(ram), CarsOf(ram), int(kCarCount)); }, kCarCount);
+        [&](uint8_t* ram, uint8_t*, uint32_t) {
+            sim::CarContactState state = LoadContact(StateOf(ram));
+            sim::UpdateCarProximity(state, CarsOf(ram), int(kCarCount));
+            StoreContact(StateOf(ram), state);
+        }, kCarCount);
     Report("Proximity", 0x800400CCu, r.cases, r.mismatches, failures);
 
     // Pair sweep from random corner tables (both step parities).
@@ -52,11 +97,11 @@ int VerifyContact(Guest& guest, const std::vector<uint8_t>& pristine, std::mt199
         guest, pristine, 0x800407A0, {kCarBase}, 400,
         [&](uint8_t* ram, uint8_t*, uint32_t, size_t variant) {
             ScatterCars(rng, ram, variant);
-            sim::CarContactState& state = StateOf(ram);
+            GuestContactState& state = StateOf(ram);
             state.buffer = int32_t(rng() & 1);
             for (auto& perCar : state.corners)
                 for (auto& perOther : perCar)
-                    for (sim::ContactCorner& corner : perOther)
+                    for (auto& corner : perOther)
                         for (int buffer = 0; buffer < 2; buffer++) {
                             corner.edgeFlags[buffer] = uint8_t(rng() % 5 == 0 ? 0xF : rng() % 16);
                             corner.x[buffer] = int32_t(rng() % 0x8000) - 0x4000;
@@ -64,7 +109,9 @@ int VerifyContact(Guest& guest, const std::vector<uint8_t>& pristine, std::mt199
                         }
         },
         [&](uint8_t* ram, uint8_t*, uint32_t) {
-            sim::SweepCarPairs(StateOf(ram), CarsOf(ram), int(kCarCount));
+            sim::CarContactState state = LoadContact(StateOf(ram));
+            sim::SweepCarPairs(state, CarsOf(ram), int(kCarCount));
+            StoreContact(StateOf(ram), state);
             for (auto& row : StateOf(ram).fraction)
                 for (int16_t f : row) contacts += f != 0x1000;
         },
@@ -88,7 +135,7 @@ int VerifyContact(Guest& guest, const std::vector<uint8_t>& pristine, std::mt199
             const int32_t stepTime = 2184;
             std::memcpy(scratch, &stepTime, 4);
             ScatterCars(rng, ram, variant);
-            sim::CarContactState& state = StateOf(ram);
+            GuestContactState& state = StateOf(ram);
             for (uint32_t car = 0; car < kCarCount; car++) {
                 sim::CarBody& b = CarsOf(ram)[car].body;
                 if (variant % 4 != 0)
@@ -102,7 +149,9 @@ int VerifyContact(Guest& guest, const std::vector<uint8_t>& pristine, std::mt199
             }
         },
         [&](uint8_t* ram, uint8_t*, uint32_t) {
-            sim::ResolveCarContacts(context, StateOf(ram), CarsOf(ram), int(kCarCount));
+            sim::CarContactState state = LoadContact(StateOf(ram));
+            sim::ResolveCarContacts(context, state, CarsOf(ram), int(kCarCount));
+            StoreContact(StateOf(ram), state);
             for (uint32_t car = 0; car < kCarCount; car++) resolved += (CarsOf(ram)[car].body.contactFlags & 2) != 0;
         },
         kCarCount, 0, 0, ScratchIgnore{0, 0xD4}); // the original uses the scratchpad for its wall sweep and the two separation moves

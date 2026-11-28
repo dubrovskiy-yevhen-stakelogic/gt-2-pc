@@ -13,6 +13,42 @@ namespace {
 
 constexpr size_t kRamSize = 0x200000;
 
+// The guest's contact tables (0x801C8608): the dump image holds the original's 6-car x 5-slot layout, while the
+// port's CarContactState grew to 12 x 11 (the 12-car grid mod) — cars 0..5 map field-wise (gt2verify's
+// GuestContactState mirrors the same guest bytes).
+struct GuestContactState6 {
+    int32_t buffer;
+    uint8_t reserved004[4];
+    int16_t fraction[6][5];
+    uint8_t reserved044[4];
+    uint8_t corner[6][5];
+    uint8_t reserved066[2];
+    int8_t side[6][5];
+    uint8_t reserved086[0x138 - 0x086];
+    ContactCorner corners[6][5][4];
+};
+static_assert(sizeof(GuestContactState6) == 0x138 + 6 * 5 * 4 * 0x14);
+
+CarContactState ContactFromGuest(const GuestContactState6& g) {
+    CarContactState s{};
+    s.buffer = g.buffer;
+    for (int car = 0; car < 6; car++)
+        for (int slot = 0; slot < 5; slot++) {
+            s.fraction[car][slot] = g.fraction[car][slot];
+            s.corner[car][slot] = g.corner[car][slot];
+            s.side[car][slot] = g.side[car][slot];
+            for (int k = 0; k < 4; k++) {
+                s.corners[car][slot][k].edgeFlags[0] = g.corners[car][slot][k].edgeFlags[0];
+                s.corners[car][slot][k].edgeFlags[1] = g.corners[car][slot][k].edgeFlags[1];
+                s.corners[car][slot][k].x[0] = g.corners[car][slot][k].x[0];
+                s.corners[car][slot][k].x[1] = g.corners[car][slot][k].x[1];
+                s.corners[car][slot][k].y[0] = g.corners[car][slot][k].y[0];
+                s.corners[car][slot][k].y[1] = g.corners[car][slot][k].y[1];
+            }
+        }
+    return s;
+}
+
 // The dump's RAM. At / Get take US Simulation v1.2 addresses and translate them to the dump's build (the process-wide
 // address profile, gt2formats/exe_profile.h: identity for the Simulation build); AtP / GetP take pointers read from the
 // dump (already the build's addresses).
@@ -151,7 +187,8 @@ bool LoadRaceFromImage(std::span<const uint8_t> image, DumpRace& out, std::strin
     }
 
     const uint32_t carCount = ram.Get<uint8_t>(0x800AF231u);
-    for (uint32_t slot = 0; slot < carCount && slot < kMaxCars; slot++) {
+    constexpr uint32_t kGuestCars = 6; // the dump image holds the guest's six car records
+    for (uint32_t slot = 0; slot < carCount && slot < kGuestCars; slot++) {
         CarParams params;
         std::memcpy(&params, ram.At(0x801DE8BAu + slot * uint32_t(sizeof(CarParams))), sizeof(CarParams)); // 0x801C98E0 + 0x14FDA
         out.params.push_back(params);
@@ -159,7 +196,7 @@ bool LoadRaceFromImage(std::span<const uint8_t> image, DumpRace& out, std::strin
         std::memcpy(&car, ram.At(0x800A9688u + slot * uint32_t(sizeof(Car))), sizeof(Car));
         out.cars.push_back(car);
     }
-    std::memcpy(&out.contact, ram.At(0x801C8608u), sizeof(CarContactState));
+    out.contact = ContactFromGuest(*reinterpret_cast<const GuestContactState6*>(ram.At(0x801C8608u)));
     out.holdFrames = ram.Get<uint16_t>(0x800A9520u);
 
     // The shell's inputs of the derivations, as dumped (disc_data.h names the fields).

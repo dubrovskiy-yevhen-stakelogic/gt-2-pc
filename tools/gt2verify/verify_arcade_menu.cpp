@@ -157,7 +157,7 @@ int VerifyArcadeMenu(Guest& guest, const std::vector<uint8_t>& pristine, std::mt
                     bad++;
                     continue;
                 }
-                std::memcpy(At(ours.data(), kRaceBlockAddress), s.raceBlock.data(), s.raceBlock.size());
+                StoreGuestRaceBlock(At(ours.data(), kRaceBlockAddress), s.raceBlock);
                 std::memcpy(At(ours.data(), kSettingsAddress), s.settings.data(), s.settings.size());
                 for (size_t r = 0; r < s.records.size(); r++) // the records of the entries the build made (a mode-0 garage player's entry is empty)
                     if (s.raceBlock[0x5C + r * 0xD0 + 0x8E] != 0) std::memcpy(At(ours.data(), kRecordsAddress + uint32_t(r) * 0x1C0), &s.records[r], 0x1C0);
@@ -293,7 +293,7 @@ int VerifyArcadeMenu(Guest& guest, const std::vector<uint8_t>& pristine, std::mt
                     bad++;
                     continue;
                 }
-                std::memcpy(At(ours.data(), kRaceBlockAddress), s.raceBlock.data(), s.raceBlock.size());
+                StoreGuestRaceBlock(At(ours.data(), kRaceBlockAddress), s.raceBlock);
                 std::memcpy(At(ours.data(), kSettingsAddress), s.settings.data(), s.settings.size());
                 for (size_t r = 0; r < s.records.size(); r++) // the records of the entries the build made (a mode-0 garage player's entry is empty)
                     if (s.raceBlock[0x5C + r * 0xD0 + 0x8E] != 0) std::memcpy(At(ours.data(), kRecordsAddress + uint32_t(r) * 0x1C0), &s.records[r], 0x1C0);
