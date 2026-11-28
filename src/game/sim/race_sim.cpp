@@ -241,7 +241,7 @@ RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_
     if (slot >= track.startGrid.size()) throw std::runtime_error("race: grid slot out of range");
     GridPlacement grid;
     grid.pole = track.startGrid[0];
-    grid.position = track.startGrid[slot];
+    grid.position = StartGridPosition(track, slot);
     grid.startAngle = track.startAngle;
     grid.noseZ = noseZ;
     return PlaceOnGrid(track, course, grid);

@@ -200,6 +200,58 @@ TrackSceneryModel ReadSceneryModel(const Reader& r, size_t s) {
 
 } // namespace
 
+std::array<int32_t, 3> StartGridPosition(const Track& track, size_t slot) {
+    if (slot >= track.startGrid.size()) throw std::runtime_error("track: start grid slot outside the list");
+    const auto zero = [](const std::array<int32_t, 3>& p) { return p[0] == 0 && p[1] == 0 && p[2] == 0; };
+    const auto diff = [](const std::array<int32_t, 3>& a, const std::array<int32_t, 3>& b) {
+        return std::array<int32_t, 3>{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+    };
+    const auto add = [](const std::array<int32_t, 3>& a, const std::array<int32_t, 3>& b) {
+        return std::array<int32_t, 3>{a[0] + b[0], a[1] + b[1], a[2] + b[2]};
+    };
+    std::array<std::array<int32_t, 3>, 2> first{}, last{}, prev{};
+    std::array<size_t, 2> firstSlot{}, defined{};
+    for (size_t s = 0; s < track.startGrid.size(); s++) {
+        if (zero(track.startGrid[s])) continue;
+        const size_t c = s % 2;
+        if (defined[c] == 0) first[c] = track.startGrid[s], firstSlot[c] = s;
+        prev[c] = last[c];
+        last[c] = track.startGrid[s];
+        defined[c]++;
+    }
+    if (defined[0] < 2 && defined[1] < 2) throw std::runtime_error("track: start grid has fewer than two defined slots");
+    std::array<std::array<int32_t, 3>, 2> resolved{};
+    std::array<bool, 2> hasResolved{};
+    std::array<int32_t, 3> out{};
+    for (size_t s = 0; s <= slot; s++) {
+        const size_t c = s % 2, other = 1 - c;
+        std::array<int32_t, 3> value;
+        if (!zero(track.startGrid[s])) {
+            value = track.startGrid[s];
+        } else {
+            const size_t stepFrom = defined[c] >= 2 ? c : other;
+            const std::array<int32_t, 3> step = diff(last[stepFrom], prev[stepFrom]);
+            if (hasResolved[c]) {
+                value = add(resolved[c], step);
+            } else if (s != 0) {
+                value = resolved[other]; // the row partner (slot s - 1), resolved in slot order
+            } else if (!zero(track.startGrid[1])) {
+                value = track.startGrid[1]; // slot 0 mirrors slot 1
+            } else {
+                // Synthetic (no disc track needs it): the front row is empty - continue the chain backward.
+                const size_t rootFrom = defined[c] >= 1 ? c : other;
+                const size_t back = (firstSlot[rootFrom] - s) / 2;
+                value = {first[rootFrom][0] - step[0] * int32_t(back), first[rootFrom][1] - step[1] * int32_t(back),
+                         first[rootFrom][2] - step[2] * int32_t(back)};
+            }
+        }
+        resolved[c] = value;
+        hasResolved[c] = true;
+        out = value;
+    }
+    return out;
+}
+
 Track ParseTrack(std::span<const uint8_t> data) {
     Reader r{data};
     if (data.size() < 0x1A0 || std::memcmp(data.data(), "@(#)GT-PS", 9) != 0) throw std::runtime_error("track: bad magic");

@@ -185,6 +185,32 @@ void CheckSixCarPayloadTranslation() {
     Check(b[gt2::raceblock::kEntryBase + 6 * gt2::raceblock::kEntryStride] == 0, "entries 6..11 are zeroed");
 }
 
+void CheckStartGridContinuation() {
+    gt2::Track t;
+    // Two columns, rows one metre apart in -Z (16.16 m units); x = -/+0x4000.
+    for (int row = 0; row < 3; row++) {
+        t.startGrid[size_t(row) * 2 + 0] = {-0x4000, 0, -row * 0x10000};
+        t.startGrid[size_t(row) * 2 + 1] = {+0x4000, 0, -row * 0x10000};
+    }
+    Check(gt2::StartGridPosition(t, 2) == (std::array<int32_t, 3>{-0x4000, 0, -0x10000}), "a defined slot returns its stored position");
+    Check(gt2::StartGridPosition(t, 6) == (std::array<int32_t, 3>{-0x4000, 0, -0x30000}), "slot 6 continues the left column one row back");
+    Check(gt2::StartGridPosition(t, 7) == (std::array<int32_t, 3>{+0x4000, 0, -0x30000}), "slot 7 continues the right column one row back");
+    Check(gt2::StartGridPosition(t, 11) == (std::array<int32_t, 3>{+0x4000, 0, -0x50000}), "slot 11 is the third continued row on the right");
+    gt2::Track odd;
+    odd.startGrid[0] = {0, 0, -0x10000};                    // one column only: slots 0 and 2 defined
+    odd.startGrid[2] = {0, 0, -0x30000};
+    Check(gt2::StartGridPosition(odd, 4) == (std::array<int32_t, 3>{0, 0, -0x50000}), "a single defined column drives both columns");
+    Check(gt2::StartGridPosition(odd, 5) == (std::array<int32_t, 3>{0, 0, -0x50000}), "the empty column borrows the defined column's step");
+    gt2::Track empty;
+    bool threw = false;
+    try {
+        (void)gt2::StartGridPosition(empty, 0);
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    Check(threw, "a grid with fewer than two defined slots is a data error");
+}
+
 } // namespace
 
 int main() {
@@ -196,6 +222,7 @@ int main() {
         CheckSectorBoardTwelveRows();
         CheckGridBoxExtrapolation();
         CheckSixCarPayloadTranslation();
+        CheckStartGridContinuation();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {
