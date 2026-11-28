@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "game/race_block.h"
+
 namespace gt2 {
 
 constexpr uint32_t kRaceCaptureMagic = 0x31464352u; // "RCF1"
@@ -34,13 +36,14 @@ struct RaceCaptureFrame {
     std::array<uint8_t, kRaceCaptureStreamSize> stream{};               // player 1's replay stream object 0x801D5F84
 };
 // The race of a capture (side file <capture>.setup, written at the first race setup): the shell's race block 0x801D585C
-// (0x58C bytes: + 0x0A game mode, + 0x0D countdown, + 0x0F laps, car entries of 0xD0 bytes from + 0x5C: u32 car id,
+// translated into the port's internal layout (raceblock::kSize: + 0x0A game mode, + 0x0D countdown, + 0x0F laps, car entries of
+// raceblock::kEntryStride bytes from + raceblock::kEntryBase: u32 car id,
 // CarConfig at + 8, grid slot + 0x8D, kind + 0x8E) and the race settings block 0x801C98A0 (0x40 bytes). Addresses are
 // US Simulation v1.2's; the capture tool reads them at the build's addresses (gt2formats/exe_profile.h).
 constexpr uint32_t kRaceCaptureSetupMagic = 0x31534352u; // "RCS1"
 struct RaceCaptureSetup {
     uint32_t magic = kRaceCaptureSetupMagic;
-    std::array<uint8_t, 0x58C> raceBlock{};
+    std::array<uint8_t, raceblock::kSize> raceBlock{}; // translated from the guest's 6-entry layout by the writer
     std::array<uint8_t, 0x40> settings{};
 };
 // Game mode 6 (Time Trial / Rally / ghost) side file <capture>.ghost, one record per frame of a mode 6 race (same field /

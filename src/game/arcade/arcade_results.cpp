@@ -1,5 +1,7 @@
 #include "game/arcade/arcade_results.h"
 
+#include "game/race_block.h"
+
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -24,14 +26,14 @@ void SetCourseWinFlags(std::span<uint8_t> flags, int32_t record, int32_t bits) {
 }
 
 bool ApplyArcadeRaceResult(std::span<uint8_t> career, std::span<const uint8_t> raceBlock, int32_t place) { // 0x80050EF0 (1P)
-    if (career.size() < 0xB8 + 0x20 || raceBlock.size() < 0x58C) throw std::invalid_argument("arcade results: career / race block too short");
+    if (career.size() < 0xB8 + 0x20 || raceBlock.size() < raceblock::kSize) throw std::invalid_argument("arcade results: career / race block too short");
     const uint8_t mode = raceBlock[0x0A];
     if (mode == 0) throw std::invalid_argument("arcade results: a 2 player Battle result takes both places (ApplyBattleResult)");
     const bool roadRace = raceBlock[0x09] == 0 && mode == 4;
-    const int32_t record = int8_t(raceBlock[0x57E]);
+    const int32_t record = int8_t(raceBlock[raceblock::kRecord]);
     if (!roadRace || place - 1 != 0 || record < 0) return false;
     const uint8_t before = career[0xB8 + size_t(record < 32 ? record : 0)];
-    SetCourseWinFlags(career.subspan(0xB8), record, int8_t(raceBlock[0x57F]));
+    SetCourseWinFlags(career.subspan(0xB8), record, int8_t(raceBlock[raceblock::kRecordFlags]));
     return record < 32 && career[0xB8 + size_t(record)] != before;
 }
 

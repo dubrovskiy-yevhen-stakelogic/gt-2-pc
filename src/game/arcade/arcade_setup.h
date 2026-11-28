@@ -1,7 +1,7 @@
 #pragma once
 // The arcade menus' race build (GT2.OVL member 2 of US Arcade v1.1, SCUS_944.55 SHA-1 231f9dba7191b9ef915621662afdc40a7c66df95;
 // all addresses in this file are ARCADE v1.1 addresses): the selection the menus fill (RAM 0x801C3010, 0x2D4 bytes) becomes
-// the race block (0x801D52BC, 0x58C bytes), the settings block (0x801C9300, 0x40 bytes) and the six car records (0x801DE31A
+// the race block (0x801D52BC, 0x58C bytes in the guest; the port's internal block holds 12 entries — game/race_block.h), the settings block (0x801C9300, 0x40 bytes) and the six car records (0x801DE31A
 // + i x 0x1C0) through 0x80010C84, which calls the event race builder 0x80010554 (instruction-identical to the GT-mode
 // builder, Simulation ovl4 0x80010A30) with its opponent draw 0x80010238 (= Simulation 0x80010714), the racing-modification
 // repaint 0x800104A8 (= 0x80010984) and the saturation test 0x800100EC (= 0x800105C8). docs/research/arcade_disc.md
@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "game/career/garage.h"
+#include "game/race_block.h"
 #include "game/sim/car_setup.h"
 #include "gt2formats/arcade_data.h"
 #include "gt2formats/arcade_menu_data.h"
@@ -29,8 +30,7 @@ constexpr uint32_t kMenuRegionAddress = 0x801C2EB0u; // the race context 0x80010
 constexpr uint32_t kSelectionAddress = 0x801C3010u;  // the selection (0x2D4 bytes; ovl2 0x80011868 passes it to 0x80010C84)
 constexpr size_t kSelectionSize = 0x2D4;
 constexpr size_t kMenuRegionSize = (kSelectionAddress - kMenuRegionAddress) + kSelectionSize;
-constexpr uint32_t kRaceBlockAddress = 0x801D52BCu;   // Simulation 0x801D585C
-constexpr size_t kRaceBlockSize = 0x58C;
+constexpr uint32_t kRaceBlockAddress = 0x801D52BCu;   // Simulation 0x801D585C (the guest's 6-entry block; the port's block is raceblock::kSize)
 constexpr uint32_t kSettingsAddress = 0x801C9300u;    // Simulation 0x801C98A0
 constexpr uint32_t kRecordsAddress = 0x801DE31Au;     // Simulation 0x801DE8BA
 constexpr uint32_t kCareerAddress = 0x801C9340u;      // Simulation 0x801C98E0 (+0 language, +1..+8 the race option bytes)
@@ -52,9 +52,9 @@ struct Sel {
     static constexpr size_t kConfigA = 0x1C, kConfigB = 0x1C0, kConfigC = 0x244; // the player's configuration after the build (0x84 each)
     static constexpr size_t kCourseName = 0xB8;   // char[]: the course's display name
     static constexpr size_t kCourseId = 0x1B8;    // u32: the course id -> race block + 0x40 (0x8005E4A0)
-    static constexpr size_t kCourseRecord = 0x1BC; // s16: the course record number -> race block + 0x57E
+    static constexpr size_t kCourseRecord = 0x1BC; // s16: the course record number -> race block + 0xA5E (raceblock::kRecord)
     static constexpr size_t kGarageFlag = 0x2C8;  // u32: set by the build for a garage car (ovl3 then rebuilds the entries)
-    static constexpr size_t kWord2CC = 0x2CC;     // u32: 0 from GAME SELECTION (0x8001DABC); block + 0x588 bit 0 = (value != 1)
+    static constexpr size_t kWord2CC = 0x2CC;     // u32: 0 from GAME SELECTION (0x8001DABC); block + 0xA68 (raceblock::kFlags) bit 0 = (value != 1)
     static constexpr size_t kWord2D0 = 0x2D0;     // u32: the course selection's view pointer (0x80022D98)
 };
 
@@ -81,14 +81,14 @@ struct ArcadeSetupData {
 };
 
 struct ArcadeRaceSetup {
-    std::array<uint8_t, kRaceBlockSize> raceBlock{};
+    std::array<uint8_t, raceblock::kSize> raceBlock{};
     std::array<uint8_t, 0x40> settings{};
-    std::vector<sim::CarParams> records;                 // one per entry (race block + 0x5A)
+    std::vector<sim::CarParams> records;                 // one per entry (race block + 0x5A, raceblock::kCount)
     std::array<uint8_t, kMenuRegionSize> menuRegion{};   // RAM 0x801C2EB0.. after the build (the selection included)
 };
 
 // 0x80010C84(p1, p2, 0x801C3010) for the single-player Road Race (selection + 2 = 4) and Rally / Time Trial (mode 6: event
-// "ATT" of table 30, one entry, 100 laps, no countdown - the event's rolling start, block + 0x588 bit 0 = not Rally, + 0x53C =
+// "ATT" of table 30, one entry, 100 laps, no countdown - the event's rolling start, block + 0xA68 (raceblock::kFlags) bit 0 = not Rally, + 0xA1C (raceblock::kName) =
 // the name of the car of the career's course record 0x8005E674) with a car of the class lists (selection + 6 < 0).
 // `menuRegion` = RAM 0x801C2EB0.. before the build (the selection filled by the menus); `career` = the career block (at least
 // its first 9 bytes for mode 4: +0 language, +1..+8 copied to race block + 0..+7; mode 6 also reads the course records
@@ -119,12 +119,12 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
 //     the GARAGE CAR (its configuration and figures - the career's garage changes, the title's Save keeps it);
 //   0x800127AC(block, entry 0, grid (mode 6: 0 with the slot cleared; mode 4: -1 = the drawn entry's slot kept), kind 3,
 //     transmission (selection + 0x18), car, garage, index): slot + 0 model id, + 4 paint, + 8 the car's configuration with
-//     +0x7A |= 0x40, + 0x90 the model's name, block + 0x582 / + 0x584 = garage / index, record 0 = 0x800770BC with the GT tables.
+//     +0x7A |= 0x40, + 0x90 the model's name, block + 0xA62 / + 0xA64 (raceblock::kGarage / kGarageSlot) = garage / index, record 0 = 0x800770BC with the GT tables.
 // `gt` = the GT-mode data of the disc (tables of carparam/usa_gtmode_data.dat, .carinfoa, usa_gtmode_race.dat).
 void RebuildGarageEntry(ArcadeRaceSetup& setup, std::span<uint8_t> garageBlock, const career::CareerData& gt);
 // 0x8001290C for every mode: modes 4 / 6 as RebuildGarageEntry on the selected garage; mode 0 for each player i with a garage car
 // (Sel2P::kGarage + 2i >= 0; the same garage may serve both): 0x80011BE8(garage, index, rally) and 0x800127AC(block, entry i, grid i, kind
-// i + 3, transmission Sel2P + i, car, -1, -1) - entry i cleared, record i, block + 0x582 / + 0x584 = -1.
+// i + 3, transmission Sel2P + i, car, -1, -1) - entry i cleared, record i, block + 0xA62 / + 0xA64 (raceblock::kGarage / kGarageSlot) = -1.
 void RebuildGarageEntries(ArcadeRaceSetup& setup, std::array<std::span<uint8_t>, 2> garages, const career::CareerData& gt);
 
 // The menu entry's two numbers (ovl2 0x80011868: seed = VSync counter, 0x800839F0 twice).

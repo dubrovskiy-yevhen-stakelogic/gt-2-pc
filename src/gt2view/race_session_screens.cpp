@@ -129,7 +129,7 @@ int SessionNameView::Update(const MenuListPad* pad, bool) { // 0x8004A990 (the p
     if (r != NameEntry::kOk) return 0;
     sounds.push_back(3);
     keyboard.Close();
-    return 1; // the caller stores the record's name / car (0x8005E764 + 0x18 / + 0x14, race block + 0x53C)
+    return 1; // the caller stores the record's name / car (0x8005E764 + 0x18 / + 0x14, race block + 0xA1C (raceblock::kName))
 }
 
 // ---------------------------------------------------------------- the time rows

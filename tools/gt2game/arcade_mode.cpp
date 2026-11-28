@@ -215,10 +215,10 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
                            const std::string& course, arcade::ArcadeMenus& menus, const RaceMenuAssets* postAssets) {
     const std::unique_ptr<Panels> panels = LoadArcadeRacePanels(window.Renderer(), disc, vol);
     sim::GhostSession ghost; // one visit of the race overlay (0x8002F4B4 clears the reference once)
-    std::array<uint8_t, 0x58C> raceBlock = setup.raceBlock; // + 0x53C changes with a new record's name entry
+    std::array<uint8_t, raceblock::kSize> raceBlock = setup.raceBlock; // + raceblock::kName changes with a new record's name entry
     std::optional<RaceMenuAssets> sessionAssets;
     if (postAssets) sessionAssets = WithCoursePicture(*postAssets, vol, course);
-    const char* kind = raceBlock[0x588] & 1 ? "Time Trial" : "Rally";
+    const char* kind = raceBlock[raceblock::kFlags] & 1 ? "Time Trial" : "Rally";
     // The TIME TRIAL menu's memory-card rows (gt2view/race_card_screens.h): the arcade title's strings / executable in the
     // Simulation layout with the race menus' fonts, the course names of the row printer, the cards of --card / --card2.
     std::optional<TitleAssets> cardAssets;
@@ -268,8 +268,8 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
                     unsigned(r.newRecord));
         if (r.exit == RaceExit::kClosed || window.Closed()) return false;
         uint32_t carId = 0;
-        std::memcpy(&carId, raceBlock.data() + 0x5C, 4);
-        if (ghost.newBest) raceBlock[0x5C + 0xD0 + 0x8C] = 0; // 0x800125BC: the player's entry is the ghost's again (a loaded one replaced)
+        std::memcpy(&carId, raceBlock.data() + raceblock::kEntryBase, 4);
+        if (ghost.newBest) raceBlock[raceblock::kEntryBase + raceblock::kEntryStride + 0x8C] = 0; // 0x800125BC: the player's entry is the ghost's again (a loaded one replaced)
         if (std::memcmp(&written, &recordLap, sizeof written) != 0) { // the shell's copy through *(0x800A9524), during the race
             std::array<uint8_t, arcade::kCourseRecordLap> lap{};
             std::memcpy(lap.data(), &written, lap.size());
@@ -307,7 +307,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         in.newRecord = r.newRecord;
         std::memcpy(&in.courseRecord, record.data(), sizeof in.courseRecord);
         in.recordName = text(record.data() + 0x18, 12);
-        in.recordCar = text(raceBlock.data() + 0x53C, 0x40);
+        in.recordCar = text(raceBlock.data() + raceblock::kName, raceblock::kNameSize);
         in.slotCar = text(raceBlock.data() + 0xEC, 0x40);
         in.course = courseName;
         in.ghostOption = menus.Career()[0xB5];
@@ -316,10 +316,10 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         in.ghostLoaded = false; // 0x801D55AA: no ghost card manager
         {
             int16_t g = 0, gi = 0;
-            std::memcpy(&g, raceBlock.data() + 0x582, 2);
-            std::memcpy(&gi, raceBlock.data() + 0x584, 2);
-            // 0x8004C0B0 (Sim): race block + 0x582 = 0 the home garage (career + 0x3C74), 1 the guest's; the row is enabled when
-            // 0 <= + 0x584 < the garage's count (+ 0).
+            std::memcpy(&g, raceBlock.data() + raceblock::kGarage, 2);
+            std::memcpy(&gi, raceBlock.data() + raceblock::kGarageSlot, 2);
+            // 0x8004C0B0 (Sim): race block + 0xA62 (raceblock::kGarage) = 0 the home garage (career + 0x3C74), 1 the guest's; the row is enabled when
+            // 0 <= + 0xA64 (raceblock::kGarageSlot) < the garage's count (+ 0).
             int16_t n = -1;
             if (g == 0 || g == 1) n=int16_t(arcade::GarageCount(menus.GarageBlock(g)));
             in.garageCar = (g == 0 || g == 1) && gi >= 0 && gi < n; // "Settings ..." (CHANGE PARTS)
@@ -357,19 +357,19 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
             cards.slots = {shell::CardSlot{options.card1Path}, shell::CardSlot{options.card2Path}};
             std::memcpy(&cards.courseId, raceBlock.data() + 0x40, 4);
             auto ramBlock = [&]() { // 0x801D585C as the race left it: the ghost entry (0x800125BC), the record car's name (0x8004A990)
-                std::array<uint8_t, 0x58C> b = raceBlock;
-                if (ghost.entryHasLap && b[0x5C + 0xD0 + 0x8C] == 0) {
-                    std::copy(b.begin() + 0x5C, b.begin() + 0x5C + 0xD0, b.begin() + 0x5C + 0xD0);
-                    b[0x5C + 0xD0 + 0x8C] = 1;
-                    b[0x5C + 0xD0 + 0x8E] = 2;
+                std::array<uint8_t, raceblock::kSize> b = raceBlock;
+                if (ghost.entryHasLap && b[raceblock::kEntryBase + raceblock::kEntryStride + 0x8C] == 0) {
+                    std::copy(b.begin() + raceblock::kEntryBase, b.begin() + raceblock::kEntryBase + raceblock::kEntryStride, b.begin() + raceblock::kEntryBase + raceblock::kEntryStride);
+                    b[raceblock::kEntryBase + raceblock::kEntryStride + 0x8C] = 1;
+                    b[raceblock::kEntryBase + raceblock::kEntryStride + 0x8E] = 2;
                 }
-                if (r.newRecord == 1) std::copy(b.begin() + 0xEC, b.begin() + 0xEC + 0x40, b.begin() + 0x53C);
+                if (r.newRecord == 1) std::copy(b.begin() + 0xEC, b.begin() + 0xEC + raceblock::kNameSize, b.begin() + raceblock::kName);
                 return b;
             };
             cards.ghostPayload = [&]() { // 0x80072598
-                const std::array<uint8_t, 0x58C> b = ramBlock();
+                const std::array<uint8_t, raceblock::kSize> b = ramBlock();
                 ReplayGhostRecord g;
-                std::copy(b.begin() + 0x5C + 0xD0, b.begin() + 0x5C + 0x1A0, g.entry.begin());
+                std::copy(b.begin() + raceblock::kEntryBase + raceblock::kEntryStride, b.begin() + raceblock::kEntryBase + 2 * raceblock::kEntryStride, g.entry.begin());
                 std::memcpy(g.params.data(), &data.params[0], g.params.size()); // 0x801DEA7A = the player's 0x801DE8BA (0x800125BC)
                 std::copy(ghost.reference.begin(), ghost.reference.begin() + 0xE0, g.head.begin());
                 const size_t used = size_t(ghost.reference[0xE0 + 0x10] | ghost.reference[0xE0 + 0x11] << 8);
@@ -382,7 +382,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
             };
             cards.replayPayload = [&]() { // 0x800724F8 (0x80069948 in game mode 6)
                 ReplayPayload p;
-                const std::array<uint8_t, 0x58C> b = ramBlock();
+                const std::array<uint8_t, raceblock::kSize> b = ramBlock();
                 std::copy(b.begin(), b.end(), p.race.begin());
                 p.results6.resize(0xFC);
                 std::memcpy(p.results6.data(), &r.playerResults, 0xFC);
@@ -396,8 +396,8 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
             };
         }
         ArcadeCardContext* cardsIn = cardAssets ? &cards : nullptr;
-        // Settings ... (0xFB, CHANGE PARTS, gt2view/change_parts.h) for a garage car: race block + 0x582 (0 home, 1 guest) / + 0x584 the
-        // index, + 0x586 the power limit, + 0x588 the course flags. The page edits the sheet 0x8016E894 of the car (0x800173E8 of the
+        // Settings ... (0xFB, CHANGE PARTS, gt2view/change_parts.h) for a garage car: race block + 0xA62 (raceblock::kGarage) (0 home, 1 guest) / + 0xA64 (raceblock::kGarageSlot) the
+        // index, + 0xA66 (raceblock::kPowerLimit) the power limit, + 0xA68 (raceblock::kFlags) the course flags. The page edits the sheet 0x8016E894 of the car (0x800173E8 of the
         // garage car, career::LoadCarSheet) and 0x80056FF0 commits it into the race block's slot 0 (the next Try Again races it) and the
         // garage car (the career's home garage / the guest garage).
         ArcadePartsContext parts;
@@ -405,8 +405,8 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         std::unique_ptr<career::CareerData> partsData;
         std::vector<uint8_t> guest;
         int16_t garage = 0, garageIndex = 0;
-        std::memcpy(&garage, raceBlock.data() + 0x582, 2);
-        std::memcpy(&garageIndex, raceBlock.data() + 0x584, 2);
+        std::memcpy(&garage, raceBlock.data() + raceblock::kGarage, 2);
+        std::memcpy(&garageIndex, raceBlock.data() + raceblock::kGarageSlot, 2);
         auto garageBlock = [&]() -> std::span<uint8_t> {
             if (garage == 0) return menus.MutableGarageBlock(0);
             guest.assign(menus.GuestGarage().begin(), menus.GuestGarage().end());
@@ -431,8 +431,8 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
                 c.sheet = partsSheet.get();
                 c.data = partsData.get();
                 c.garageCar = &garageEntry;
-                std::memcpy(&c.powerLimit, raceBlock.data() + 0x586, 2);
-                std::memcpy(&c.restrictions, raceBlock.data() + 0x588, 2);
+                std::memcpy(&c.powerLimit, raceBlock.data() + raceblock::kPowerLimit, 2);
+                std::memcpy(&c.restrictions, raceBlock.data() + raceblock::kFlags, 2);
                 return c;
             };
             parts.commit = [&]() { // 0x80056FF0
@@ -464,17 +464,17 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         effects.reset();
         if (o.choice == ArcadeSessionOutcome::kClosed) return false;
         menus.MutableCareer()[0xB5] = o.ghostOption; // 0x801C9995 (the ghost option list)
-        if (o.named) { // 0x8004A990: the name buffer (edited in place), the record's name and car, race block + 0x53C = + 0xEC
+        if (o.named) { // 0x8004A990: the name buffer (edited in place), the record's name and car, race block + raceblock::kName = + 0xEC
             arcade::SetCareerName(menus.MutableCareer(), o.name);
             arcade::SetCourseRecordOwner(menus.MutableCareer(), courseIndex, carId);
-            std::copy(raceBlock.begin() + 0xEC, raceBlock.begin() + 0xEC + 0x40, raceBlock.begin() + 0x53C);
+            std::copy(raceBlock.begin() + 0xEC, raceBlock.begin() + 0xEC + raceblock::kNameSize, raceBlock.begin() + raceblock::kName);
         }
         if (!cards.loadedGhost.empty()) { // 0x8004A658 -> loop + 0x5D1; state 8: entry 1 = the loaded one, + 0x8C = 1, + 0x8D = 0, + 0x8E = 2
             const ReplayGhostRecord g = UnpackGhostRecord(cards.loadedGhost); // 0x80069D58
-            std::copy(g.entry.begin(), g.entry.end(), raceBlock.begin() + 0x5C + 0xD0);
-            raceBlock[0x5C + 0xD0 + 0x8C] = 1;
-            raceBlock[0x5C + 0xD0 + 0x8D] = 0;
-            raceBlock[0x5C + 0xD0 + 0x8E] = 2;
+            std::copy(g.entry.begin(), g.entry.end(), raceBlock.begin() + raceblock::kEntryBase + raceblock::kEntryStride);
+            raceBlock[raceblock::kEntryBase + raceblock::kEntryStride + 0x8C] = 1;
+            raceBlock[raceblock::kEntryBase + raceblock::kEntryStride + 0x8D] = 0;
+            raceBlock[raceblock::kEntryBase + raceblock::kEntryStride + 0x8E] = 2;
             std::copy(g.head.begin(), g.head.end(), ghost.reference.begin());
             std::fill(ghost.reference.begin() + 0xE0, ghost.reference.end(), uint8_t(0));
             std::copy(g.stream.begin(), g.stream.end(), ghost.reference.begin() + 0xE0);
@@ -485,7 +485,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         if (const char* dump = std::getenv("GT2_ARCADE_CAREER_DUMP")) { // dev aid: the career block (0x7C9C bytes) after the views and their write-backs
             if (std::FILE* f = std::fopen(dump, "wb")) {
                 std::fwrite(menus.Career().data(), 1, menus.Career().size(), f);
-                std::fwrite(raceBlock.data(), 1, raceBlock.size(), f); // then the race block (0x58C bytes)
+                std::fwrite(raceBlock.data(), 1, raceBlock.size(), f); // then the race block (raceblock::kSize bytes)
                 std::fclose(f);
                 std::printf("arcade: career and race block written to %s\n", dump);
             }
@@ -542,8 +542,8 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
         std::printf("arcade race ended (exit %d, finished %d, position %d, time %s)\n", int(r.exit), int(r.finished), r.position, FormatMs(r.finishTime).c_str());
         if (r.exit == RaceExit::kClosed || window.Closed()) return false;
         if (r.finished && menus.ApplyRaceResult(setup.raceBlock, r.position))
-            std::printf("arcade: course record %d won at level byte %u - career + 0xB8 flags now %02X\n", int(int8_t(setup.raceBlock[0x57E])), setup.raceBlock[0x57F],
-                        menus.Career()[0xB8 + size_t(uint8_t(setup.raceBlock[0x57E]))]);
+            std::printf("arcade: course record %d won at level byte %u - career + 0xB8 flags now %02X\n", int(int8_t(setup.raceBlock[raceblock::kRecord])), setup.raceBlock[raceblock::kRecordFlags],
+                        menus.Career()[0xB8 + size_t(uint8_t(setup.raceBlock[raceblock::kRecord]))]);
         if (!postAssets) return true; // the post-race views need the race overlay's assets (LoadArcadeRaceMenuAssets)
 
         std::optional<ReplayFile> replay;
@@ -1258,9 +1258,9 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
                         if (CourseFileId(c.file) == courseId) course = c.file;
                 std::printf("arcade race: event %s, course %s, %u lap(s), vsync %u, cars", reinterpret_cast<const char*>(setup.raceBlock.data() + 0x10), course.c_str(),
                             setup.raceBlock[0x0F], vsync);
-                for (size_t i = 0; i < setup.raceBlock[0x5A]; i++) {
+                for (size_t i = 0; i < setup.raceBlock[raceblock::kCount]; i++) {
                     uint32_t id;
-                    std::memcpy(&id, setup.raceBlock.data() + 0x5C + i * 0xD0, 4);
+                    std::memcpy(&id, setup.raceBlock.data() + raceblock::kEntryBase + i * raceblock::kEntryStride, 4);
                     std::printf(" %s", UnpackCarId(id).c_str());
                 }
                 std::printf(" (tyre table %d, transmission %u)\n", sel[arcade::Sel::kTyres] == 1 ? 33 : 32, sel[arcade::Sel::kTransmission]);

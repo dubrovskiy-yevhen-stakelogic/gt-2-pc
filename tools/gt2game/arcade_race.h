@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "game/race_block.h"
 #include "race_common.h"
 
 namespace gt2 {
@@ -38,11 +39,11 @@ void BuildArcadeRace(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, con
 // otherwise), grid slots, kinds and transmissions, and the settings block. Returns the car count.
 size_t LoadCaptureRace(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, const std::string& setupPath, const std::string& trackName, RaceOptions& options,
                        RaceData& data);
-// The same from a race block (0x58C bytes, the layout of 0x801D585C) and its settings block (0x40 bytes): the race the arcade
-// menus built (game/arcade/arcade_setup.h) or a capture's setup. `arcadeTables`: the car tables (usa_arcade_data.dat or the
+// The same from the port's race block (raceblock::kSize, game/arcade/arcade_setup.h) and its settings block (0x40 bytes): the race the arcade
+// menus built or a capture's setup (LoadCaptureRace translates the frozen guest layout). `arcadeTables`: the car tables (usa_arcade_data.dat or the
 // GT-mode data) when not the disc's own - the title's replays of arcade races on the Simulation disc (race block + 9 == 0:
 // 0x80010EDC loads the arcade data, 0x80076E04, before 0x800771AC builds the cars).
-size_t LoadRaceBlock(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, std::span<const uint8_t, 0x58C> raceBlock, std::span<const uint8_t, 0x40> eventSettings,
+size_t LoadRaceBlock(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, std::span<const uint8_t, gt2::raceblock::kSize> raceBlock, std::span<const uint8_t, 0x40> eventSettings,
                      const std::string& trackName, RaceOptions& options, RaceData& data, std::optional<bool> arcadeTables = std::nullopt);
 
 // --frames-compare of a game mode 6 capture (Time Trial / Rally): FramesCompare's car records (the player and the ghost) plus,

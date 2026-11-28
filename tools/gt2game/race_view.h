@@ -182,7 +182,7 @@ struct RaceFlow {
     uint32_t menuCarId = 0;
     int menuCarPaint = 0;
     // The TRANSMISSION bar (AT / MT; EXE bar 0x8006E1CC.., template 0x8005AC20 at (0xB0, 0x19A)) of the licence menu's Start
-    // (0x8004EEB0, always) and the event menu's Test Run / Start Race (0x80058108, when race block + 0x588 bit 3 is clear:
+    // (0x8004EEB0, always) and the event menu's Test Run / Start Race (0x80058108, when race block + 0xA68 (raceblock::kFlags) bit 3 is clear:
     // 0x80011F64 sets it from the garage car's + 0x98 bit 14, a gearbox of fewer than 3 gears): opens on the career's last
     // choice (`transmission` = garage + 0x401A, RAM 0x801D156E); a choice is written there and into race slot 0 + 0x8F
     // (0x801D5947: 0 AT, 1 MT). Null = no bar (the race keeps RaceOptions::manual). The event menu's Exit asks "Exit?"
@@ -206,7 +206,7 @@ struct RaceFlow {
     int machineTest = 0;
     std::function<std::unique_ptr<gt2::screens::PostRaceView>()> recordsView;
     // The race just ended (a finish or the pause's Exit; not a replay): 0x80017964 writes the player's dirt (RaceViewResult::
-    // playerDirt) into the race's garage car (+ 0xA2) when race block + 0x582 / + 0x584 are both >= 0.
+    // playerDirt) into the race's garage car (+ 0xA2) when race block + 0xA62 (raceblock::kGarage) / + 0xA64 (raceblock::kGarageSlot) are both >= 0.
     std::function<void(const RaceViewResult&)> raceEnded;
 };
 

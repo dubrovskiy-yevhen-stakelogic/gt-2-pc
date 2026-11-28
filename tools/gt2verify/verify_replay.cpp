@@ -111,7 +111,7 @@ int RaceCapture(const std::string& discPath, uint64_t to, const std::string& out
             // bytes, laps, the car entries with their configurations) and the settings block 0x801C98A0 (0x40) of the race.
             if (races == 0) {
                 RaceCaptureSetup setup;
-                std::memcpy(setup.raceBlock.data(), m.bus.Ram() + (D(0x801D585Cu) & 0x1FFFFF), setup.raceBlock.size());
+                setup.raceBlock = gt2::raceblock::BlockFromSixCarPayload(std::span<const uint8_t, 0x58C>(m.bus.Ram() + (D(0x801D585Cu) & 0x1FFFFF), 0x58C)); // the guest's 6-entry layout
                 std::memcpy(setup.settings.data(), m.bus.Ram() + (D(0x801C98A0u) & 0x1FFFFF), setup.settings.size());
                 if (std::FILE* s = std::fopen((outPath + ".setup").c_str(), "wb")) {
                     std::fwrite(&setup, sizeof setup, 1, s);

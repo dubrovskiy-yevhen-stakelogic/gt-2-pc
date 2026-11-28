@@ -2,6 +2,7 @@
 // points writer never stores outside the 6-entry car tables.
 #include "game/career/championship.h"
 #include "game/career/results.h"
+#include "game/race_block.h"
 #include "game/sim/race_shell.h"
 #include "game/sim/race_sim.h"
 #include "gt2formats/track.h"
@@ -166,6 +167,24 @@ void CheckGridBoxExtrapolation() {
     Check(gt2::sim::GridBoxHeading(g, -2) == 100, "synthetic boxes share the first box's heading");
 }
 
+void CheckSixCarPayloadTranslation() {
+    std::array<uint8_t, 0x58C> old{};
+    old[0x5A] = 6;
+    old[0x5C + 0x8D] = 5;                       // entry 0's grid byte
+    std::memcpy(old.data() + 0x53C, "CAR NAME", 8);
+    old[0x57C] = 0x34; old[0x57D] = 0x12;       // result index 0x1234
+    old[0x582] = 1;                             // garage
+    old[0x588] = 5;                             // flags
+    const auto b = gt2::raceblock::BlockFromSixCarPayload(old);
+    Check(b.size() == gt2::raceblock::kSize, "the internal block holds 12 entries");
+    Check(b[gt2::raceblock::kCount] == 6, "a payload race keeps its car count");
+    Check(b[gt2::raceblock::kEntryBase + 0x8D] == 5, "entries keep their bytes");
+    Check(std::memcmp(b.data() + gt2::raceblock::kName, "CAR NAME", 8) == 0, "the name moved to 0xA1C");
+    Check(b[gt2::raceblock::kResultIndex] == 0x34 && b[gt2::raceblock::kResultIndex + 1] == 0x12, "the control tail moved to 0xA5C");
+    Check(b[gt2::raceblock::kGarage] == 1 && b[gt2::raceblock::kFlags] == 5, "tail fields map one to one");
+    Check(b[gt2::raceblock::kEntryBase + 6 * gt2::raceblock::kEntryStride] == 0, "entries 6..11 are zeroed");
+}
+
 } // namespace
 
 int main() {
@@ -176,6 +195,7 @@ int main() {
         CheckTwelveCarSimSetup();
         CheckSectorBoardTwelveRows();
         CheckGridBoxExtrapolation();
+        CheckSixCarPayloadTranslation();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

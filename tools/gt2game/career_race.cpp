@@ -624,9 +624,9 @@ std::string SponsorCategoryOf(const ReplayFile& f) {
     return c;
 }
 
-// Race block + 0x57C .. + 0x58B (0x801D5DD8..) as the menus leave it: s16 result index, u8 + 0x580 the GTW flag (0x8001859C),
-// s16 + 0x582 player / + 0x584 garage slot (0x801D5DDE / 0x801D5DE0), s16 + 0x586 = the event info's power limit (0x800194FC:
-// info + 0x1E), u32 + 0x588 flags: bit 0 = !(info + 0x1C & 1) (0x80019578), bits 1..2 = info + 0x1C bits 7..8 when 1 or 2
+// Race block + 0xA5C .. + 0xA6B (0x801D5DD8.. in the guest) as the menus leave it: s16 result index, u8 + 0xA60 (raceblock::kGtw) the GTW flag (0x8001859C),
+// s16 + 0xA62 (raceblock::kGarage) player / + 0xA64 (raceblock::kGarageSlot) garage slot (0x801D5DDE / 0x801D5DE0), s16 + 0xA66 (raceblock::kPowerLimit) = the event info's power limit (0x800194FC:
+// info + 0x1E), u32 + 0xA68 (raceblock::kFlags) flags: bit 0 = !(info + 0x1C & 1) (0x80019578), bits 1..2 = info + 0x1C bits 7..8 when 1 or 2
 // (0x800195BC), bit 3 = the garage car's + 0x98 bit 14 (the race overlay's entry 0x80011F64). A licence test (ovl4 0x80010078):
 // - 1, -1, -1, flags 1. Captured: LJB00 / LJB06 "ffff0000 0000ffff ffff0000 01000000", CBM0001 "16000000 00000000 00000000
 // 01000000", GT30501 "77000000 00000000 01005802 01000000" (work/re/*/ram*.bin, card_b1_replay.mcd).
@@ -989,8 +989,8 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
     std::vector<uint8_t> scratch(0x400, 0);
     MachineTestRace m = PrepareMachineTest(s, data, menu, infos, courses, name, *sheet, scratch.data());
     career::GarageCar& car = s.garage.cars[s.garage.currentCar];
-    // The race overlay's entry 0x80011F64: race block + 0x588 bit 3 = the garage car's + 0x98 bit 14 (a gearbox of fewer than 3 gears).
-    if (car.powerFlags & 0x4000) m.raceBlock[0x588] = uint8_t(m.raceBlock[0x588] | 8);
+    // The race overlay's entry 0x80011F64: race block + 0xA68 (raceblock::kFlags) bit 3 = the garage car's + 0x98 bit 14 (a gearbox of fewer than 3 gears).
+    if (car.powerFlags & 0x4000) m.raceBlock[raceblock::kFlags] = uint8_t(m.raceBlock[raceblock::kFlags] | 8);
     std::printf("machine test %s (sub-mode %d): course %s, car %s, tag \"%s\"%s\n", name.c_str(), m.subMode, m.course.c_str(), UnpackCarId(car.modelId).c_str(),
                 m.tag.c_str(), m.dirt ? ", dirt tyres" : "");
     auto build = [&](RaceData& rd, RaceOptions& ro) {
@@ -1024,7 +1024,7 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
         return true;
     }
     SettingsScreen settings(car, data);
-    settings.SetRaceLimits(int16_t(m.raceBlock[0x586] | m.raceBlock[0x587] << 8), uint16_t(m.raceBlock[0x588] | m.raceBlock[0x589] << 8)); // CHANGE PARTS
+    settings.SetRaceLimits(int16_t(m.raceBlock[raceblock::kPowerLimit] | m.raceBlock[raceblock::kPowerLimit + 1] << 8), uint16_t(m.raceBlock[raceblock::kFlags] | m.raceBlock[raceblock::kFlags + 1] << 8)); // CHANGE PARTS
     RaceViewConfig view = ctx.view;
     view.hudMode = m.subMode;
     view.sponsorCategory = m.tag; // race block + 0x44 with + 9 = 1 ("0": no boards)
@@ -1044,10 +1044,10 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
         rd.sound[0].soundId = config.engineWord;
         rd.sound[0].exhaustByte = config.exhaustByte;
         rd.sound[0].turbo = (config.flags & 2) != 0;
-        std::memcpy(m.raceBlock.data() + 0x5C + 8, &config, sizeof(config));
+        std::memcpy(m.raceBlock.data() + raceblock::kEntryBase + 8, &config, sizeof(config));
     };
     flow.transmission = &s.garage.byte401A;                       // 0x801D156E: the TRANSMISSION bar of Start / Try Again (0x800589BC)
-    flow.transmissionDialog = (m.raceBlock[0x588] & 8) == 0;      // race block + 0x588 bit 3
+    flow.transmissionDialog = (m.raceBlock[raceblock::kFlags] & 8) == 0;      // race block + 0xA68 (raceblock::kFlags) bit 3
     flow.menuCarId = car.modelId;                                 // M + 0x241: race slot 0's car
     const int paint = CarPaintIndex(vol, car.modelId, uint8_t(car.paint));
     flow.menuCarPaint = paint;
@@ -1058,7 +1058,7 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
         return v;
     };
     std::array<uint8_t, 0x10> tail{};
-    std::copy(m.raceBlock.begin() + 0x57C, m.raceBlock.begin() + 0x58C, tail.begin());
+    std::copy(m.raceBlock.begin() + raceblock::kResultIndex, m.raceBlock.begin() + raceblock::kSize, tail.begin());
     flow.saveReplay = [&](const ReplayFile& replay, const sim::PlayerResults& results) { // "Save Replay ..." (code -2, view 0x8005B51C)
         ReplayFile f = replay;
         MenuRaceBlock(f, s);
@@ -1071,7 +1071,7 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
         lent.carId = flow.menuCarId, lent.paint = flow.menuCarPaint;
         RunSaveReplayScreen(*ctx.window, *ctx.panels, disc, vol, Panels::Screen::kSettings, f, rd.params[0], results, ctx.card1Path, ctx.card2Path, &tail, lent);
     };
-    flow.raceEnded = [&](const RaceViewResult& r) { // 0x80017964: race block + 0x582 = 0, + 0x584 = the garage index (both >= 0)
+    flow.raceEnded = [&](const RaceViewResult& r) { // 0x80017964: race block + 0xA62 (raceblock::kGarage) = 0, + 0xA64 (raceblock::kGarageSlot) = the garage index (both >= 0)
         car.wordA2 = r.playerDirt;
         rd.dirtLevel = r.playerDirt; // the next race's + 0x58 (0x80017784)
     };
@@ -1513,7 +1513,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         eventTail = EventRaceTail(plan->resultIndex, prefix == menu.prefixes[2], s.garage.currentCar, info, (car.powerFlags & 0x4000) != 0);
     }
     SettingsScreen settings(car, data);
-    // CHANGE PARTS reads the race block's + 0x586 (the event's power limit) and + 0x588 (course flags: bit 0 tarmac tyres, bits 1..2
+    // CHANGE PARTS reads the race block's + 0xA66 (raceblock::kPowerLimit, the event's power limit) and + 0xA68 (raceblock::kFlags, course flags: bit 0 tarmac tyres, bits 1..2
     // the aspiration rules) - the tail the menus leave (EventRaceTail, 0x80019578 / 0x800195BC / 0x800194FC).
     settings.SetRaceLimits(int16_t(eventTail[0xA] | eventTail[0xB] << 8), uint16_t(eventTail[0xC] | eventTail[0xD] << 8));
     uint32_t clock = ctx.seed;
@@ -1521,7 +1521,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
     for (int32_t race = 0; race < plan->races; race++) {
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, race, rd);
-        rd.dirtLevel = car.wordA2; // 0x80017784: race block + 0x58 = the garage car's + 0xA2 (+ 0x582 / + 0x584 >= 0)
+        rd.dirtLevel = car.wordA2; // 0x80017784: race block + 0x58 = the garage car's + 0xA2 (+ 0xA62 (raceblock::kGarage) / + 0xA64 (raceblock::kGarageSlot) >= 0)
         RaceOptions ro = ctx.race;
         ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
         RaceFlow flow;
@@ -1589,7 +1589,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             };
             flow.menuCarId = plan->grid[0].carId;
             flow.menuCarPaint = CarPaintIndex(vol, plan->grid[0].carId, uint8_t(plan->grid[0].paint));
-            // TRANSMISSION before Test Run / Start Race (0x80058108) unless race block + 0x588 bit 3: the race overlay's entry
+            // TRANSMISSION before Test Run / Start Race (0x80058108) unless race block + 0xA68 (raceblock::kFlags) bit 3: the race overlay's entry
             // 0x80011F64 copies the garage car's + 0x98 bit 14 there (0x800178E4: a gearbox of fewer than 3 gears).
             flow.transmission = &s.garage.byte401A;
             flow.transmissionDialog = (car.powerFlags & 0x4000) == 0;

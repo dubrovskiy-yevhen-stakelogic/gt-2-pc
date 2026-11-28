@@ -57,7 +57,7 @@ size_t LoadGhostRecordRace(const DiscImage& disc, const GtfsVolume& vol, const R
     std::memcpy(&courseId, record.race.data() + 0x40, 4);
     const std::string course = CourseNameOfId(vol, courseId);
     RaceData full;
-    LoadRaceBlock(disc, vol, std::span<const uint8_t, 0x58C>(record.race.data(), 0x58C), std::span<const uint8_t, 0x40>(settings.data(), 0x40), course, options, full,
+    LoadRaceBlock(disc, vol, raceblock::BlockFromSixCarPayload(std::span<const uint8_t, 0x58C>(record.race.data(), 0x58C)), std::span<const uint8_t, 0x40>(settings.data(), 0x40), course, options, full,
                   arcadeRace);
     data = ReplayRaceData(full); // 0x8001503C with 0x800A951C: the block's one entry
     // The lap ring as 0x80069AC4 leaves it: s16 laps kept (the s8 count), the lap buffers in recording order.

@@ -90,11 +90,11 @@ public:
     void AttachList();
 
     // Once Update returned 1: the row's code (M + 0x7C) - 0 Replay, 1 Test Run, 4 Start Race (both after the TRANSMISSION bar
-    // unless `noTransmission`: race block + 0x588 bit 3), 2 Exit (after "Exit?" Yes), -2 Save Replay, -3 Settings.
+    // unless `noTransmission`: race block + 0xA68 (raceblock::kFlags) bit 3), 2 Exit (after "Exit?" Yes), -2 Save Replay, -3 Settings.
     int Action() const { return action_; }
     int transmission = 0;
     uint8_t lastTransmission = 0;
-    bool noTransmission = false; // race block + 0x588 bit 3 (0x80011F64: the garage car's gearbox has fewer than 3 gears)
+    bool noTransmission = false; // race block + 0xA68 (raceblock::kFlags) bit 3 (0x80011F64: the garage car's gearbox has fewer than 3 gears)
     bool settingsChosen = false; // 0x801C90F4
     bool machineTest = false;    // race mode 7..9: the rows 0x8005D2B8 / offsets 0x8005D2E8 (drawn only; not run by gt2game)
     bool ghostOptions = false;   // race mode 10: seven rows (drawn only)

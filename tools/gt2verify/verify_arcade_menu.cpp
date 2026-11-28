@@ -48,7 +48,8 @@ template <typename T> T Get(const uint8_t* ram, uint32_t address) {
 
 const char* RegionOf(uint32_t address) {
     using namespace gt2::arcade;
-    if (address >= kRaceBlockAddress && address < kRaceBlockAddress + kRaceBlockSize) return "race block";
+    constexpr size_t kGuestRaceBlockSize = 0x58C; // the guest's race block (the port's internal block is raceblock::kSize)
+    if (address >= kRaceBlockAddress && address < kRaceBlockAddress + kGuestRaceBlockSize) return "race block";
     if (address >= kSettingsAddress && address < kSettingsAddress + 0x40) return "settings block";
     if (address >= kRecordsAddress && address < kRecordsAddress + 6 * 0x1C0) return "records";
     if (address >= kMenuRegionAddress && address < kSelectionAddress) return "race context";

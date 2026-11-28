@@ -11,7 +11,7 @@
 // after the press, then every 8). Triangle / square in the group selection leaves (commit, Update returns false).
 // As the event menu's "Settings ..." of the original, the screen opens with CHANGE PARTS (view 0x8005D1C0, gt2view/change_parts.h)
 // on the car's sheet: the parts' stages with the power / torque graph; its L1 switches here (view 0x8005D1E4), R1 here switches
-// back (-8); triangle / square on either leaves with the commit. The race block's restrictions of the page (+ 0x586 power limit, + 0x588 course flags) are the ones of
+// back (-8); triangle / square on either leaves with the commit. The race block's restrictions of the page (+ 0xA66 (raceblock::kPowerLimit) power limit, + 0xA68 (raceblock::kFlags) course flags) are the ones of
 // a tarmac race without a limit (0 / 1, as the Simulation dumps' race blocks) until the caller passes the event's (SetRaceLimits).
 #include <array>
 #include <cstdint>
@@ -47,7 +47,7 @@ public:
     // The page's frame (0x80047024 header + 0x80056810) full screen on the panels.
     void Draw(Panels& panels) const;
     bool Changed() const { return changed_; }
-    // The race block's + 0x586 (power limit) / + 0x588 (course flags) for CHANGE PARTS.
+    // The race block's + 0xA66 (raceblock::kPowerLimit, power limit) / + 0xA68 (raceblock::kFlags, course flags) for CHANGE PARTS.
     void SetRaceLimits(int16_t powerLimit, uint16_t flags) { powerLimit_ = powerLimit, raceFlags_ = flags; }
     // The effects (0x80060840 ids) of the last Update: the result code's (0x800574C0) and the slider's.
     std::vector<int> sounds;

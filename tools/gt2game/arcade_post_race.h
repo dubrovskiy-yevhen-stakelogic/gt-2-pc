@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "game/race_block.h"
 #include "game/shell/title_replay.h"
 #include "game/sim/race_shell.h"
 #include "game/shell/title_screens.h"
@@ -50,9 +51,9 @@ gt2::RaceMenuAssets LoadArcadeRaceMenuAssets(const gt2::DiscImage& disc, const g
 // 0x80029E80 and the race-end display 0x8002B11C = Simulation 0x8002B170, sub-mode 4; arcade_disc.md 17.7). Null (with the
 // reason printed) when the assets cannot be loaded: the race then runs without them.
 std::unique_ptr<Panels> LoadArcadeRacePanels(gt2view::SceneRenderer& renderer, const gt2::DiscImage& disc, const gt2::GtfsVolume& vol);
-// The names of the race-end display's rows: the race slots' names of the race block (Arcade 0x801D52BC + 0xEC + car x 0xD0 =
-// Simulation 0x801D5948 + car x 0xD0, the .carinfoa names the build wrote), `count` cars.
-std::vector<std::string> ArcadeRaceSlotNames(const std::array<uint8_t, 0x58C>& raceBlock, size_t count);
+// The names of the race-end display's rows: the race slots' names of the race block (Arcade 0x801D52BC + 0xEC + car x raceblock::kEntryStride =
+// Simulation 0x801D5948 + car x raceblock::kEntryStride, the .carinfoa names the build wrote), `count` cars.
+std::vector<std::string> ArcadeRaceSlotNames(const std::array<uint8_t, gt2::raceblock::kSize>& raceBlock, size_t count);
 
 struct ArcadePostRaceInput {
     bool finished = false;          // the player finished (results record +0 > 0): RESULTS is shown (0x80016D8C)
@@ -117,7 +118,7 @@ struct ArcadeSessionOutcome {
     enum Choice { kReplay, kTryAgain, kExit, kClosed } choice = kExit;
     uint8_t ghostOption = 1;     // career + 0xB5 as the ghost option list left it
     bool ghostLoaded = false;    // Load Ghost read a ghost (0x801D55AA): ArcadeCardContext::loadedGhost
-    bool named = false;          // ENTER YOUR NAME was confirmed: the record's name (+ 0x18) / car (+ 0x14) and race block + 0x53C
+    bool named = false;          // ENTER YOUR NAME was confirmed: the record's name (+ 0x18) / car (+ 0x14) and race block + 0xA1C (raceblock::kName)
     std::string name;
 };
 // The TIME TRIAL menu's memory-card rows (gt2view/race_card_screens.h): "Save Ghost ..." (0xFA -> view 0x8005B540), "Load

@@ -57,7 +57,7 @@ public:
     int Action() const { return action_; }
     int transmission = 0;          // the bar's choice (0x801D156E = 0x801D5947)
     uint8_t lastTransmission = 0;  // 0x801D156E: the bar opens on it (W + 0x501)
-    bool noTransmission = false;   // race block + 0x588 bit 3 (0x801D5DE4)
+    bool noTransmission = false;   // race block + 0xA68 (raceblock::kFlags) bit 3 (guest 0x801D5DE4)
     bool settingsChosen = false;   // 0x801C90F4
     void Close();
 

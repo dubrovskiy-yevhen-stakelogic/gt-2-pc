@@ -173,11 +173,11 @@ void FinishBuild(const ArcadeSetupData& d, std::span<uint8_t> region, std::span<
     StrCpy(region, ctx + 0x0E, CString(sel, Sel::kCourseName));
     Wr<uint16_t>(region, ctx + 0x08, Rd<uint16_t>(sel, Sel::kWord2CC));
     Wr<uint16_t>(region, ctx + 0x0A, uint16_t(int16_t(int8_t(sel[Sel::kMode]))));
-    Wr<uint16_t>(region, ctx + 0x0C, block[0x5A]);
+    Wr<uint16_t>(region, ctx + 0x0C, block[raceblock::kCount]);
     Wr<uint32_t>(region, ctx + 0x00, p1);
     Wr<uint32_t>(region, ctx + 0x04, p2);
-    for (size_t i = 0; i < block[0x5A]; i++) {
-        const size_t slot = 0x5C + i * 0xD0;
+    for (size_t i = 0; i < block[raceblock::kCount]; i++) {
+        const size_t slot = raceblock::kEntryBase + i * raceblock::kEntryStride;
         const size_t grid = block[slot + 0x8D];
         uint32_t carId = Rd<uint32_t>(block, slot);
         int32_t paint = Rd<int32_t>(block, slot + 4);
@@ -236,12 +236,12 @@ ArcadeRaceSetup BuildBattle(const ArcadeSetupData& d, ArcadeRaceSetup out, std::
     career::SetRaceEventName(block, d.menu.ImageString(kBattleEvent)); // 0x8005E458
     career::SetRaceCourse(block, Rd<uint32_t>(sel, Sel::kCourseId), d.courses); // 0x8005E4A0
     StrCpy(block, 0x44, event.tag);                                              // 0x8007807C(row + 0x94)
-    block[0x5A] = 2;
-    Wr<int16_t>(block, 0x582, -1);
-    Wr<int16_t>(block, 0x584, -1);
-    Wr<int16_t>(block, 0x586, 0);
-    block[0x580] = 0;
-    Wr<uint32_t>(block, 0x588, ((Rd<uint32_t>(block, 0x588) & ~1u) | (Rd<uint32_t>(sel, Sel::kWord2CC) != 1 ? 1u : 0u)) & ~6u);
+    block[raceblock::kCount] = 2;
+    Wr<int16_t>(block, raceblock::kGarage, -1);
+    Wr<int16_t>(block, raceblock::kGarageSlot, -1);
+    Wr<int16_t>(block, raceblock::kPowerLimit, 0);
+    block[raceblock::kGtw] = 0;
+    Wr<uint32_t>(block, raceblock::kFlags, ((Rd<uint32_t>(block, raceblock::kFlags) & ~1u) | (Rd<uint32_t>(sel, Sel::kWord2CC) != 1 ? 1u : 0u)) & ~6u);
     std::array<CarConfig, 2> local{};
     std::array<std::span<const uint8_t>, 2> garageCars{};
     bool garageFlag = false;
@@ -254,8 +254,8 @@ ArcadeRaceSetup BuildBattle(const ArcadeSetupData& d, ArcadeRaceSetup out, std::
             const CarInfoRecord& info = CarInfoOf(d.cars, car);
             const int16_t colour = Rd<int16_t>(sel, Sel2P::kColour + 2 * i);
             if (colour < 0 || size_t(colour) >= info.paintIds.size()) throw std::logic_error("arcade setup: colour index beyond the car's paints");
-            const size_t slot = 0x5C + i * 0xD0;
-            std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + 0xD0), uint8_t(0));
+            const size_t slot = raceblock::kEntryBase + i * raceblock::kEntryStride;
+            std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + raceblock::kEntryStride), uint8_t(0));
             block[slot + 0x8C] = 1;
             block[slot + 0x8D] = uint8_t(i);
             block[slot + 0x8E] = uint8_t(i + 3);
@@ -325,20 +325,20 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
         career::SetRaceEventName(block, event.name);        // 0x8005E458
         career::SetRaceCourse(block, Rd<uint32_t>(sel, Sel::kCourseId), d.courses); // 0x8005E4A0
         StrCpy(block, 0x44, event.tag);
-        block[0x5A] = 1;
-        Wr<int16_t>(block, 0x582, -1);
-        Wr<int16_t>(block, 0x584, -1);
-        Wr<int16_t>(block, 0x586, 0);
-        block[0x580] = 0;
-        Wr<uint32_t>(block, 0x588, (Rd<uint32_t>(block, 0x588) & ~7u) | (Rd<uint32_t>(sel, Sel::kWord2CC) != 1 ? 1u : 0u));
+        block[raceblock::kCount] = 1;
+        Wr<int16_t>(block, raceblock::kGarage, -1);
+        Wr<int16_t>(block, raceblock::kGarageSlot, -1);
+        Wr<int16_t>(block, raceblock::kPowerLimit, 0);
+        block[raceblock::kGtw] = 0;
+        Wr<uint32_t>(block, raceblock::kFlags, (Rd<uint32_t>(block, raceblock::kFlags) & ~7u) | (Rd<uint32_t>(sel, Sel::kWord2CC) != 1 ? 1u : 0u));
         // 0x8005E674: the course's record of the career (career + 0x218 + course index * 0x24); its +0x14 = the record car,
-        // whose name goes to + 0x53C (the ghost's name; "" = 0x800267B8 without a record).
+        // whose name goes to + 0xA1C (raceblock::kName, the ghost's name; "" = 0x800267B8 without a record).
         const uint32_t courseIndex = career::CourseIndexOfId(d.courses, Rd<uint32_t>(block, 0x40)); // 0x80060DC4
         const size_t recordAt = 0x218 + size_t(courseIndex) * 0x24;
         if (career.size() < recordAt + 0x18) throw std::invalid_argument("arcade setup: the time trial build reads the career's course record");
         const uint32_t recordCar = Rd<uint32_t>(career, recordAt + 0x14);
-        StrCpy(block, 0x53C, d.menu.ImageString(kEmptyString));
-        if (recordCar != 0) StrCpy(block, 0x53C, CarInfoOf(d.cars, recordCar).rawName); // 0x800609F8
+        StrCpy(block, raceblock::kName, d.menu.ImageString(kEmptyString));
+        if (recordCar != 0) StrCpy(block, raceblock::kName, CarInfoOf(d.cars, recordCar).rawName); // 0x800609F8
         if (fromGarage) { // no entry here: ovl3 makes it (RebuildGarageEntry); the local configuration = the garage car's
             CarConfig local;
             std::memcpy(&local, garageCar.data() + 8, sizeof(local));
@@ -351,7 +351,7 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
         const CarInfoRecord& info = CarInfoOf(d.cars, car);
         const int16_t colour = Rd<int16_t>(sel, Sel::kColour);
         if (colour < 0 || size_t(colour) >= info.paintIds.size()) throw std::logic_error("arcade setup: colour index beyond the car's paints");
-        const size_t slot = 0x5C;
+        const size_t slot = raceblock::kEntryBase;
         block[slot + 0x8C] = 1;
         block[slot + 0x8D] = 0;
         block[slot + 0x8E] = 3;
@@ -401,14 +401,14 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
     career::SetRaceEventName(block, event.name);                                   // 0x8005E458
     career::SetRaceCourse(block, CourseFileId(event.course), d.courses);           // 0x8005E500: by the course's name
     StrCpy(block, 0x44, event.tag);                                                // strcpy(block + 0x44, tag)
-    Wr<int16_t>(block, 0x57C, -1);
-    Wr<int16_t>(block, 0x582, -1);
-    Wr<int16_t>(block, 0x584, -1);
-    Wr<int16_t>(block, 0x586, 0);
-    block[0x580] = 0;
-    Wr<uint32_t>(block, 0x588, (Rd<uint32_t>(block, 0x588) | 1u) & ~6u);
+    Wr<int16_t>(block, raceblock::kResultIndex, -1);
+    Wr<int16_t>(block, raceblock::kGarage, -1);
+    Wr<int16_t>(block, raceblock::kGarageSlot, -1);
+    Wr<int16_t>(block, raceblock::kPowerLimit, 0);
+    block[raceblock::kGtw] = 0;
+    Wr<uint32_t>(block, raceblock::kFlags, (Rd<uint32_t>(block, raceblock::kFlags) | 1u) & ~6u);
     const size_t count = 6;
-    block[0x5A] = uint8_t(count);
+    block[raceblock::kCount] = uint8_t(count);
     uint32_t seed = vsync;
     std::vector<Entry> entries;
     if (!fromGarage) {
@@ -416,7 +416,7 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
         entries[0].opponent = 0; // the copy's +8 is cleared
     }
     for (size_t i = 0; i < count; i++) {
-        const size_t slot = 0x5C + i * 0xD0;
+        const size_t slot = raceblock::kEntryBase + i * raceblock::kEntryStride;
         const uint8_t kind = (i == 0 && !fromGarage) ? 3 : 1;
         uint32_t code = 0;
         if (i >= entries.size()) {
@@ -455,9 +455,9 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
     std::copy(named.settings.begin(), named.settings.end(), out.settings.begin());
     out.records.resize(count);
     for (size_t i = 0; i < count; i++) {
-        CarConfig config = ConfigOfSlot(block, 0x5C + i * 0xD0);
+        CarConfig config = ConfigOfSlot(block, raceblock::kEntryBase + i * raceblock::kEntryStride);
         career::BuildMenuRecord(d.data.Tables(), config, out.records[i]);
-        std::memcpy(block.data() + 0x5C + i * 0xD0 + 8, &config, sizeof(config));
+        std::memcpy(block.data() + raceblock::kEntryBase + i * raceblock::kEntryStride + 8, &config, sizeof(config));
     }
 
     // Back in 0x80010C84: the player's configuration, the mode's bytes, laps, course, record number, level byte.
@@ -466,11 +466,11 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
     else local = ConfigFromCarSpec(d.data.Tables(), spec, false);
     block[0x09] = 0;
     block[0x0A] = sel[Sel::kMode];
-    block[0x5A] = 6;
+    block[raceblock::kCount] = 6;
     block[0x0F] = sel[Sel::kLaps];
     career::SetRaceCourse(block, Rd<uint32_t>(sel, Sel::kCourseId), d.courses); // 0x8005E4A0
-    block[0x57E] = sel[Sel::kCourseRecord];
-    block[0x57F] = uint8_t(d.menu.levelBlockByte[size_t(level)]);
+    block[raceblock::kRecord] = sel[Sel::kCourseRecord];
+    block[raceblock::kRecordFlags] = uint8_t(d.menu.levelBlockByte[size_t(level)]);
     FinishBuild(d, region, sel, block, local, p1, p2, {garageCar, {}}, !garageCar.empty());
     return out;
 }
@@ -496,9 +496,9 @@ void TuneGarageCar(career::GarageCar& car, uint32_t word2cc, const career::Caree
 void GarageEntry(ArcadeRaceSetup& setup, size_t entry, int32_t grid, uint8_t kind, uint8_t transmission, const career::GarageCar& car, int16_t garage,
                  int16_t index, const career::CareerData& gt) {
     const std::span<uint8_t> block(setup.raceBlock);
-    const size_t slot = 0x5C + entry * 0xD0;
+    const size_t slot = raceblock::kEntryBase + entry * raceblock::kEntryStride;
     if (grid >= 0) {
-        std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + 0xD0), uint8_t(0));
+        std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + raceblock::kEntryStride), uint8_t(0));
         block[slot + 0x8C] = 1;
         block[slot + 0x8D] = uint8_t(grid);
     }
@@ -510,8 +510,8 @@ void GarageEntry(ArcadeRaceSetup& setup, size_t entry, int32_t grid, uint8_t kin
     uint8_t* const cfg = reinterpret_cast<uint8_t*>(&config);
     cfg[0x7A] = uint8_t(cfg[0x7A] | 0x40); // the GT-mode flag
     StrCpy(block, slot + 0x90, CarInfoOf(gt.cars, car.modelId).rawName);
-    Wr<int16_t>(block, 0x582, garage);
-    Wr<int16_t>(block, 0x584, index);
+    Wr<int16_t>(block, raceblock::kGarage, garage);
+    Wr<int16_t>(block, raceblock::kGarageSlot, index);
     if (setup.records.size() <= entry) setup.records.resize(entry + 1);
     career::BuildMenuRecord(gt.tables, config, setup.records[entry]); // 0x800770BC with the GT tables
     std::memcpy(block.data() + slot + 8, &config, sizeof(config));
@@ -569,9 +569,9 @@ void RebuildGarageEntry(ArcadeRaceSetup& setup, std::span<uint8_t> garageBlock, 
     career::StoreCarSheet(car, *sheet, gt.tables, career::BuildScratch{scratch.data()}); // 0x80011B0C
     // 0x800127AC(block, 0, grid, 3, transmission, car, garage, index)
     const std::span<uint8_t> block(setup.raceBlock);
-    const size_t slot = 0x5C;
+    const size_t slot = raceblock::kEntryBase;
     if (mode == 6) {
-        std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + 0xD0), uint8_t(0));
+        std::fill(block.begin() + std::ptrdiff_t(slot), block.begin() + std::ptrdiff_t(slot + raceblock::kEntryStride), uint8_t(0));
         block[slot + 0x8C] = 1;
         block[slot + 0x8D] = 0;
     }
@@ -583,8 +583,8 @@ void RebuildGarageEntry(ArcadeRaceSetup& setup, std::span<uint8_t> garageBlock, 
     uint8_t* const cfg = reinterpret_cast<uint8_t*>(&config);
     cfg[0x7A] = uint8_t(cfg[0x7A] | 0x40); // the GT-mode flag
     StrCpy(block, slot + 0x90, CarInfoOf(gt.cars, car.modelId).rawName);
-    Wr<int16_t>(block, 0x582, g);
-    Wr<int16_t>(block, 0x584, index);
+    Wr<int16_t>(block, raceblock::kGarage, g);
+    Wr<int16_t>(block, raceblock::kGarageSlot, index);
     if (setup.records.empty()) setup.records.resize(1);
     career::BuildMenuRecord(gt.tables, config, setup.records[0]); // 0x800770BC with the GT tables
     std::memcpy(block.data() + slot + 8, &config, sizeof(config));

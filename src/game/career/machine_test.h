@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "game/career/career_state.h"
+#include "game/race_block.h"
 #include "gt2formats/course_data.h"
 
 namespace gt2::career {
@@ -83,12 +84,12 @@ struct MachineTestCarNames {
 
 // Everything ovl4 0x80012C6C(name, sub-mode) prepares before the race overlay runs a machine test (0x80013628: result 2 with a
 // machine-test name, 0x8001861C; the day counter does NOT advance):
-//  - race block 0x801D585C (0x58C bytes, cleared): + 0 .. + 7 = career + 1 .. + 8, + 8 = 2, + 9 = 1, + 0xA = sub-mode, + 0xB = 5,
+//  - race block 0x801D585C (raceblock::kSize bytes here; the guest holds its 0x58C layout, cleared): + 0 .. + 7 = career + 1 .. + 8, + 8 = 2, + 9 = 1, + 0xA = sub-mode, + 0xB = 5,
 //    + 0xC = 0, + 0xD = 1 (countdown), + 0xE = 0, + 0xF = 1 lap, + 0x10 the event name (0x8005E548 of row + 0), + 0x20 / + 0x40 the
-//    course of row + 2 (0x80083004 -> 0x8005E590), + 0x44 the tag of row + 0x94, + 0x5A = 1 car, slot 0 = the current garage car
+//    course of row + 2 (0x80083004 -> 0x8005E590), + 0x44 the tag of row + 0x94, + 0x5A (raceblock::kCount) = 1 car, slot 0 = the current garage car
 //    (0x80011000(block, 0, -1, 3, 0, car, 0, index): + 0 model id, + 4 paint, + 8 configuration (flags | 0x40), + 0x8E = 3, + 0x8F
-//    = 0, + 0x90 the car's name; + 0x8C / + 0x8D stay 0), + 0x57C = -1, + 0x580 = 0, + 0x582 = 0 (player), + 0x584 = the garage
-//    index, + 0x586 = 0, + 0x588 = 1;
+//    = 0, + 0x90 the car's name; + 0x8C / + 0x8D stay 0), + 0xA5C (raceblock::kResultIndex) = -1, + 0xA60 (raceblock::kGtw) = 0, + 0xA62 (raceblock::kGarage) = 0 (player), + 0xA64 (raceblock::kGarageSlot) = the garage
+//    index, + 0xA66 (raceblock::kPowerLimit) = 0, + 0xA68 (raceblock::kFlags) = 1;
 //  - the settings block 0x801C98A0 = event row + 0x44 (0x40 bytes);
 //  - the garage car's race tyres (0x80018004(index, 0, 0x80019538(name))) and its parameter record (0x800771AC into
 //    0x801C98E0 + 0x14FDA);
@@ -98,7 +99,7 @@ struct MachineTestCarNames {
 struct MachineTestRace {
     std::string name;                        // "G400" / "G1000" / "GMAX"
     int subMode = kMachineTest400;
-    std::array<uint8_t, 0x58C> raceBlock{};  // 0x801D585C
+    std::array<uint8_t, raceblock::kSize> raceBlock{};  // 0x801D585C
     std::array<uint8_t, 0x40> settings{};    // 0x801C98A0
     sim::CarParams params{};                 // 0x801C98E0 + 0x14FDA: slot 0's record
     MachineTestCarNames carNames;            // 0x801D5FA0

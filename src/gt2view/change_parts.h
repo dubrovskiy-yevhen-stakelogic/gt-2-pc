@@ -35,9 +35,9 @@ namespace gt2::screens {
 int32_t SheetSlotRow(const career::TuneSheet& sheet, int32_t kind, int32_t stage);
 
 // What the page reads besides its tables: the sheet 0x8016E894 (the race car's, edited in place), the career data (the
-// record builder's tables), the garage car of the race block (+ 0x582 garage, + 0x584 index: 0x8005E874 decides whether
-// a stage > 0 is owned; null = no garage car: every stage > 0 disabled) and the race block's restrictions (+ 0x586 s16
-// power limit, 0x801D5DE2; + 0x588 flags 0x801D5DE4: bit 0 a tarmac course (tyres: the dirt stage 7 disabled, else only it),
+// record builder's tables), the garage car of the race block (+ 0xA62 (raceblock::kGarage) garage, + 0xA64 (raceblock::kGarageSlot) index: 0x8005E874 decides whether
+// a stage > 0 is owned; null = no garage car: every stage > 0 disabled) and the race block's restrictions (+ 0xA66 (raceblock::kPowerLimit) s16
+// power limit, guest 0x801D5DE2; + 0xA68 (raceblock::kFlags) flags guest 0x801D5DE4: bit 0 a tarmac course (tyres: the dirt stage 7 disabled, else only it),
 // bits 1..2: 1 no turbo kit / intercooler, 2 no NA tune-up).
 struct ChangePartsContext {
     career::TuneSheet* sheet = nullptr;

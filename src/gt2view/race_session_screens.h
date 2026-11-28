@@ -6,7 +6,7 @@
 //               replay) goes to the menu at once. Both start CD-DA track 8 (0x800481C8 -> EXE 0x80080F24(8, 1)).
 //   ENTER YOUR NAME (view 0x8005B0E4: 0x8004A920 / 0x8004A990 / 0x8004AAD8) the EXE keyboard (race_record_screens.h
 //               NameEntry, descriptor 0x8005AF68) on the career's name buffer + 0x7C8F; OK: the course record + 0x18 = the
-//               name, + 0x14 = car 0's id (race block + 0x5C), race block + 0x53C = the slot's car name (+ 0xEC).
+//               name, + 0x14 = car 0's id (race block + 0x5C (raceblock::kEntryBase)), race block + 0xA1C (raceblock::kName) = the slot's car name (+ 0xEC).
 //   SESSION RESULTS (view 0x8005B108: 0x8004AE08 / 0x8004B19C / 0x8004B530) the session's laps with their sector times
 //               (the best sector of the session and the best lap in the highlight colour), the session record (the best
 //               entry of the result record 0x801D5F58) and the course record (0x8005E764) with its car and name.
@@ -47,7 +47,7 @@ struct SessionInput {
     uint8_t newRecord = 0;            // 0x801D5DE9: the session set a new course record
     sim::LapEntry courseRecord{};     // 0x8005E764: the career's course record (time -1 = none) ...
     std::string recordName;           // ... + 0x18 (the name entered)
-    std::string recordCar;            // race block + 0x53C (the record car's name)
+    std::string recordCar;            // race block + 0xA1C (raceblock::kName, the record car's name)
     std::string slotCar;              // race block + 0xEC (the name of car 0's slot: the record car after a new record)
     std::string course;               // 0x801D587C (race block + 0x20)
     uint8_t ghostOption = 1;          // career + 0xB5

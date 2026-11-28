@@ -199,15 +199,15 @@ void StoreSettings(GarageCar& car, TuneSheet& s, const CarParamTables& t, BuildS
 // 0x80056FF0 as a whole: the race overlay's commit of its settings screens (sheet 0x8016E894). In the original's order:
 // the race record of the car rebuilt from the sheet's selected rows (0x8005F410 + 0x80077214; RAM 0x801DE8BA), the
 // builder's write-backs into the sheet's configuration (0x80077188: engine word, exhaust byte, flags), the
-// configuration copied into the race slot (race block + 0x64), then - when the race block names a garage (+0x582:
-// 0 the player's, 1 the guest's; slot index +0x584) - the figures of 0x8005F958 (record on the scratchpad) and the
+// configuration copied into the race slot (race block + 0x64), then - when the race block names a garage (+0xA62 (raceblock::kGarage):
+// 0 the player's, 1 the guest's; slot index +0xA64 (raceblock::kGarageSlot)) - the figures of 0x8005F958 (record on the scratchpad) and the
 // configuration into that garage slot (power / torque / weight / drive; bits 14..15 of the power word and 13..15
 // of the weight word kept), and in game mode 1 (race block + 0x0A) the whole sheet copied to the purchase sheet
 // 0x801DA4B8. Targets left null are not written (the caller decides which exist).
 struct SettingsCommit {
     sim::CarParams* raceRecord = nullptr;  // 0x801DE8BA (0x14FDA into the career block)
     CarConfig* raceSlotConfig = nullptr;   // 0x801D58C0 (race block 0x801D585C + 0x5C + 8)
-    GarageCar* garageCar = nullptr;        // garage (+0x582) slot (+0x584), null = none
+    GarageCar* garageCar = nullptr;        // garage (+0xA62 (raceblock::kGarage)) slot (+0xA64 (raceblock::kGarageSlot)), null = none
     TuneSheet* purchaseSheet = nullptr;    // 0x801DA4B8 (game mode 1 only)
 };
 constexpr uint32_t kSettingsRecordAddress = 0x801DE8BAu;

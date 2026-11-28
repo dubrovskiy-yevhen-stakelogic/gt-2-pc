@@ -352,11 +352,11 @@ std::unique_ptr<Panels> LoadArcadeRacePanels(gt2view::SceneRenderer& renderer, c
     }
 }
 
-std::vector<std::string> ArcadeRaceSlotNames(const std::array<uint8_t, 0x58C>& raceBlock, size_t count) {
+std::vector<std::string> ArcadeRaceSlotNames(const std::array<uint8_t, raceblock::kSize>& raceBlock, size_t count) {
     std::vector<std::string> names;
-    for (size_t car = 0; car < count && car < 6; car++) {
+    for (size_t car = 0; car < count && car < raceblock::kEntryCount; car++) {
         std::string n;
-        for (size_t o = 0xEC + car * 0xD0; o < raceBlock.size() && raceBlock[o] && n.size() < 0x40; o++) n.push_back(char(raceBlock[o]));
+        for (size_t o = 0xEC + car * raceblock::kEntryStride; o < raceBlock.size() && raceBlock[o] && n.size() < raceblock::kNameSize; o++) n.push_back(char(raceBlock[o]));
         names.push_back(n);
     }
     return names;

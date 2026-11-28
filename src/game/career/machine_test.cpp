@@ -130,7 +130,7 @@ MachineTestRace PrepareMachineTest(CareerState& s, const CareerData& d, const Ev
     const int16_t index = g.currentCar; // garage + 0x4018
     if (index < 0 || index >= g.count) throw std::runtime_error("the career has no current car (buy one first)");
 
-    std::array<uint8_t, 0x58C>& b = m.raceBlock; // 0x8008CE30(block, 0, 0x58C)
+    std::array<uint8_t, raceblock::kSize>& b = m.raceBlock; // 0x8008CE30(block, 0, 0x58C in the guest)
     b.fill(0);
     const uint8_t* career = reinterpret_cast<const uint8_t*>(&s);
     for (size_t k = 0; k < 8; k++) b[k] = career[1 + k]; // lwl / lwr of career + 1 and + 5
@@ -143,15 +143,15 @@ MachineTestRace PrepareMachineTest(CareerState& s, const CareerData& d, const Ev
     SetRaceCourse(b, CourseFileId(event.course), courseInfo);          // 0x8005E5F0 -> 0x80083004 -> 0x8005E590
     CopyString(b.data() + 0x44, event.tag);                            // strcpy(block + 0x44, string of row + 0x94)
     b[0x0B] = 5;
-    PutLe16(b.data() + 0x57C, 0xFFFF);
-    PutLe16(b.data() + 0x582, 0xFFFF);
-    PutLe16(b.data() + 0x584, 0xFFFF);
+    PutLe16(b.data() + raceblock::kResultIndex, 0xFFFF);
+    PutLe16(b.data() + raceblock::kGarage, 0xFFFF);
+    PutLe16(b.data() + raceblock::kGarageSlot, 0xFFFF);
     b[0x0C] = 0;
     b[0x0F] = 1;
-    b[0x5A] = 1;
-    PutLe16(b.data() + 0x586, 0);
-    b[0x580] = 0;
-    PutLe32(b.data() + 0x588, (Le32(b.data() + 0x588) | 1u) & ~6u);
+    b[raceblock::kCount] = 1;
+    PutLe16(b.data() + raceblock::kPowerLimit, 0);
+    b[raceblock::kGtw] = 0;
+    PutLe32(b.data() + raceblock::kFlags, (Le32(b.data() + raceblock::kFlags) | 1u) & ~6u);
     std::copy(event.settings.begin(), event.settings.end(), m.settings.begin()); // row + 0x44 .. + 0x84 -> 0x801C98A0
     m.course = event.course;
     m.tag = event.tag;
@@ -163,7 +163,7 @@ MachineTestRace PrepareMachineTest(CareerState& s, const CareerData& d, const Ev
 
     // 0x80011000(block, 0, -1, 3, 0, garage car, 0, index): slot 0 (not cleared: grid -1).
     const GarageCar& car = g.cars[index];
-    uint8_t* slot = b.data() + 0x5C;
+    uint8_t* slot = b.data() + raceblock::kEntryBase;
     slot[0x8E] = 3;
     slot[0x8F] = 0;
     PutLe32(slot, car.modelId);
@@ -172,8 +172,8 @@ MachineTestRace PrepareMachineTest(CareerState& s, const CareerData& d, const Ev
     uint8_t* const cfg = reinterpret_cast<uint8_t*>(&config);
     cfg[0x7A] = uint8_t(cfg[0x7A] | 0x40);
     CopyString(slot + 0x90, CarName(d, Le32(slot)));
-    PutLe16(b.data() + 0x582, 0);
-    PutLe16(b.data() + 0x584, uint32_t(uint16_t(index)));
+    PutLe16(b.data() + raceblock::kGarage, 0);
+    PutLe16(b.data() + raceblock::kGarageSlot, uint32_t(uint16_t(index)));
     BuildMenuRecord(d.tables, config, m.params); // 0x800771AC(slot + 8, 0x801C98E0 + 0x14FDA)
     std::memcpy(slot + 8, &config, sizeof(config));
 

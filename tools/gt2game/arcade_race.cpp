@@ -144,15 +144,12 @@ size_t LoadCaptureRace(const DiscImage& disc, const GtfsVolume& vol, const std::
     return LoadRaceBlock(disc, vol, setup.raceBlock, setup.settings, trackName, options, data);
 }
 
-size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<const uint8_t, 0x58C> raceBlock, std::span<const uint8_t, 0x40> eventSettings,
+size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<const uint8_t, raceblock::kSize> raceBlock, std::span<const uint8_t, 0x40> eventSettings,
                      const std::string& trackName, RaceOptions& options, RaceData& data, std::optional<bool> arcadeTables) {
-    RaceCaptureSetup setup;
-    std::copy(raceBlock.begin(), raceBlock.end(), setup.raceBlock.begin());
-    std::copy(eventSettings.begin(), eventSettings.end(), setup.settings.begin());
-    const uint8_t* block = setup.raceBlock.data();
+    const uint8_t* block = raceBlock.data();
     const sim::ShellState shell = ShellOfRaceBlock(block);
     std::array<uint8_t, kLicenseSettingsSize> settings{};
-    std::copy(setup.settings.begin(), setup.settings.end(), settings.begin());
+    std::copy(eventSettings.begin(), eventSettings.end(), settings.begin());
     // 0x8003C12C: the race load rewrites the settings of the mode (2 player Battle: Slow Car Boost = race block + 7, Tire Damage =
     // + 3) and enables the catch-up (race_sim.h RaceLoadSettings); the other modes' blocks of the menus are left as they are.
     const bool catchUp = sim::RaceLoadSettings(block[0x0A], block[0x03], block[0x07], settings);
@@ -164,18 +161,18 @@ size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<con
     const bool arcade = arcadeTables ? *arcadeTables : ArcadeFlow();
     const CarParamTables tables = arcade ? ArcadeData::Load(vol).Tables() : CarParamTables::Load(vol);
     const CarInfoDirectory cars = CarInfoDirectory::Load(vol);
-    size_t count = block[0x5A];
+    size_t count = block[raceblock::kCount];
     if (count == 0 || count > sim::kMaxCars) throw std::runtime_error("capture setup: bad car count");
     // Game mode 6 (Time Trial / Rally, the "ATT" event): 0x8001503C races two cars - entry 1 is the ghost (kind 2), a copy of
     // the player's entry unless it holds the lap of a previous race (its byte + 0x8C), with the player's parameter record.
-    std::array<uint8_t, 0xD0> ghostEntry{};
+    std::array<uint8_t, raceblock::kEntryStride> ghostEntry{};
     const bool mode6 = block[0x0A] == 6;
     if (mode6) {
-        const uint8_t* player = block + 0x5C;
-        const uint8_t* second = block + 0x5C + 0xD0;
-        std::copy(second, second + 0xD0, ghostEntry.begin());
+        const uint8_t* player = block + raceblock::kEntryBase;
+        const uint8_t* second = block + raceblock::kEntryBase + raceblock::kEntryStride;
+        std::copy(second, second + raceblock::kEntryStride, ghostEntry.begin());
         if (second[0x8C] == 0) {
-            std::copy(player, player + 0xD0, ghostEntry.begin());
+            std::copy(player, player + raceblock::kEntryStride, ghostEntry.begin());
             ghostEntry[0x8C] = 0;
         }
         ghostEntry[0x8E] = sim::kEntryGhost;
@@ -183,7 +180,7 @@ size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<con
         data.shell.pedalTable = PedalTable(disc);
     }
     for (size_t i = 0; i < count; i++) {
-        const uint8_t* e = (mode6 && i == 1) ? ghostEntry.data() : block + 0x5C + i * 0xD0;
+        const uint8_t* e = (mode6 && i == 1) ? ghostEntry.data() : block + raceblock::kEntryBase + i * raceblock::kEntryStride;
         uint32_t carId;
         std::memcpy(&carId, e, 4);
         CarConfig config;
