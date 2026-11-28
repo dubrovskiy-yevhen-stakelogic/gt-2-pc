@@ -369,6 +369,29 @@ void CheckReplaySuppression() {
     Check(gt2game::CanRecordReplay(6) && gt2game::CanRecordReplay(1), "6-car races and single-car test runs keep their replay");
 }
 
+void CheckSixCarPayloadRoundTrip() {
+    std::array<uint8_t, gt2::raceblock::kSize> b{};
+    b[gt2::raceblock::kCount] = 12;
+    b[gt2::raceblock::kEntryBase + 0x8D] = 11;
+    std::memcpy(b.data() + gt2::raceblock::kName, "CAR NAME", 8);
+    b[gt2::raceblock::kResultIndex] = 0x34;
+    b[gt2::raceblock::kGarage] = 1;
+    b[gt2::raceblock::kFlags] = 5;
+    const auto p = gt2::raceblock::BlockToSixCarPayload(b);
+    Check(p.size() == 0x58C, "the payload keeps the frozen size");
+    Check(p[0x5A] == 6, "the payload's count fits its six entries");
+    Check(p[0x5C + 0x8D] == 11, "entries keep their bytes");
+    Check(std::memcmp(p.data() + 0x53C, "CAR NAME", 8) == 0, "the name moves back to 0x53C");
+    Check(p[0x57C] == 0x34 && p[0x582] == 1 && p[0x588] == 5, "the tail moves back to 0x57C");
+    Check(p[0x53C + 8] == 0, "the moved-from name region is zero");
+    const auto back = gt2::raceblock::BlockFromSixCarPayload(p);
+    Check(back[gt2::raceblock::kName] == uint8_t('C') && back[gt2::raceblock::kResultIndex] == 0x34 && back[gt2::raceblock::kGarage] == 1,
+          "the round trip preserves the name and the tail");
+    std::array<uint8_t, gt2::raceblock::kSize> battle{};
+    battle[gt2::raceblock::kCount] = 2;
+    Check(gt2::raceblock::BlockToSixCarPayload(battle)[0x5A] == 2, "a two-car block keeps its count");
+}
+
 } // namespace
 
 int main() {
@@ -383,6 +406,7 @@ int main() {
         CheckStartGridContinuation();
         CheckTwelveCarBuilder();
         CheckReplaySuppression();
+        CheckSixCarPayloadRoundTrip();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

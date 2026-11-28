@@ -39,4 +39,16 @@ inline std::array<uint8_t, kSize> BlockFromSixCarPayload(std::span<const uint8_t
     return b;
 }
 
+// The inverse: the frozen 6-entry payload view of the internal block, as the guest's builders would have left it
+// (the card record's Save Replay / Save Ghost paths). The payload's count byte cannot exceed its six entries (the
+// readers reject larger counts), so a bigger block clamps there; a smaller count (2 player Battle) is kept.
+inline std::array<uint8_t, 0x58C> BlockToSixCarPayload(const std::array<uint8_t, kSize>& b) {
+    std::array<uint8_t, 0x58C> old{};
+    std::memcpy(old.data(), b.data(), kEntryBase + 6 * kEntryStride); // head and entries 0..5
+    if (old[kCount] > 6) old[kCount] = 6;
+    std::memcpy(old.data() + 0x53C, b.data() + kName, kNameSize);
+    std::memcpy(old.data() + 0x57C, b.data() + kResultIndex, 0x10);
+    return old;
+}
+
 } // namespace gt2::raceblock

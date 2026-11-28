@@ -375,7 +375,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
                 const size_t used = size_t(ghost.reference[0xE0 + 0x10] | ghost.reference[0xE0 + 0x11] << 8);
                 g.stream.assign(ghost.reference.begin() + 0xE0, ghost.reference.begin() + std::ptrdiff_t(0xE0 + std::min<size_t>(used + 0x19, 0x101C)));
                 ReplayPayload forDesc;
-                std::copy(b.begin(), b.end(), forDesc.race.begin());
+                forDesc.race = raceblock::BlockToSixCarPayload(b);
                 std::array<uint8_t, 0x50> desc = ReplayDescription(forDesc);
                 desc[0x42] = 1;
                 return std::make_pair(PackGhostRecord(g), desc);
@@ -383,7 +383,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
             cards.replayPayload = [&]() { // 0x800724F8 (0x80069948 in game mode 6)
                 ReplayPayload p;
                 const std::array<uint8_t, raceblock::kSize> b = ramBlock();
-                std::copy(b.begin(), b.end(), p.race.begin());
+                p.race = raceblock::BlockToSixCarPayload(b);
                 p.results6.resize(0xFC);
                 std::memcpy(p.results6.data(), &r.playerResults, 0xFC);
                 const int16_t laps = int16_t(uint16_t(ghost.ring[0] | ghost.ring[1] << 8));
@@ -742,7 +742,7 @@ bool RunArcadeBattleSession(GameWindow& window, const DiscImage& disc, const Gtf
             std::memcpy(&cards.courseId, setup.raceBlock.data() + 0x40, 4);
             cards.replayPayload = [&]() {
                 ReplayPayload p;
-                std::copy(setup.raceBlock.begin(), setup.raceBlock.end(), p.race.begin());
+                p.race = raceblock::BlockToSixCarPayload(setup.raceBlock);
                 for (size_t i = 0; i < 2; i++) {
                     ReplayPayload::Player pl;
                     pl.results.resize(0xFC);
