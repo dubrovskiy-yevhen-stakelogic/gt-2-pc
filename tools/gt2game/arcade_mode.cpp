@@ -570,7 +570,7 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
             return rr.exit != RaceExit::kClosed && !window.Closed();
         };
         // after the race-end display's X (or the pause's Exit: states 10 -> 12) the original plays the replay at once
-        if ((r.finished || r.exit == RaceExit::kExited) && !playReplay()) return false;
+        if ((r.finished || r.exit == RaceExit::kExited) && CanRecordReplay(count) && !playReplay()) return false;
 
         ArcadePostRaceInput in;
         in.finished = r.finished;

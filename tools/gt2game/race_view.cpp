@@ -228,7 +228,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             return;
         }
         if (replaying) replayDriver.StartPlayback(replayStream, data.constants.gameMode);
-        else replayDriver.StartRecording(data.constants.gameMode);
+        else if (CanRecordReplay(race.CarCount())) replayDriver.StartRecording(data.constants.gameMode); // a 12-car race runs with no stream
         replayDriver.Attach(race);
     };
     startInput();
@@ -271,7 +271,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
     }
     auto writeReplay = [&] { // --replay-out: the recorded race in the .gmr layout
-        if (config.replayOut.empty() || replaying || replayWritten || replayDriver.stream.Frames() == 0) return;
+        if (config.replayOut.empty() || replaying || replayWritten || replayDriver.stream.Frames() == 0 || !CanRecordReplay(race.CarCount())) return;
         ReplayStream s = replayDriver.stream;
         s.End(false); // 0x800167D0: the last run flushed
         const ReplayFile file = BuildReplayFile(vol, data, race.CarCount(), raceOptions, s);
@@ -1003,7 +1003,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     manualChoice = t != 0;
                     std::printf("race: transmission %s (race slot 0 + 0x8F = %d, career + 0x7C8E)\n", t ? "MT" : "AT", t);
                 }
-                if (code == -2) { // SAVE REPLAY (view 0x8005B51C) with this race's replay; it slides the menu out and back in
+                if (code == -2 && CanRecordReplay(lastTestRun ? size_t(1) : carCount)) { // SAVE REPLAY (view 0x8005B51C) with this race's replay; it slides the menu out and back in
                     const size_t cars = lastTestRun ? size_t(1) : carCount;
                     RaceOptions o = raceOptions;
                     o.manual = lastManual; // race slot 0 + 0x8F of that race
@@ -1774,7 +1774,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     file << '\n';
                     file.close();
                     std::printf("F7 camera saved: %s\n", dir.string().c_str());
-                    if (!replaying && replayDriver.stream.Frames() > 0) {
+                    if (!replaying && replayDriver.stream.Frames() > 0 && CanRecordReplay(race.CarCount())) {
                         ReplayStream recorded = replayDriver.stream;
                         recorded.End(false);
                         const auto replay = BuildReplayFile(vol, data, race.CarCount(), activeOptions, recorded);

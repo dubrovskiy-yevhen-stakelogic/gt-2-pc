@@ -689,6 +689,7 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
 }
 
 ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t carCount, const RaceOptions& options, const ReplayStream& stream) {
+    if (!CanRecordReplay(carCount)) throw std::runtime_error("replay: car count above 6");
     if (data.configs.size() < carCount) throw std::runtime_error("replay: no configuration for every car (RaceData::configs)");
     ReplayFile r;
     auto& b = r.raceBlock;

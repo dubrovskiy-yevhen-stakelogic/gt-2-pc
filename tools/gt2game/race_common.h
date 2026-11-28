@@ -220,6 +220,10 @@ void LoadReplayRace(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, cons
 // A replay file of a race of `data` (gt2formats/replay.h layout): the race block (mode flags, game mode, licence test,
 // countdown, laps, course name / file id, car count), the car slots (car id, configuration, grid slot / kind /
 // transmission) and player 1's stream.
+// The .gmr format holds at most kReplayCars cars: a bigger race (the 12-car grid mod) records no replay, offers
+// none on the Replay / Save Replay rows and skips the automatic post-race replay. BuildReplayFile refuses to emit
+// an unparseable file for such a count.
+inline bool CanRecordReplay(size_t carCount) { return carCount <= gt2::kReplayCars; }
 gt2::ReplayFile BuildReplayFile(const gt2::GtfsVolume& vol, const RaceData& data, size_t carCount, const RaceOptions& options, const gt2::ReplayStream& stream);
 // --replay-check <seconds>: determinism of the replay path. A race of `seconds` with a scripted logical pad, recorded;
 // then the race again from the in-memory stream and once more from the saved .gmr bytes (LoadReplayRace): the final car

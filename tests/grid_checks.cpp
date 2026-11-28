@@ -14,6 +14,7 @@
 #include "gt2formats/course_data.h"
 #include "gt2formats/gtmode_tables.h"
 #include "gt2formats/track.h"
+#include "gt2game/race_common.h"
 
 #include <array>
 #include <cstdio>
@@ -363,6 +364,11 @@ void CheckTwelveCarBuilder() {
         Check(b[gt2::raceblock::kEntryBase + i * gt2::raceblock::kEntryStride + 0x8D] == 11 - i, "the player starts last: entry grid bytes run 11 down to 0");
 }
 
+void CheckReplaySuppression() {
+    Check(!gt2game::CanRecordReplay(7) && !gt2game::CanRecordReplay(12), "12-car races record no replay");
+    Check(gt2game::CanRecordReplay(6) && gt2game::CanRecordReplay(1), "6-car races and single-car test runs keep their replay");
+}
+
 } // namespace
 
 int main() {
@@ -376,6 +382,7 @@ int main() {
         CheckSixCarPayloadTranslation();
         CheckStartGridContinuation();
         CheckTwelveCarBuilder();
+        CheckReplaySuppression();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

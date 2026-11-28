@@ -1558,7 +1558,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             const std::string raceName = plan->championship ? std::string(plan->series.names[race]) : name;
             std::fill(f.raceBlock.begin() + 0x10, f.raceBlock.begin() + 0x20, uint8_t(0));
             for (size_t k = 0; k < raceName.size() && k < 15; k++) f.raceBlock[0x10 + k] = uint8_t(raceName[k]);
-            if (f.CarCount() == 1 && plan->grid.size() > 1) {
+            if (f.CarCount() == 1 && plan->grid.size() > 1 && CanRecordReplay(plan->grid.size())) {
                 const ReplayFile all = BuildReplayFile(vol, rd, plan->grid.size(), ro, ReplayStream::FromBytes(replay.stream));
                 for (size_t i = 1; i < all.cars.size(); i++) {
                     ReplayEntry e = all.cars[i];
@@ -1671,7 +1671,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             show.saveGame = [&] { RunSaveGameScreen(*ctx.window, *ctx.panels, disc, vol, s, ctx.card1Path, ctx.card2Path); };
             // The race's replay (the race view's recorded stream): the menu's Replay (state 11 -> 12 -> 13 -> 6) and Save Replay.
             std::optional<ReplayFile> replay;
-            if (!r.recordedStream.empty()) replay = eventReplay(BuildReplayFile(vol, rd, plan->grid.size(), ro, ReplayStream::FromBytes(r.recordedStream)));
+            if (!r.recordedStream.empty() && CanRecordReplay(plan->grid.size())) replay = eventReplay(BuildReplayFile(vol, rd, plan->grid.size(), ro, ReplayStream::FromBytes(r.recordedStream)));
             show.replay = replay.has_value();
             const sim::PlayerResults raceResults = r.playerResults;
             if (replay)
