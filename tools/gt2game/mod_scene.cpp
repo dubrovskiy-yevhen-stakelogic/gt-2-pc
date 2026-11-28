@@ -11,6 +11,9 @@
 
 using namespace gt2;
 
+// The renderer must reserve a vertex range for every simulated car (observed gap: cars 9-12 did not draw).
+static_assert(gt2::sim::kMaxCars <= gt2view::SceneAssets::kCarSlots, "the renderer must reserve a slot per simulated car");
+
 namespace gt2game {
 
 // ---------------------------------------------------------------- scene

@@ -5,6 +5,7 @@
 #include "game/career/results.h"
 #include "game/arcade/arcade_setup.h"
 #include "game/race_block.h"
+#include "game/sim/physics_core.h"
 #include "game/sim/race_shell.h"
 #include "game/sim/race_sim.h"
 #include "gt2formats/arcade_data.h"
@@ -15,6 +16,7 @@
 #include "gt2formats/gtmode_tables.h"
 #include "gt2formats/track.h"
 #include "gt2game/race_common.h"
+#include "gt2view/scene_assets.h"
 
 #include <array>
 #include <cstdio>
@@ -58,6 +60,17 @@ void CheckPrizeAboveSixth() {
     gt2::career::SetRacePoints(b, positions2, pointsByPosition);
     Check(b.pointsRace[0] == 0, "SetRacePoints pays nothing to a car finishing 7th");
     Check(b.pointsRace[1] == 8 && b.pointsRace[5] == 1, "SetRacePoints keeps table positions for the other cars");
+}
+
+// The renderer must reserve a vertex range for every car of a 12-car race (observed gap: cars 9-12 did not draw).
+void CheckRendererCarSlotsForTwelveCars() {
+    Check(gt2view::SceneAssets::kCarSlots >= gt2::sim::kMaxCars, "kCarSlots below sim::kMaxCars (12)");
+    Check(gt2view::SceneAssets::kCarSlots * 64 <= gt2view::SceneRendererState::kVramWidth,
+          "car paint texture pages exceed the VRAM width");
+    Check(gt2view::SceneAssets::kCarClutRow + gt2view::SceneAssets::kCarSlots * 16 <= gt2view::SceneAssets::kOverlayRow,
+          "car CLUT rows reach the overlay row");
+    Check(gt2view::SceneAssets::kCarSlotsSplit == gt2view::SceneAssets::kCarSlots - 2 && gt2view::SceneAssets::kCarSlotsSplit >= 2,
+          "split-view reservation is not two slots");
 }
 
 void CheckFinishPointsSkipsUntrackedCars() {
@@ -407,6 +420,7 @@ int main() {
         CheckTwelveCarBuilder();
         CheckReplaySuppression();
         CheckSixCarPayloadRoundTrip();
+        CheckRendererCarSlotsForTwelveCars();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {

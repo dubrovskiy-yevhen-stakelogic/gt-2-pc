@@ -60,15 +60,17 @@ using namespace gt2;
 // the overlay.
 class SceneAssets {
 public:
-    static constexpr uint32_t kCarSlots = 8, kCarVertexBase = 700'000, kCarVertexStride = 32'768;
+    static constexpr uint32_t kCarSlots = 12, kCarVertexBase = 700'000, kCarVertexStride = 32'768;
     // Course vertices: static chunk shapes + scenery models below kTrackVertexLimit, this frame's billboards after.
     static constexpr uint32_t kTrackVertexLimit = 660'000, kBillboardVertexBase = 660'000, kBillboardVertexLimit = 40'000;
-    static constexpr uint32_t kBackdropVertexBase = 970'000, kBackdropVertexLimit = 30'000, kOverlayVertexBase = 1'000'000;
+    static constexpr uint32_t kBackdropVertexBase = 1'101'072, kBackdropVertexLimit = 30'000, kOverlayVertexBase = 1'131'072;
     // This frame's tyre smoke sprites (6 vertices each, at most 256): between the car slots and the backdrop.
-    static constexpr uint32_t kSmokeVertexBase = 963'000, kSmokeVertexLimit = 6'000;
-    static constexpr uint32_t kMirrorVertexBase = 969'000; // the rear-view mirror's background and frame (60 vertices)
+    static constexpr uint32_t kSmokeVertexBase = 1'094'072, kSmokeVertexLimit = 6'000;
+    static constexpr uint32_t kMirrorVertexBase = 1'100'072; // the rear-view mirror's background and frame (60 vertices)
     static_assert(kCarVertexBase + kCarSlots * kCarVertexStride <= kSmokeVertexBase && kSmokeVertexBase + kSmokeVertexLimit <= kBackdropVertexBase);
     static constexpr uint32_t kOwnRowsBase = 512, kCarClutRow = 736, kOverlayRow = 1024;
+    static_assert(kCarClutRow + kCarSlots * 16 <= kOverlayRow, "car CLUT rows reach the overlay row");
+    static_assert(kCarSlots * 64 <= SceneRendererState::kVramWidth, "car paint texture pages exceed the VRAM width");
     // The rims' CLUT column in a car slot's paint rows (car_mesh.h CarMeshVertex::rim; SetCarWheelTexture).
     static constexpr uint32_t kRimPalette = 16;
     // Backdrop units -> metres. The model is drawn around the camera with a zero translation, so only the

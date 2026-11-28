@@ -232,7 +232,7 @@ public:
     // The virtual vertex index space. These ranges are stable addresses that SceneAssets, DrawItem::firstVertex
     // and the shaders (gl_VertexIndex, with the native-model index) use; the GPU buffer only holds the ranges that
     // are actually written, packed by VkSceneRenderer's vertex arena, so the gaps here cost nothing.
-    static constexpr uint32_t kNativeUiVertexBase = 1 << 20, kNativeUiVertexLimit = 16384;
+    static constexpr uint32_t kNativeUiVertexBase = 1'179'648, kNativeUiVertexLimit = 16384; // 2^20 + 2^17: the tail follows the four grown car slots
     static constexpr uint32_t kProfilerVertexBase = kNativeUiVertexBase + kNativeUiVertexLimit;
     static constexpr uint32_t kVrDrivingVertexBase = kProfilerVertexBase + 8192, kVrDrivingVertexLimit = 65536;
     static constexpr uint32_t kCockpitBodyVertexBase = kVrDrivingVertexBase + kVrDrivingVertexLimit;
