@@ -1362,7 +1362,7 @@ int VerifyCareer(Guest& guest, const std::vector<uint8_t>& pristine, std::mt1993
             uint32_t seed = vsync;
             std::vector<GridCar> grid;
             try {
-                grid = PickEventOpponents(data, e, Get<uint8_t>(pristine.data(), D(kStateAddress)), seed);
+                grid = PickEventOpponents(data, e, Get<uint8_t>(pristine.data(), D(kStateAddress)), seed, 6); // the guest's 0x80010A30 call keeps six picks
             } catch (const std::logic_error& ex) {
                 if (unported++ == 0) std::printf("    Opponents case %zu: not ported: %s\n", i, ex.what());
                 continue;

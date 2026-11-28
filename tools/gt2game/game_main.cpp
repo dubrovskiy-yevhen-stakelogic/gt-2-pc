@@ -537,10 +537,10 @@ int GameMain(int argc, char** argv) {
         }
         if (ArcadeFlow() && (menuMode || !careerOptions.savePath.empty() || !licenseName.empty()))
             throw std::runtime_error("the Arcade flow has no GT mode / licences: use --arcade or --race");
-        if (arcadeMode) { // the defaults of the arcade race dump (docs/research/arcade_disc.md): Tahiti Road, the Corvette, six cars
+        if (arcadeMode) { // the defaults of the arcade race dump (docs/research/arcade_disc.md): Tahiti Road, the Corvette, twelve cars
             if (!trackGiven) trackName = "tahiti_t";
             if (!carGiven) carId = "ccrcn";
-            if (!carsGiven) carCount = 6;
+            if (!carsGiven) carCount = 12;
             if (!hudModeGiven) view.hudMode = 2; // the arcade HUD layout (shell mode 2 / 4)
         }
         if (forceTitle || (titleMode && !arcadeMode && !menuMode && careerOptions.eventName.empty())) { // the start screen (title_mode.h)

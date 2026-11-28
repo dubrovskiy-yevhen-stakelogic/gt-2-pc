@@ -407,7 +407,7 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
     Wr<int16_t>(block, raceblock::kPowerLimit, 0);
     block[raceblock::kGtw] = 0;
     Wr<uint32_t>(block, raceblock::kFlags, (Rd<uint32_t>(block, raceblock::kFlags) | 1u) & ~6u);
-    const size_t count = 6;
+    const size_t count = raceblock::kEntryCount;
     block[raceblock::kCount] = uint8_t(count);
     uint32_t seed = vsync;
     std::vector<Entry> entries;
@@ -466,7 +466,7 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
     else local = ConfigFromCarSpec(d.data.Tables(), spec, false);
     block[0x09] = 0;
     block[0x0A] = sel[Sel::kMode];
-    block[raceblock::kCount] = 6;
+    block[raceblock::kCount] = uint8_t(raceblock::kEntryCount);
     block[0x0F] = sel[Sel::kLaps];
     career::SetRaceCourse(block, Rd<uint32_t>(sel, Sel::kCourseId), d.courses); // 0x8005E4A0
     block[raceblock::kRecord] = sel[Sel::kCourseRecord];

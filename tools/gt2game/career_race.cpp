@@ -189,7 +189,7 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     }
     plan->dirt = event.DirtTyresRequired() != 0; // 0x80019538: the rules' dirt bit -> a rally against a ghost (mode 11)
     uint32_t pick = seed;
-    plan->grid = PickEventOpponents(data, event, s.language, pick, plan->dirt ? 1 : 6); // six picks: five opponents + the player's slot
+    plan->grid = PickEventOpponents(data, event, s.language, pick, plan->dirt ? 1 : 12); // twelve picks: eleven opponents + the player's slot (which overwrites grid[0])
     if (plan->dirt) {
         // Slot 0 becomes the player below; the picked opponent moves to slot 1 and its recorded lap drives it. Without a
         // ghost file the race is solo (as GT2 is without one).
@@ -277,9 +277,9 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     // +0x8E 1, +0x8F 0}; then 0x80011000(block, 0, -1, 3, ..) makes entry 0 the player (kind 3, the grid slot kept): the player
     // starts last (captured: CBM0001 race block entries 01050300 / 00040100 .. 00000100). A dirt event's two entries are set
     // above instead (the recorded opponent at its own grid slot, 0x80019BF0's ghost file).
-    if (!p.dirt && p.grid.size() == 6) {
+    if (!p.dirt) {
         out.gridSlots.clear(); // the kinds (player 3, AI 1) are RaceData's defaults; +0x8F the transmission of --manual / the keys
-        for (size_t i = 0; i < 6; i++) out.gridSlots.push_back(uint8_t(5 - i));
+        for (size_t i = 0; i < p.grid.size(); i++) out.gridSlots.push_back(uint8_t(p.grid.size() - 1 - i));
     }
 }
 

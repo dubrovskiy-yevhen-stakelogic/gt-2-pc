@@ -99,11 +99,11 @@ struct GridCar {
 // menu's list with a generator seeded with the VSync counter (the same value 0x80010A30 starts from).
 std::string EventCourse(const EventMenuData& menu, const RaceEvent& event, uint32_t vsyncCounter);
 
-// 0x80010A30(0, 1, event, 0...): the six opponents of an event (the player then replaces slot 0, 0x80011000):
+// 0x80010A30(0, 1, event, 0...): the opponents of an event (the player then replaces slot 0, 0x80011000):
 // random picks among the event's used opponent slots (re-picked while the car is hidden in the language, and with
 // probability 29/32 while it repeats an earlier pick, at most 64 times), random paint of the car's list unless
 // the slot names one (re-drawn once when its saturation is <= 5), the racing-modification body. `seed` = the
 // VSync counter the original reads (0x8007D23C(0)); it is advanced like the original's generator.
-std::vector<GridCar> PickEventOpponents(const CareerData& d, const RaceEvent& event, uint8_t language, uint32_t& seed, size_t count = 6);
+std::vector<GridCar> PickEventOpponents(const CareerData& d, const RaceEvent& event, uint8_t language, uint32_t& seed, size_t count);
 
 } // namespace gt2::career

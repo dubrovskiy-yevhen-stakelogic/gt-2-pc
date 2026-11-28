@@ -97,7 +97,7 @@ struct ArcadeRaceSetup {
 // cannot handle (a car outside the player tables, a colour beyond its paints). Mode 0 (2 player Battle) needs the overload with both
 // garage blocks.
 // A garage car (selection + 6 = garage >= 0, + 8 = its index): `garageBlock` = that garage's block (0x4028 bytes, arcade_car_page.h);
-// the builder draws all six entries (mode 4) / none (mode 6) and marks the selection's garage flag (+ 0x2C8); the car's entry
+// the builder draws all twelve entries (mode 4) / none (mode 6) and marks the selection's garage flag (+ 0x2C8); the car's entry
 // is made at the race load by RebuildGarageEntry (ovl3).
 ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_t> menuRegion, std::span<const uint8_t> career, uint32_t p1, uint32_t p2,
                                 uint32_t vsync, std::span<const uint8_t> garageBlock = {});

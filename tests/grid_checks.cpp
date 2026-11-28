@@ -1,10 +1,18 @@
 // 12-car grid mod: places 7-12 earn zero points and zero prize with the table reads guarded, and the in-race
 // points writer never stores outside the 6-entry car tables.
 #include "game/career/championship.h"
+#include "game/career/events.h"
 #include "game/career/results.h"
+#include "game/arcade/arcade_setup.h"
 #include "game/race_block.h"
 #include "game/sim/race_shell.h"
 #include "game/sim/race_sim.h"
+#include "gt2formats/arcade_data.h"
+#include "gt2formats/arcade_menu_data.h"
+#include "gt2formats/car_info.h"
+#include "gt2formats/car_params.h"
+#include "gt2formats/course_data.h"
+#include "gt2formats/gtmode_tables.h"
 #include "gt2formats/track.h"
 
 #include <array>
@@ -211,6 +219,150 @@ void CheckStartGridContinuation() {
     Check(threw, "a grid with fewer than two defined slots is a data error");
 }
 
+// ---------------------------------------------------------------- synthetic gt2formats tables (parsed by the real loaders)
+
+void Put16(std::vector<uint8_t>& v, size_t at, uint16_t x) { v[at] = uint8_t(x); v[at + 1] = uint8_t(x >> 8); }
+void Put32(std::vector<uint8_t>& v, size_t at, uint32_t x) {
+    for (int i = 0; i < 4; i++) v[at + size_t(i)] = uint8_t(x >> (8 * i));
+}
+void Put16(uint8_t* v, size_t at, uint16_t x) { v[at] = uint8_t(x); v[at + 1] = uint8_t(x >> 8); }
+void Put32(uint8_t* v, size_t at, uint32_t x) {
+    for (int i = 0; i < 4; i++) v[at + size_t(i)] = uint8_t(x >> (8 * i));
+}
+
+std::vector<uint8_t> MakeGtdt(const std::vector<std::vector<uint8_t>>& entries) {
+    std::vector<uint8_t> out(8 + entries.size() * 8, 0);
+    std::memcpy(out.data(), "GTDT", 4);
+    Put16(out, 6, uint16_t(entries.size()));
+    size_t at = 8 + entries.size() * 8;
+    for (size_t i = 0; i < entries.size(); i++) {
+        Put32(out, 8 + i * 8, uint32_t(at));
+        Put32(out, 12 + i * 8, uint32_t(entries[i].size()));
+        out.insert(out.end(), entries[i].begin(), entries[i].end());
+        at += entries[i].size();
+    }
+    return out;
+}
+
+std::vector<uint8_t> MakeNamePool(const std::vector<std::string>& names) {
+    std::vector<uint8_t> out(2, 0);
+    Put16(out, 0, uint16_t(names.size()));
+    for (const std::string& n : names) {
+        out.push_back(uint8_t(n.size()));
+        out.insert(out.end(), n.begin(), n.end());
+        out.push_back(0);
+    }
+    return out;
+}
+
+constexpr uint32_t kOppCar = 0x11223344, kPlayerCar = 0x55667788;
+
+std::vector<uint8_t> MakeEventRow() {
+    std::vector<uint8_t> r(0x9C, 0);
+    Put16(r, 0, 0);                    // name pool index 0 = "AEVT"
+    Put16(r, 2, 1);                    // course pool index 1 = "test_t"
+    for (size_t s = 0; s < 16; s++) Put32(r, 4 + 4 * s, 1); // sixteen opponent slots naming opponent 1
+    Put16(r, 0x94, 2);                 // tag pool index 2 = "TAG"
+    return r;
+}
+
+std::vector<uint8_t> MakeOpponentRow(uint32_t carId) {
+    std::vector<uint8_t> r(gt2::kOpponentRowSize, 0);
+    Put32(r, 0, carId);
+    return r;
+}
+
+std::vector<uint8_t> MakeCarInfo(uint32_t carId, const std::string& name) {
+    std::vector<uint8_t> d(16, 0);
+    std::memcpy(d.data(), "CAR\0", 4);
+    Put16(d, 4, 1);                    // one car
+    Put32(d, 8, carId);
+    Put32(d, 12, 16);                  // word: paint block at 16, one paint, no region exclusion
+    d.push_back(0x34);                 // chip colour low
+    d.push_back(0x12);                 // chip colour high
+    d.push_back('a');                  // the one paint id
+    d.push_back(0);                    // code byte
+    d.insert(d.end(), name.begin(), name.end());
+    d.push_back(0);
+    return d;
+}
+
+std::vector<uint8_t> MakeCarTables() {
+    std::vector<std::vector<uint8_t>> entries(2 * gt2::kCarParamTableCount);
+    for (size_t t = 0; t < gt2::kCarParamTableCount; t++) entries[t].assign(gt2::kCarParamRowSizes[t], 0);
+    return MakeGtdt(entries);
+}
+
+void CheckTwelveCarBuilder() {
+    // Career: twelve picks among the event's sixteen opponent slots.
+    gt2::career::CareerData d{
+        gt2::CarParamTables(MakeCarTables()),
+        gt2::CarInfoDirectory(MakeCarInfo(kOppCar, "OPPCAR")),
+        gt2::GtModeRaceData([&] {
+            std::vector<std::vector<uint8_t>> entries(6);
+            entries[0] = MakeEventRow();
+            entries[1] = MakeOpponentRow(kOppCar);
+            entries[3] = MakeNamePool({"AEVT", "test_t", "TAG"});
+            return MakeGtdt(entries);
+        }()),
+        {},      // raceCarKinds
+        {},      // exe
+        {},      // ovl4
+        false,   // strict
+        false,   // menuDirtCourse
+    };
+    const gt2::RaceEvent event = d.race.EventAt(0);
+    uint32_t seed = 7;
+    const std::vector<gt2::career::GridCar> picks = gt2::career::PickEventOpponents(d, event, 1, seed, 12);
+    Check(picks.size() == 12, "the career builder draws twelve opponents");
+    for (const gt2::career::GridCar& g : picks) Check(g.carId == kOppCar, "every pick comes from the event's opponent slots");
+
+    // Arcade: the built block carries twelve entries, the player last.
+    std::vector<std::vector<uint8_t>> entries(68);
+    for (size_t t = 0; t < gt2::kCarParamTableCount - 1; t++) entries[t].assign(gt2::kCarParamRowSizes[t], 0);
+    entries[gt2::kArcadeEventTable] = MakeEventRow();
+    entries[gt2::kArcadeOpponentTable] = MakeOpponentRow(kOppCar);
+    std::vector<uint8_t> player(gt2::kArcadePlayerCarRowSize, 0);
+    Put32(player, 0, kPlayerCar);
+    entries[gt2::kArcadePlayerCarTable] = player;
+    entries[gt2::kArcadePlayerCarTableAlt] = player;
+    entries[64] = MakeNamePool({"AEVT", "test_t", "TAG"});
+    gt2::arcade::ArcadeSetupData ad{
+        gt2::ArcadeData(MakeGtdt(entries)),
+        [] {
+            gt2::ArcadeMenuData menu;
+            menu.eventNames[0][0] = "AEVT";
+            return menu;
+        }(),
+        gt2::CarInfoDirectory(MakeCarInfo(kOppCar, "OPPCAR")),
+        [] {
+            gt2::CourseInfoTable courses;
+            courses.entries.push_back({"Test Course", gt2::CourseFileId("test_t"), 0, {}});
+            return courses;
+        }(),
+    };
+    std::array<uint8_t, gt2::arcade::kMenuRegionSize> menuRegion{};
+    uint8_t* sel = menuRegion.data() + (gt2::arcade::kSelectionAddress - gt2::arcade::kMenuRegionAddress);
+    sel[gt2::arcade::Sel::kLevel] = 0;
+    sel[gt2::arcade::Sel::kClass] = 0;
+    sel[gt2::arcade::Sel::kMode] = 4;
+    Put16(sel, gt2::arcade::Sel::kLaps, 2);
+    Put16(sel, gt2::arcade::Sel::kGarage, uint16_t(-1)); // a car of the class lists, not a garage car
+    Put32(sel, gt2::arcade::Sel::kCar, kPlayerCar);
+    Put16(sel, gt2::arcade::Sel::kColour, 0);
+    const std::array<uint8_t, 16> careerBytes{};
+    const gt2::arcade::ArcadeRaceSetup setup = gt2::arcade::BuildArcadeRace(ad, menuRegion, careerBytes, 0, 0, 7);
+    const auto& b = setup.raceBlock;
+    Check(b[gt2::raceblock::kCount] == 12, "the arcade block counts twelve entries");
+    for (size_t i = 0; i < 12; i++) {
+        uint32_t carId = 0;
+        std::memcpy(&carId, b.data() + gt2::raceblock::kEntryBase + i * gt2::raceblock::kEntryStride, 4);
+        Check(carId != 0, "every block entry holds a car");
+    }
+    for (size_t i = 0; i < 12; i++)
+        Check(b[gt2::raceblock::kEntryBase + i * gt2::raceblock::kEntryStride + 0x8D] == 11 - i, "the player starts last: entry grid bytes run 11 down to 0");
+}
+
 } // namespace
 
 int main() {
@@ -223,6 +375,7 @@ int main() {
         CheckGridBoxExtrapolation();
         CheckSixCarPayloadTranslation();
         CheckStartGridContinuation();
+        CheckTwelveCarBuilder();
         std::printf("grid checks: %d checks passed\n", checks);
         return 0;
     } catch (const std::exception& e) {
