@@ -237,7 +237,8 @@ ArcadeMenuAssets ArcadeMenuAssets::Load(const DiscImage& disc, const GtfsVolume&
     TitleAssets::LoadTitleFonts(fonts, vol);
     a.fonts = fonts.fonts;
     a.disc = &disc;
-    a.exe = UiLayout(LoadExeImage(disc), true);
+    const GuestImage exe = LoadExeImage(disc);
+    a.exe = UiLayout(exe, true);
     {
         const std::vector<uint8_t> global = InflateEmbeddedGzipNamed(LoadOverlayImage(disc, 1), "data-global.txd");
         if (!ProfileOf(disc).arcade && global.size() >= 7 * TitleAssets::kGlobalTextStride) {
@@ -249,7 +250,10 @@ ArcadeMenuAssets ArcadeMenuAssets::Load(const DiscImage& disc, const GtfsVolume&
             if (ProfileOf(disc).build == ExeBuild::kArcadeEu) a.globalText = EuropeanArcadeText(global, true);
         }
     }
-    a.exeFont = LoadHudFont(a.exe, a.exe.Sim(0x80093124u)); // the EXE small-font descriptor (Simulation address)
+    // UiLayout relocates the Europe Arcade EXE to the US layout but keeps EXE-local pointers (the glyph and kerning
+    // tables below 0x800B0000) as they are, so read the small font from the build's own layout: the copy points
+    // 0x344 bytes past the tables.
+    a.exeFont = LoadHudFont(exe, exe.Sim(0x80093124u));
     a.carLogos = vol.Read("arcade/arc_carlogo");
     const auto carNames=CarInfoDirectory::Load(vol);
     for(size_t i=0;i<carNames.Count();++i) {
