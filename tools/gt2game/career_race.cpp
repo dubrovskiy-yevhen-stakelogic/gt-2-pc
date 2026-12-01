@@ -248,7 +248,8 @@ std::string CourseDisplayName(const GtfsVolume& vol, const RaceData& rd) {
 }
 std::string CarName(const career::CareerData& data, uint32_t carId) {
     const CarInfoRecord* r = data.cars.Find(carId);
-    std::string name = r ? r->name : UnpackCarId(carId);
+    // rawName keeps the leading 0x7F of a racing-modified body's name: the race font's [R] glyph.
+    std::string name = r ? r->rawName : UnpackCarId(carId);
     for (char& c : name)
         if (uint8_t(c) >= 0x80) c = 'e'; // the .carinfoa's Latin-1 accents (Protege) are not in the menu font's 8-bit map
     return name;

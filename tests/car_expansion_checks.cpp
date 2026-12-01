@@ -24,9 +24,19 @@ static void OffsetCheck() {
     Check(CarInfo(bytes).Lookup("z0001",paint)->name=="Synthetic expansion","18-bit car name offset");
     Check(CarInfoDirectory(bytes).At(0).name=="Synthetic expansion","directory/name parsers agree");
 }
+static void RacingMarkerCheck() {
+    std::vector<uint8_t> bytes(0x12020);
+    std::memcpy(bytes.data(),"CAR\0",4);Put(bytes,4,1,2);
+    Put(bytes,8,PackCarId("z0002"),4);Put(bytes,12,0x12000,4);
+    bytes[0x12002]='0';bytes[0x12004]=0x7F;std::memcpy(bytes.data()+0x12005,"Race Car",9);
+    const auto r=CarInfoDirectory(bytes).At(0);
+    Check(r.name=="Race Car","racing-modification name without the [R] marker");
+    Check(r.rawName.size()==9 && uint8_t(r.rawName[0])==0x7F,"racing-modification name keeps its 0x7F [R] glyph");
+}
 int main(int argc,char** argv) {
     try {
         OffsetCheck();
+        RacingMarkerCheck();
         if(argc<2) { std::cout<<"Expanded car-info offset passed\n";return 0; }
         DiscImage disc(argv[1]);GtfsVolume vol(disc);
         auto data=CareerData::Load(disc,vol);data.strict=false;
