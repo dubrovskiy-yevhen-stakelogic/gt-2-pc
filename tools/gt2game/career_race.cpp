@@ -26,6 +26,7 @@
 #include "game/career/tuning.h"
 #include "arcade_race.h"
 #include "game_window.h"
+#include "menu_race_setup.h"
 #include "gt2formats/car_info.h"
 #include "gt2formats/car_texture.h"
 #include "gt2formats/course_data.h"
@@ -1489,6 +1490,39 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
     // ---- the machine test (ovl4 0x8001861C: G400 / G1000 / GMAX -> race sub-modes 7 / 8 / 9, set up by 0x80012C6C)
     if (MachineTestMode(menu, name) >= 0) {
         RunMachineTest(disc, vol, s, data, menu, name, ctx);
+        std::printf("career after:  %s\n", DescribeCareer(s).c_str());
+        return true;
+    }
+
+    // ---- the map's Demo item (race path 3): the event's Test Run (ovl0 0x80017098: one car, 100 laps, no countdown,
+    // game mode 1), not a scored event (0x801EF5F5 = 3: the menus skipped the entry check).
+    if (const std::optional<TestRunSetup> testRun = TestRunOfMenuRace(racePath)) {
+        std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed);
+        RaceData rd;
+        BuildEventRace(disc, vol, data, *plan, 0, rd);
+        RaceOptions ro = ctx.race;
+        ro.laps = testRun->laps;
+        ro.countdown = testRun->countdown;
+        const std::string course = CourseDisplayName(vol, rd);
+        if (!ctx.window) { // headless: the AI drives the solo test run
+            std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
+            RunHeadlessRace(rd, testRun->cars, ro, ctx.headlessSeconds);
+        } else {
+            RaceFlow flow;
+            flow.title = name;
+            if (ctx.panels) { // the overlay's Test Run mode (the menu is never shown: the run starts at once)
+                flow.eventMenu = gt2::screens::EventMenuState{};
+                flow.eventMenu->course = course;
+            }
+            flow.raceEndMode = plan->dirt ? 11 : 2; // the event menu's sub-mode (a dirt event's block is 11)
+            flow.startAtOnce = true;
+            flow.mapDemo = true;
+            RaceViewConfig view = ctx.view;
+            view.hudMode = 2;                  // race block + 0xA = 2 of the overlay's menu (the Test Run's HUD reads 1)
+            view.sponsorCategory = plan->event.tag; // race block + 0x44 with + 9 = 1: 0x800275E8's category
+            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, testRun->cars, ro, view, &flow);
+            std::printf("demo %s: the test run ended (%s)\n", name.c_str(), r.exit == RaceExit::kClosed ? "window closed" : "Exit");
+        }
         std::printf("career after:  %s\n", DescribeCareer(s).c_str());
         return true;
     }

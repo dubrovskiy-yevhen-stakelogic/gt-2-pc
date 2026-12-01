@@ -46,9 +46,10 @@ struct MenuRaceContext {
     std::string card1Path, card2Path;
 };
 
-// A race started from the GT-mode menus (0x801EF5F5 = 2 checked / 3 unchecked): an event or championship, or a licence
-// test (names starting with 'L'). Changes the career in `save` like the original (day, results, money, prize cars,
-// licence records). Returns false when nothing was raced (refused, closed window).
+// A race started from the GT-mode menus (0x801EF5F5 = 2 checked / 3 the map's Demo): an event or championship, a licence
+// test (names starting with 'L'), or for 3 the event's Test Run (one car, 100 laps, no countdown, nothing applied).
+// Changes the career in `save` like the original (day, results, money, prize cars, licence records). Returns false when
+// nothing was raced (refused, closed window).
 bool RunMenuRace(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, gt2::career::CareerSave& save, const std::string& name, int racePath, MenuRaceContext& ctx);
 
 // The licence menu's "Demonstration ..." (ovl0 view 0x8005B44C, update 0x8004E494): the test's demo run from the disc
