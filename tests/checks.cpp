@@ -370,8 +370,8 @@ static void CheckPcChanges(const char* discPath) {
                 return IsCombinedDisc(disc) ? UiLayout(std::move(image), true) : image;
             };
             const auto assets = arcade::ArcadeMenuAssets::Load(disc, vol);
-            Check(assets.data.Text(0x800F8227) == "CAR SELECTION", "Arcade English text relocation");
-            Check(assets.data.Text(0x800F845F).find("%d") != std::string::npos, "Arcade course length format");
+            Check(assets.data.LegacyText(0x800F8227) == "CAR SELECTION", "Arcade English text relocation");
+            Check(assets.data.LegacyText(0x800F845F).find("%d") != std::string::npos, "Arcade course length format");
             Check(!assets.data.courses[0].empty(), "Arcade road course list resolves");
             const auto movies = ReadStreamMovieTable(arcadeExe);
             const auto vlc = ReadGtVlcTable(overlay(5), kMovieVlcTableAddress);

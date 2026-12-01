@@ -97,7 +97,7 @@ private:
     struct Music;
     std::unique_ptr<Music> music_;
     const gt2::GtfsVolume& vol_;
-    gt2::GuestImage nativeOvl1_;       // member 1 in its own layout (the demo file table 0x8004BD7C)
+    gt2::GuestImage nativeOvl1_;       // member 1 in its own layout (the demo file table: v1.0 0x8004BD7C / v1.1 0x8004C8DC)
     Sub sub_ = Sub::kNone;
     int delay_ = 0;                    // the 20 fields of 0x8004B2CC / 0x8004B320 / 0x8004B278 / 0x8004C4A0 (Simulation addresses)
     bool leaving_ = false;

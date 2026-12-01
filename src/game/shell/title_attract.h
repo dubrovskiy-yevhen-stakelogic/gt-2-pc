@@ -11,6 +11,8 @@
 // 0x801EF030 = (0x801EF030 + 1) mod 4 and when that is 0, member 5 (0x8005D9AC(5): the intro movie, then member 1) instead -
 // the demo index is not advanced in that cycle. Demo file table 0x8004BD7C (= Simulation 0x8004C8A8 - 0xB2C), file 0x800E12C0,
 // index 0x801EF02E, gather 0x80020A98, race 0x8005D9EC(0, 0x80011F64, 1).
+// US Arcade v1.1 (SCUS_944.55 SHA-1 23803938..., the GT2+ base), member 1: the Simulation layout shifted by +0x34; its
+// demo table 0x8004C8DC holds 0x1F / 0x20 / 0x1E (jp / us / eu) through the boot table 0x801E2CC0.
 // Boot (EXE 0x8001083C arcade / the Simulation equivalent): the index and the counter start at 0, so the order is
 // Simulation: demo 0, 1, 2, ... (wrapping); Arcade: demo 0, 1, 2, intro, demo 3, 4, 5, intro, demo 6, 0, 1, intro, ...
 // Observed on the original in our interpreter (gt2run session, no input): Simulation title at field 547, demo 0 gathered at
@@ -44,9 +46,11 @@ private:
     bool arcade_;
 };
 
-// The VOL path of the language's demo file, both builds: the id of member 1's table (Simulation 0x8004C8A8, Arcade 0x8004BD7C)
-// through the boot's file table (Simulation 0x801E2EF0: 0x23 / 0x24 / 0x25 -> VOL records 0x2B / 0x2C / 0x2D; Arcade 0x801E2950:
-// 0x1C / 0x1D / 0x1E -> 0x24 / 0x25 / 0x26, read from the RAM of work/re/arcade_menu) to the VOL entry of that record number.
+// The VOL path of the language's demo file, both builds: the id of member 1's table (Simulation 0x8004C8A8, Arcade
+// 0x8004BD7C, its v1.1 revision 0x8004C8DC) is a slot of the build's boot file table (Simulation 0x801E2EF0, Arcade
+// 0x801E2950, v1.1 0x801E2CC0). The slots for jp / us / eu are 0x24 / 0x25 / 0x23 (Simulation), 0x1D / 0x1E / 0x1C
+// (reference Arcade) and 0x1F / 0x20 / 0x1E (v1.1); the slots differ per revision, the files do not, so the language
+// byte selects the path.
 std::string AttractDemoFilePath(const GuestImage& ovl1, const GtfsVolume& vol, uint8_t language);
 
 } // namespace gt2::shell
