@@ -124,5 +124,6 @@ build_macos/
 # Reviewed README gameplay screenshots.
 !docs/images/multiplayer-1.0.0.png
 !docs/images/cockpit-1.0.0.png
+!docs/images/issue152-course-tile-inset.png
 !docs/images/seattle-original-1.0.0.png
 !docs/images/seattle-hd-1.0.0.png
