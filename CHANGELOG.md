@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fill out the Racing Modification page's Change Type control when the car has fewer than two racing bodies, as the original does. ([#156](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/156))
 - Fix the Windows installer's physics self-test on A-Spec 1.2.1: the mod removes the retail default car (`us36n`), so the self-test now uses the disc's first chassis car. ([#132](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/132))
 - Keep a wireless pad's XInput slot through a brief link loss and keep XInput pads out of DirectInput, so a reconnect cannot switch the pad to the generic button layout (dead triggers and vibration, Start accelerating). ([#81](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/81))
 - Keep a Simulation Mode garage car's road tyres in Arcade Rally when the car has no dirt compound, instead of crashing on the empty tune-sheet slot. ([#144](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/144))

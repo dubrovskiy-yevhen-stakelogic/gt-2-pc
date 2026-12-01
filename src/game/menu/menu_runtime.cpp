@@ -1239,6 +1239,18 @@ bool MenuRuntime::DrawDynamic(const MenuAssets& assets, const MenuItem& it, std:
         return true;
     }
     case 0x97: sprite(kDriveSprites + uint32_t(car_.drive) * 12); return true;
+    case 0x9D: { // 0x8001B9AC: 0x800174D0 < 2 fills the item's rectangle with a black TILE (0x8007D024)
+        if (racingBodies_ >= 2) return true;
+        MenuPrim fill;
+        fill.kind = MenuPrim::kTile;
+        fill.x[0] = it.x0;
+        fill.y[0] = it.y0;
+        fill.w = int16_t(it.x1 - it.x0);
+        fill.h = int16_t(it.y1 - it.y0);
+        fill.colour[0] = 0;
+        out.push_back(fill);
+        return true;
+    }
     case 0x9A:
         left8(car_.year < 1 ? Format(ReadAscii(o4, kFormatNone), car_.year) : Format(ReadAscii(o4, kFormatYear), car_.year));
         return true;
