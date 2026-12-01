@@ -209,6 +209,9 @@ struct RaceFlow {
     // The race just ended (a finish or the pause's Exit; not a replay): 0x80017964 writes the player's dirt (RaceViewResult::
     // playerDirt) into the race's garage car (+ 0xA2) when race block + 0x582 / + 0x584 are both >= 0.
     std::function<void(const RaceViewResult&)> raceEnded;
+    // A GT-mode event race session starts (Test Run or Start Race; 0x80017500 adds one to the career's total races +0x48).
+    // Unset for licence tests, machine tests and replays.
+    std::function<void()> raceStarted;
 };
 
 // Runs the race of `data` in `window` until it ends (see RaceExit). `flow` null = the standalone race (Esc quits).

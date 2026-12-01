@@ -412,6 +412,7 @@ int RunEventHeadless(const DiscImage& disc, const GtfsVolume& vol, const career:
     uint32_t clock = seed; // the VSync counter the result routines read (here: seed + race steps)
     for (int32_t race = 0; race < plan->races; race++) {
         if (plan->championship) std::printf("--- race %d of %d: %s\n", race + 1, plan->races, plan->series.names[race]);
+        career::AddRaceEntry(s.record); // 0x80017500: every race of the event is a race session started
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, race, rd);
         RaceOptions ro = raceOptions;
@@ -1529,6 +1530,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         RaceOptions ro = ctx.race;
         ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
         RaceFlow flow;
+        flow.raceStarted = [&] { AddRaceEntry(s.record); }; // 0x80017500: Test Run / Start Race, every race of a series
         flow.raceEnded = [&](const RaceViewResult& r) { // 0x80017964: the player's dirt back into the garage car
             car.wordA2 = r.playerDirt;
             rd.dirtLevel = r.playerDirt;

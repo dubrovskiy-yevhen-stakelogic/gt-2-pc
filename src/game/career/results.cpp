@@ -16,6 +16,11 @@ void AddRaceStats(CareerRecord& r, int32_t position) { // 0x8005DC64
     if (position == 1) r.wins = int32_t(uint32_t(r.wins) + 1u);
 }
 
+void AddRaceEntry(CareerRecord& r) { // 0x80017500
+    if (r.word48 < uint32_t(r.races)) r.word48 = uint32_t(r.races); // saves written before this writer was ported
+    r.word48 = uint32_t(r.word48 + 1u);
+}
+
 void AddPrizeTotal(CareerRecord& r, int32_t prize) { // 0x8005DC9C
     r.prizeTotal = r.prizeTotal + uint32_t(prize);
     if (r.prizeTotal > 100000000u) {

@@ -32,6 +32,10 @@ constexpr uint32_t kVsyncCounterAddress = 0x801F0680u;  // u32 the counter 0x800
 
 // 0x8005DC64(record, position): races + 1, position sum + position, wins + 1 when first.
 void AddRaceStats(CareerRecord& r, int32_t position);
+// ovl0 0x80017500 (career_init_race_session, sub-modes 1 Test Run / 10 Start Race): total races +0x48 + 1, once per race
+// session started (Game Status TOTAL RACES and the win ratio read it; licence, machine-test and arcade races do not).
+// A save from before this writer was ported has +0x48 behind +0x54: the completed races are restored first.
+void AddRaceEntry(CareerRecord& r);
 // 0x8005DC9C(record, prize): the prize total, carried into +0x58 above 100,000,000 (unsigned compare).
 void AddPrizeTotal(CareerRecord& r, int32_t prize);
 // 0x8005DB90(record, index): the 4-bit result entry.
