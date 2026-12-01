@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Light the player car's brake lamps from its simulated brake state in replays, like the AI cars and the rear-view mirror, instead of the zeroed keyboard record. ([#158](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/158))
+- Show the Replay Info overlay from the replay camera's own setting, so Cross / I cycles it in replays instead of staying hidden. ([#159](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/159))
+- Name the followed car in the replay caption when the camera switches to an AI car, instead of always the player's car. ([#160](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/160))
 - Fix the Windows installer's physics self-test on A-Spec 1.2.1: the mod removes the retail default car (`us36n`), so the self-test now uses the disc's first chassis car. ([#132](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/132))
 - Keep a wireless pad's XInput slot through a brief link loss and keep XInput pads out of DirectInput, so a reconnect cannot switch the pad to the generic button layout (dead triggers and vibration, Start accelerating). ([#81](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/81))
 - Keep a Simulation Mode garage car's road tyres in Arcade Rally when the car has no dirt compound, instead of crashing on the empty tune-sheet slot. ([#144](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/144))

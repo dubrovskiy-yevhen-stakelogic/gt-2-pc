@@ -47,6 +47,7 @@ struct RaceViewConfig {
     bool raceDetail = false, maxDetail = false, metric = false;
     bool replayHud = false;
     int hudMode = 2, replayView = 0, musicTrack = -1;
+    bool replayViewGiven = false;      // --replay-view pins the HUD level (attract captures); otherwise the replay camera's option
     std::string sponsorCategory = "General01";
     uint32_t sponsorSeed = 0;
     bool sponsorSeedGiven = false;
