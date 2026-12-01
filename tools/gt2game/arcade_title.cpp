@@ -134,7 +134,8 @@ bool ArcadeTitleScreens::Open(int titleResult) {
 void ArcadeTitleScreens::EnterTheater(bool fresh) { // 0x800115E8: the 20-field view (music 0; the demo file), then the menu
     if (!replayText_) {
         replayText_ = std::make_unique<shell::ReplayRowText>(shell::ReplayRowText::Load(vol_, assets_));
-        // The demo file of the language: member 1's table 0x8004BD7C (Simulation 0x8004C8A8) through the arcade boot's file table.
+        // The demo file of the language: member 1's table (Simulation 0x8004C8A8; US Arcade v1.0 0x8004BD7C, v1.1 0x8004C8DC)
+        // through the build's boot file table (title_attract.h).
         const std::string demoPath = shell::AttractDemoFilePath(nativeOvl1_, vol_, assets_.language);
         demoFile_ = std::make_unique<ReplayCardFile>(ReplayCardFile::FromBytes(vol_.Read(demoPath)));
         theater_ = std::make_unique<shell::ReplayTheaterMenu>(assets_);

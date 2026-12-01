@@ -26,6 +26,14 @@ void Require(bool ok, const std::string& what) {
     if (!ok) throw std::runtime_error("movie: " + what);
 }
 
+// The address in this build of a table the port addresses by its reference US Arcade address (SCUS_944.55 SHA-1
+// 231f9dba...). US Arcade v1.1 (the GT2+ base) is the same code with its executable data moved by +0xB0 and member 2's
+// by +0x25C (member 5 keeps the reference addresses); the EU builds go through their UI layout.
+uint32_t ArcadeReferenceAddress(const GuestImage& image, uint32_t reference, uint32_t rev1) {
+    const bool rev1Build = image.profile && image.profile->build == ExeBuild::kArcadeUs11 && image.profile != &KnownProfiles()[1];
+    return rev1Build ? rev1 : UiAddress(image, reference, true);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- sectors / tables
@@ -49,10 +57,11 @@ std::vector<StreamMovie> ReadStreamMovieTable(const GuestImage& input) {
     const auto& exe = input;
     Require(exe.profile && exe.profile->arcade,
             "the movie table exists on the Arcade disc only (executable " + exe.fileName + ")");
+    const uint32_t table = ArcadeReferenceAddress(exe, kArcadeMovieTableAddress, kArcadeMovieTableAddressRev1);
     std::vector<StreamMovie> movies(kArcadeMovieCount);
     for (int i = 0; i < kArcadeMovieCount; i++) {
-        const uint32_t a = exe.Get<uint32_t>(UiAddress(exe, kArcadeMovieTableAddress, true) + uint32_t(i) * 4);
-        const uint32_t b = exe.Get<uint32_t>(UiAddress(exe, kArcadeMovieTableAddress, true) + uint32_t(i + 1) * 4);
+        const uint32_t a = exe.Get<uint32_t>(table + uint32_t(i) * 4);
+        const uint32_t b = exe.Get<uint32_t>(table + uint32_t(i + 1) * 4);
         Require(b > a + 25, "movie table entry " + std::to_string(i) + " is not increasing");
         movies[size_t(i)] = {a, b - a - 25};
     }
@@ -62,7 +71,8 @@ std::vector<StreamMovie> ReadStreamMovieTable(const GuestImage& input) {
 std::vector<uint16_t> ReadCourseMovieTable(const GuestImage& input) {
     const auto& arcadeMenus = input;
     std::vector<uint16_t> table;
-    for (uint32_t a = UiAddress(arcadeMenus, kCourseMovieTableAddress, true); arcadeMenus.Contains(a, 2); a += 2) table.push_back(arcadeMenus.Get<uint16_t>(a));
+    for (uint32_t a = ArcadeReferenceAddress(arcadeMenus, kCourseMovieTableAddress, kCourseMovieTableAddressRev1); arcadeMenus.Contains(a, 2); a += 2)
+        table.push_back(arcadeMenus.Get<uint16_t>(a));
     Require(!table.empty(), "the course movie table is outside the arcade menus overlay");
     return table;
 }
@@ -75,7 +85,7 @@ uint32_t StreamFileLba(const DiscImage& disc) {
 
 GtVlcTable ReadGtVlcTable(const GuestImage& input, uint32_t address) {
     const auto& overlay = input;
-    address = UiAddress(overlay, address, true);
+    address = ArcadeReferenceAddress(overlay, address, address == kCourseMovieVlcTableAddress ? kCourseMovieVlcTableAddressRev1 : address);
     GtVlcTable t;
     for (int z = 1; z < GtVlcTable::kZeroCounts; z++) // zero count 0 is never looked up (its slot is code)
         for (int i = 0; i < 64; i++) t.entries[size_t(z * 64 + i)] = overlay.Get<uint32_t>(address + uint32_t(z) * 0x100 + uint32_t(i) * 4);
@@ -259,12 +269,14 @@ void MdecCore::MonoBlock(const int16_t y[64], const Output& o, std::vector<uint3
 
 MdecCore MdecCoreFromExe(const GuestImage& input) {
     const auto& exe = input;
-    Require(exe.Get<uint32_t>(UiAddress(exe, kLibpressQuantAddress, true)) == 0x40000001u && exe.Get<uint32_t>(UiAddress(exe, kLibpressScaleAddress, true)) == 0x60000000u,
+    const uint32_t quant = ArcadeReferenceAddress(exe, kLibpressQuantAddress, kLibpressQuantAddressRev1);
+    const uint32_t scaleAt = ArcadeReferenceAddress(exe, kLibpressScaleAddress, kLibpressScaleAddressRev1);
+    Require(exe.Get<uint32_t>(quant) == 0x40000001u && exe.Get<uint32_t>(scaleAt) == 0x60000000u,
             "the libpress MDEC tables are not at their Arcade v1.1 addresses in " + exe.fileName);
     MdecCore m;
-    m.SetQuantTable(exe.At(UiAddress(exe, kLibpressQuantAddress, true) + 4, 128), true);
+    m.SetQuantTable(exe.At(quant + 4, 128), true);
     int16_t scale[64];
-    std::memcpy(scale, exe.At(UiAddress(exe, kLibpressScaleAddress, true) + 4, 128), 128);
+    std::memcpy(scale, exe.At(scaleAt + 4, 128), 128);
     m.SetScaleTable(scale);
     return m;
 }

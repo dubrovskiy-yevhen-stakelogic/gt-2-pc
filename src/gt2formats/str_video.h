@@ -43,6 +43,8 @@ std::optional<GtVideoSector> ParseGtVideoSector(const uint8_t* raw2352);
 // The movie table of the Arcade executable, 0x80092088: 28 u32 sector offsets into STREAM.DAT; movie i is read from
 // offset[i] for offset[i + 1] - offset[i] - 25 sectors (0x800100A4 -> 0x800100F8: end LBA = start + count - 1).
 constexpr uint32_t kArcadeMovieTableAddress = 0x80092088u;
+// US Arcade v1.1 (the GT2+ base, SCUS_944.55 SHA-1 23803938...) moved the executable's data by +0xB0.
+constexpr uint32_t kArcadeMovieTableAddressRev1 = 0x80092138u;
 constexpr int kArcadeMovieCount = 27;
 // Movie numbers used by the code: 0..23 course previews (member 2 table 0x80053334[course]), 24 the intro (member 5
 // 0x80011328 at boot), 25 / 26 the endings (member 5 0x800114E0(1 / 0), from the ENDING CREDITS view).
@@ -54,6 +56,7 @@ struct StreamMovie {
 std::vector<StreamMovie> ReadStreamMovieTable(const GuestImage& exe);
 // The course -> movie table of member 2 (0x80053334, u16 per .crsinfo course record, 29 entries on the disc).
 constexpr uint32_t kCourseMovieTableAddress = 0x80053334u;
+constexpr uint32_t kCourseMovieTableAddressRev1 = 0x80053590u;
 std::vector<uint16_t> ReadCourseMovieTable(const GuestImage& arcadeMenus);
 
 // ---------------------------------------------------------------- frame bitstream
@@ -67,6 +70,8 @@ struct GtVlcTable {
 };
 constexpr uint32_t kMovieVlcTableAddress = 0x800114CCu;      // member 5
 constexpr uint32_t kCourseMovieVlcTableAddress = 0x80052734u; // member 2
+// US Arcade v1.1 (the GT2+ base): member 5 keeps the reference addresses; member 2 moved its data by +0x25C.
+constexpr uint32_t kCourseMovieVlcTableAddressRev1 = 0x80052990u;
 GtVlcTable ReadGtVlcTable(const GuestImage& overlay, uint32_t address);
 
 
@@ -124,6 +129,8 @@ private:
 // The libpress tables DecDCTReset sends (Arcade executable: 0x800A721C = command 0x40000001 + luma / chroma bytes,
 // 0x800A72A0 = command 0x60000000 + 64 s16); the movies use them unchanged.
 constexpr uint32_t kLibpressQuantAddress = 0x800A721Cu, kLibpressScaleAddress = 0x800A72A0u;
+// US Arcade v1.1 (the GT2+ base) moved the executable's data by +0xB0.
+constexpr uint32_t kLibpressQuantAddressRev1 = 0x800A72CCu, kLibpressScaleAddressRev1 = 0x800A7350u;
 MdecCore MdecCoreFromExe(const GuestImage& exe);
 
 // A whole frame through the MDEC (24-bit output, as the movie player's DecDCTin(buf, 1)) and arranged like the
