@@ -440,12 +440,17 @@ void Hud::Needle(int angle, int pivotX, int pivotY, const gt2::HudTables::Needle
 // 0x8002C76C (x 12, y 16): position badge, captions with their bars, race time, lap times, lap counter.
 void Hud::LapBlock(const HudFrame& f, int x, int y) {
     const int mode = f.gameMode;
-    if (mode == 0 || mode == 2 || mode == 4 || mode == 0xB) {
+    if ((mode == 0 || mode == 2 || mode == 4 || mode == 0xB) && f.position <= 6) {
         const int p = std::clamp(f.position - 1, 0, 5);
         const gt2::HudSpriteDesc& badge = tables_.badges[size_t(p)];
         SpriteAt(x - ((badge.w >> 1) - 0x44), y - ((badge.h >> 1) - 0xE), badge, kCaption);
         // the draw mode is the u16 at 0x8002F6F8 + 12 p (the tpage words of the km/h, mph and strip descriptors)
         Mode(p == 0 ? tables_.unitKmh.tpage : p == 1 ? tables_.unitMph.tpage : tables_.strip[size_t(p - 2)].tpage);
+    }
+    if ((mode == 0 || mode == 2 || mode == 4 || mode == 0xB) && f.position > 6) {
+        std::vector<gt2::HudFontSprite> rank;
+        text_.Text(std::to_string(f.position), x + 0x30, y, 0, rank);
+        Glyphs(rank, kCaption);
     }
     std::vector<gt2::HudFontSprite> s;
     auto flush = [&](uint32_t color) { Glyphs(s, color); s.clear(); };

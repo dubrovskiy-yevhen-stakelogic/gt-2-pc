@@ -68,6 +68,10 @@ int NetworkStateCheck(const RaceData& data, size_t carCount, const std::string& 
     RaceSession source(sourceRace, roster), restored(restoredRace, roster);
     PredictionTimeline prediction(restored);
     StateCodec::Restore(restored, content, StateCodec::Encode(source, content));
+    if(sourceRace.Snapshot()!=restoredRace.Snapshot()) {
+        const auto a=sourceRace.Snapshot(), b=restoredRace.Snapshot();size_t count=0;
+        for(size_t i=0;i<a.size();++i)if(a[i]!=b[i] && count++<20)std::fprintf(stderr,"snapshot differs at %zu: %u/%u (car bytes %zu contact %zu shell %zu)\n",i,a[i],b[i],carCount*sizeof(sim::Car),sizeof(sim::ExpandedCarContactState),sizeof(sim::RaceShellState));
+    }
     Require(sourceRace.Snapshot() == restoredRace.Snapshot(), "state check: countdown restore differs");
     for (Tick tick = 0; tick < 1500; ++tick) source.Step(Controls(tick, carCount));
     auto bytes = StateCodec::Encode(source, content);

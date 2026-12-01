@@ -93,9 +93,9 @@ void VkSceneRenderer::PromoteModelTextures(uint32_t first,const std::vector<Scen
         WaitFrame();
         if (!modelFullSize_) {
             DestroyImage(modelImage_);DestroyBuffer(modelUpload_);
-            modelImage_=CreateImage({ModelTextureAtlas::kSide,ModelTextureAtlas::kSide},VK_FORMAT_R8G8B8A8_UNORM,
+            modelImage_=CreateImage({ModelTextureAtlas::kWidth,ModelTextureAtlas::kHeight},VK_FORMAT_R8G8B8A8_UNORM,
                 VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
-            modelUpload_=CreateBuffer(size_t(ModelTextureAtlas::kSide)*ModelTextureAtlas::kSide*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            modelUpload_=CreateBuffer(size_t(ModelTextureAtlas::kWidth)*ModelTextureAtlas::kHeight*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
             VkDescriptorImageInfo info{decodedSampler_,modelImage_.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             write.dstBinding=7;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&info;
@@ -120,8 +120,8 @@ void VkSceneRenderer::UploadModelImage() {
     barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
     vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
-    const uint32_t side=modelFullSize_?ModelTextureAtlas::kSide:1;
-    copy.imageExtent={side,side,1};
+    const uint32_t width=modelFullSize_?ModelTextureAtlas::kWidth:1, height=modelFullSize_?ModelTextureAtlas::kHeight:1;
+    copy.imageExtent={width,height,1};
     vkCmdCopyBufferToImage(cmd_,modelUpload_.buffer,modelImage_.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
     barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;

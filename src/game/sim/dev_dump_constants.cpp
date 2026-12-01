@@ -151,7 +151,7 @@ bool LoadRaceFromImage(std::span<const uint8_t> image, DumpRace& out, std::strin
     }
 
     const uint32_t carCount = ram.Get<uint8_t>(0x800AF231u);
-    for (uint32_t slot = 0; slot < carCount && slot < kMaxCars; slot++) {
+    for (uint32_t slot = 0; slot < carCount && slot < kOriginalCars; slot++) {
         CarParams params;
         std::memcpy(&params, ram.At(0x801DE8BAu + slot * uint32_t(sizeof(CarParams))), sizeof(CarParams)); // 0x801C98E0 + 0x14FDA
         out.params.push_back(params);

@@ -5,26 +5,26 @@
 #include <map>
 #include <set>
 #include <vector>
+#include <tuple>
 
 namespace gt2view {
 // GT4 textures keep native resolution. A one-pixel repeating border lets the
 // hardware bilinear sampler filter independently of neighbouring materials.
 class ModelTextureAtlas {
 public:
-    // The live eight-car texture budget is 8M texels, before tile borders.
-    static constexpr uint32_t kSide=4096;
+    // Sixteen distinct cars and an authored cockpit retain native texture resolution.
+    static constexpr uint32_t kWidth=4096, kHeight=4096;
     std::vector<uint32_t> pixels;
     bool dirty=false;
     bool Insert(uint32_t key,uint32_t width,uint32_t height,const std::vector<uint32_t>& rgba,uint32_t& origin,bool nativeColour=false) {
-        if (!width || !height || width+2>kSide || height+2>kSide || rgba.size()!=size_t(width)*height) return false;
+        if (!width || !height || width>kWidth-2 || height>kHeight-2 || rgba.size()!=size_t(width)*height) return false;
         const uint64_t id=(uint64_t(key)<<32)|(height<<16)|width;
         const auto previous=entries_.find(id);
         if (previous!=entries_.end() && !invalid_.count(id)) { origin=previous->second;return true; }
-        uint32_t x=x_,y=y_,row=row_;
+        uint32_t x=0,y=0;
         if (previous!=entries_.end()) { x=(previous->second&65535u)-1;y=(previous->second>>16)-1; }
-        else if (x+width+2>kSide) { x=0;y+=row;row=0; }
-        if (y+height+2>kSide) return false;
-        if (pixels.empty()) pixels.resize(size_t(kSide)*kSide);
+        else if(!Allocate(width+2,height+2,x,y))return false;
+        if (pixels.empty()) pixels.resize(size_t(kWidth)*kHeight);
         // Native indexed textures contain low-contrast ordered colour dithering.
         // Filter that colour once at upload; alpha/reflectivity and hard edges
         // remain byte-exact. No extra per-frame shader samples are needed.
@@ -49,9 +49,8 @@ public:
         }
         const auto& sampled=nativeColour?filtered:rgba;
         for (uint32_t v=0;v<height+2;++v) for (uint32_t u=0;u<width+2;++u)
-            pixels[size_t(y+v)*kSide+x+u]=sampled[size_t((v+height-1)%height)*width+(u+width-1)%width];
+            pixels[size_t(y+v)*kWidth+x+u]=sampled[size_t((v+height-1)%height)*width+(u+width-1)%width];
         origin=(x+1)|((y+1)<<16);entries_.emplace(id,origin);
-        if (previous==entries_.end()) { x_=x+width+2;y_=y;row_=(std::max)(row,height+2); }
         invalid_.erase(id);dirty=true;return true;
     }
     void Invalidate(uint32_t key) {
@@ -62,7 +61,38 @@ public:
         return false;
     }
 private:
-    uint32_t x_=0,y_=0,row_=0;
+    struct Rect {uint32_t x,y,w,h;};
+    std::vector<Rect> free_{{0,0,kWidth,kHeight}};
+    // Shelf rows stranded large holes beside tall cockpit textures. Track all
+    // maximal free rectangles; allocations never move an existing UV address.
+    bool Allocate(uint32_t w,uint32_t h,uint32_t& x,uint32_t& y) {
+        bool found=false;
+        std::tuple<uint32_t,uint32_t,uint32_t,uint32_t> best;
+        for(const auto& r:free_)if(r.w>=w && r.h>=h) {
+            const auto score=std::make_tuple(std::min(r.w-w,r.h-h),std::max(r.w-w,r.h-h),r.y,r.x);
+            if(!found || score<best){found=true;best=score;x=r.x;y=r.y;}
+        }
+        if(!found)return false;
+        std::vector<Rect> next;
+        for(const auto& r:free_) {
+            if(x>=r.x+r.w || x+w<=r.x || y>=r.y+r.h || y+h<=r.y){next.push_back(r);continue;}
+            if(x>r.x)next.push_back({r.x,r.y,x-r.x,r.h});
+            if(x+w<r.x+r.w)next.push_back({x+w,r.y,r.x+r.w-x-w,r.h});
+            if(y>r.y)next.push_back({r.x,r.y,r.w,y-r.y});
+            if(y+h<r.y+r.h)next.push_back({r.x,y+h,r.w,r.y+r.h-y-h});
+        }
+        free_.clear();
+        for(size_t i=0;i<next.size();++i) {
+            const auto& a=next[i];bool contained=false;
+            for(size_t j=0;j<next.size();++j)if(i!=j) {
+                const auto& b=next[j];
+                if(b.x<=a.x && b.y<=a.y && b.x+b.w>=a.x+a.w && b.y+b.h>=a.y+a.h &&
+                   (b.x!=a.x || b.y!=a.y || b.w!=a.w || b.h!=a.h || j<i)){contained=true;break;}
+            }
+            if(!contained)free_.push_back(a);
+        }
+        return true;
+    }
     std::map<uint64_t,uint32_t> entries_;
     std::set<uint64_t> invalid_;
 };

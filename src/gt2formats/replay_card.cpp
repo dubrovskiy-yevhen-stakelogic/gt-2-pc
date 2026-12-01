@@ -255,6 +255,14 @@ std::vector<uint8_t> PackReplayPayload(const ReplayPayload& p) { // 0x80069948
         const size_t used = pl.stream.size() >= 0x12 ? size_t(pl.stream[0x10] | pl.stream[0x11] << 8) : 0;
         put(pl.stream, used + ReplayStream::kHeaderSize);
     }
+    if (p.race[0x5A] > kReplayCars) {
+        if (p.race[0x5A] > 16 || p.extraCars.size() != size_t(p.race[0x5A]) - kReplayCars || p.nativeSettings.size() != 64)
+            throw std::runtime_error("replay: invalid expanded field metadata");
+        const std::array<uint8_t, 8> header{'G','2','F','X',1,0,0,0};
+        put(header, header.size());
+        put(p.nativeSettings, 64);
+        for (const auto& car : p.extraCars) put(car.slot, kReplayCarStride);
+    }
     return out;
 }
 
@@ -291,6 +299,20 @@ ReplayPayload UnpackReplayPayload(std::span<const uint8_t> bytes) { // 0x80069AC
         pl.stream = takeStream();
         p.players.push_back(std::move(pl));
     }
+    if (p.race[0x5A] > kReplayCars) {
+        if (p.race[0x5A] > 16) throw std::runtime_error("replay: expanded car count exceeds 16");
+        const auto header = take(8);
+        const std::vector<uint8_t> expected{'G','2','F','X',1,0,0,0};
+        if (header != expected) throw std::runtime_error("replay: missing or unsupported native field extension");
+        p.nativeSettings = take(64);
+        for (size_t i = kReplayCars; i < p.race[0x5A]; ++i) {
+            ReplayEntry e;
+            const auto slot = take(kReplayCarStride);
+            std::copy(slot.begin(), slot.end(), e.slot.begin());
+            std::memcpy(&e.carId, e.slot.data(), 4);
+            p.extraCars.push_back(e);
+        }
+    }
     return p;
 }
 
@@ -298,13 +320,16 @@ ReplayFile ReplayPayload::ToReplayFile() const {
     if (GameMode() == 6 || players.empty()) throw std::runtime_error("replay: a game mode 6 record (ghosts) is not a replay");
     ReplayFile r;
     std::memcpy(r.raceBlock.data(), race.data(), kReplayRaceBlockSize);
-    if (r.CarCount() == 0 || r.CarCount() > kReplayCars) throw std::runtime_error("replay: car count " + std::to_string(r.CarCount()));
-    for (size_t i = 0; i < r.CarCount(); i++) {
+    if (r.CarCount() == 0 || r.CarCount() > 16) throw std::runtime_error("replay: car count " + std::to_string(r.CarCount()));
+    for (size_t i = 0; i < std::min<size_t>(r.CarCount(), kReplayCars); i++) {
         ReplayEntry e;
         std::memcpy(e.slot.data(), race.data() + kReplayRaceBlockSize + i * kReplayCarStride, kReplayCarStride);
         std::memcpy(&e.carId, e.slot.data(), 4);
         r.cars.push_back(e);
     }
+    if (size_t(r.CarCount()) != r.cars.size() + extraCars.size()) throw std::runtime_error("replay: missing expanded cars");
+    r.cars.insert(r.cars.end(), extraCars.begin(), extraCars.end());
+    r.nativeSettings = nativeSettings;
     r.stream = players[0].stream;
     if (GameMode() == 0 && players.size() > 1) r.stream2 = players[1].stream; // 0x80069AC4: the second player of mode 0
     return r;
@@ -312,6 +337,10 @@ ReplayFile ReplayPayload::ToReplayFile() const {
 
 ReplayPayload PayloadOfReplay(const ReplayFile& replay, std::span<const uint8_t> params, std::span<const uint8_t> results, std::span<const uint8_t> results2) {
     ReplayPayload p;
+    if (replay.cars.size() < replay.CarCount() || replay.CarCount() == 0 || replay.CarCount() > 16 || replay.cars.empty() || replay.cars.size() > 16)
+        throw std::runtime_error("replay: inconsistent car count");
+    if (replay.CarCount() > kReplayCars) p.extraCars.assign(replay.cars.begin() + kReplayCars, replay.cars.begin() + replay.CarCount());
+    p.nativeSettings = replay.nativeSettings;
     std::memcpy(p.race.data(), replay.raceBlock.data(), kReplayRaceBlockSize);
     for (size_t i = 0; i < replay.cars.size() && i < kReplayCars; i++)
         std::memcpy(p.race.data() + kReplayRaceBlockSize + i * kReplayCarStride, replay.cars[i].slot.data(), kReplayCarStride);

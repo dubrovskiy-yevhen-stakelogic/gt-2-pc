@@ -3,6 +3,7 @@
 #include "platform/xr/vr_input_merge.h"
 // The interactive race in the game window (see race_view.h). The frame loop is the former main.cpp race loop.
 #include "race_view.h"
+#include "native_race.h"
 #include "texture_comparison.h"
 #include "gt2view/race_road_contact.h"
 
@@ -160,7 +161,15 @@ gt2::raceui::RaceEndState RaceEndOf(const sim::RaceSim& race, const RaceFlow& fl
         r.finishTime = race.CarAt(size_t(car)).finishTime;
         r.finished = race.CarAt(size_t(car)).body.finishFlag != 0;
         r.laps = race.CarAt(size_t(car)).body.lap;
+        r.racePoints = shell.pointsRace[size_t(car)];
+        r.totalPoints = (size_t(car) < flow.seriesPoints.size() ? flow.seriesPoints[size_t(car)] : 0) + r.racePoints;
         s.rows.push_back(r);
+    }
+    if (flow.seriesRaces > 1) {
+        s.standings = s.rows;
+        std::sort(s.standings.begin(), s.standings.end(), [](const auto& a, const auto& b) {
+            return a.totalPoints != b.totalPoints ? a.totalPoints > b.totalPoints : a.car < b.car;
+        });
     }
     return s;
 }
@@ -172,6 +181,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     SceneRenderer& renderer = window.Renderer();
     const std::string& trackName = data.trackName;
     OnlineRace* online = config.online;
+    const auto simulationMode=online || data.simulationEvent || !data.trackName.starts_with("gt4_") ? sim::SimulationMode::Gt2 : sim::ParseSimulationMode(RaceSimulationMode());
+    if(simulationMode!=sim::SimulationMode::Gt2 && (config.replay || config.ghostReplay || !config.replayOut.empty()))
+        throw std::runtime_error("Legacy replay files use GT2 physics. Select GT2 to load or export them.");
     const size_t localCar = online ? online->LocalCar() : 0;
     if (localCar >= carCount || (online && (flow || config.replay || config.ghostReplay || !config.replayOut.empty())))
         throw std::invalid_argument("invalid online race presentation configuration");
@@ -213,6 +225,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     sim::RaceSim offlineRace;
     sim::RaceSim& race = online ? online->Race() : offlineRace;
     if (!online) SetupRace(race, data, carCount, raceOptions);
+    if (!online) AttachNativeRace(race,disc,vol,data,simulationMode);
     // Replays (gt2formats/replay.h): player 1's input is recorded like the original's (0x80013EF0 -> 0x80013C90 ->
     // 0x800166CC) and the car is driven from the recorded frame; a replay (--replay, or P after the finish) runs the race
     // again from its start with a stream played back (the physics and the AI are deterministic).
@@ -290,6 +303,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
 
     renderer.clearColor[0] = 0.45f; renderer.clearColor[1] = 0.58f; renderer.clearColor[2] = 0.78f;
     SceneAssets assets(renderer, vol);
+    assets.SetOriginalOpponentModels(data.originalCatalogueOpponents);
     // Post-race previews share the race allocation; a separate slot zero would
     // overwrite geometry/textures still needed when restarting this race.
     struct PanelAssetsScope {
@@ -555,6 +569,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     RaceOptions activeOptions = raceOptions;
     const uint8_t eventGameMode = data.constants.gameMode;
     bool testRun = false;
+    std::optional<std::chrono::steady_clock::time_point> resultsStarted;
     // The TRANSMISSION bar's choice for the menus' races (race slot 0 + 0x8F; unset = RaceOptions::manual).
     std::optional<bool> manualChoice;
     if (flow && flow->transmission && panels && (flow->licenceMenu || flow->eventMenu || flow->machineTest)) manualChoice = false; // no bar yet: slot 0 + 0x8F = 0 as the menus built it (ovl4 0x80011000 / 0x80010078); every bar choice sets it
@@ -573,10 +588,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     gt2::vr::BrakeReverse vrBrakeReverse;
     uint32_t vrControlsHeld = 0;
     auto resetRace = [&] {
+        resultsStarted.reset();
         vrBrakeReverse.Reset(); vrControlsHeld = 0;
         previous.valid = false;
         ghostToggle = 1;
         SetupRace(race, data, activeCars, activeOptions);
+        AttachNativeRace(race,disc,vol,data,simulationMode);
         startInput();
         raceCamera.SetReplay(replaying || data.constants.flag800A951C != 0);
         raceCamera.SetPosition(uint8_t(selectedView == 3 ? 0 : selectedView));
@@ -1775,7 +1792,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     file << '\n';
                     file.close();
                     std::printf("F7 camera saved: %s\n", dir.string().c_str());
-                    if (!replaying && replayDriver.stream.Frames() > 0) {
+                    if (simulationMode==sim::SimulationMode::Gt2 && !replaying && replayDriver.stream.Frames() > 0) {
                         ReplayStream recorded = replayDriver.stream;
                         recorded.End(false);
                         const auto replay = BuildReplayFile(vol, data, race.CarCount(), activeOptions, recorded);
@@ -2094,7 +2111,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 panels->DrawMenu(m, 150); // below the HUD's lap / record blocks
             } else if (race.CarAt(localCar).body.finishFlag != 0 && !race.RaceTaskOver()) {
                 // The race-end display while the shell waits for X (0x8002A700): 0x8002B170 from the HUD.
-                panels->Overlay(gt2::raceui::BuildRaceEndFrame(panels->OverlayAssets(), RaceEndOf(race, *flow, activeOptions)));
+                auto end = RaceEndOf(race, *flow, activeOptions);
+                if (end.timer >= 0xBE) {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (!resultsStarted) resultsStarted = now;
+                    end.resultsPage = unsigned(std::chrono::duration_cast<std::chrono::seconds>(now - *resultsStarted).count() / 6);
+                }
+                panels->Overlay(gt2::raceui::BuildRaceEndFrame(panels->OverlayAssets(), end));
             }
             panels->Append(hudAspect, items);
         }

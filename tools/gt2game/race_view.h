@@ -156,6 +156,7 @@ struct RaceFlow {
     std::optional<gt2::screens::EventMenuState> eventMenu;
     int raceEndMode = 1;
     int seriesRaces = 1;
+    std::vector<int32_t> seriesPoints; // standings before this stage, by car slot
     std::vector<std::string> carNames;
     uint32_t medalTimes[4] = {};
     bool fourthPrizeCounts = false;

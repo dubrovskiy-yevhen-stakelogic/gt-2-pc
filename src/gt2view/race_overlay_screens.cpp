@@ -357,15 +357,18 @@ std::vector<Gp0Prim> BuildRaceEndFrame(const RaceOverlayAssets& a, const RaceEnd
     Badge(ot, a, 0xA0, 0xD8, a.badgeA, s.auxTimer < 0 ? -1 : std::min(s.auxTimer - 0x50, 0x10)); // then 0x8002F7F8 from 0x50
     uint32_t header = 0x801C6CA0u; // "Results"
     const int cars = int(s.rows.size());
+    const int resultPage = cars > 6 ? int(s.resultsPage % unsigned((cars + 5) / 6)) : 0;
     TextContext rowText{&a.largeFont, 0x2004670, 1};
     // A row of the table (0x8002ACE0 results / 0x8002AF8C points): position digit, name, value, rounded bar. The 2 player Battle
     // (sub-mode 0) passes 0x8002ACE0's last argument 1: no row is highlighted as the player's.
     auto row = [&](int i, int t, const RaceEndRow& r, const std::string& value, bool timeValue, uint32_t barColour) {
+        const int rank = i + 1;
+        if (cars > 6) { if (i / 6 != resultPage) return; i %= 6; }
         t = std::min(t, 8);
         rowText.colour = 0x2004670;
-        rowText.Text(ot, std::string(1, char('1' + i)), i * 4 + 0x12, i * 24 + 0x51, 1);
+        rowText.Text(ot, std::to_string(rank), i * 4 + 0x12, i * 24 + 0x51, 1);
         rowText.colour = r.player && s.subMode != 0 ? 0x70543A : 0x606060;
-        rowText.Text(ot, r.name, i * 4 + 0x1F, i * 24 + 0x51, -1);
+        rowText.Text(ot, r.name, i * 4 + 0x1F + (cars > 6 ? 12 : 0), i * 24 + 0x51, -1);
         if (timeValue) rowText.TimeRight(ot, value, i * 4 + 0x118, i * 24 + 0x51, 7, 6, 1, 0);
         else rowText.Right(ot, value, i * 4 + 0x118, i * 24 + 0x51, -1);
         RoundedBar(ot, a, Lerp(barColour, a.Colour(0x8002F618), 8 - t, 8), i * 4 + 0xAC, i * 24 + 0x4A, 0x130, 0x16);
@@ -376,7 +379,7 @@ std::vector<Gp0Prim> BuildRaceEndFrame(const RaceOverlayAssets& a, const RaceEnd
         // 0x8002B170: the leader's laps, at most the lap count + 1 (else lap count + 1).
         const int leaderLaps = cars > 0 && s.rows[0].laps <= s.lapCount + 1 ? s.rows[0].laps : s.lapCount + 1;
         for (int i = 0; i < cars; i++) {
-            const int t = timer - (0xBE + 16 * i);
+            const int t = timer - (0xBE + 16 * (cars > 6 ? i % 6 : i));
             if (t < 0) break;
             const RaceEndRow& r = s.rows[size_t(i)];
             std::string value;
@@ -407,7 +410,7 @@ std::vector<Gp0Prim> BuildRaceEndFrame(const RaceOverlayAssets& a, const RaceEnd
         } else if (timer < 0x1BA) {
             header = 0x801C78D7u; // "Points"
             for (int i = 0; i < cars; i++) {
-                const int t = timer - (0x13C + 16 * i);
+                const int t = timer - (0x13C + 16 * (cars > 6 ? i % 6 : i));
                 if (t < 0) break;
                 char pts[32];
                 std::snprintf(pts, sizeof pts, a.Text(0x801C78BD).c_str(), s.rows[size_t(i)].racePoints); // "%dpts"
@@ -416,7 +419,7 @@ std::vector<Gp0Prim> BuildRaceEndFrame(const RaceOverlayAssets& a, const RaceEnd
         } else {
             header = 0x801C78C6u; // "Total Points"
             for (int i = 0; i < int(s.standings.size()); i++) {
-                const int t = timer - (0x1BA + 16 * i);
+                const int t = timer - (0x1BA + 16 * (cars > 6 ? i % 6 : i));
                 if (t < 0) break;
                 char pts[32];
                 std::snprintf(pts, sizeof pts, a.Text(0x801C78BD).c_str(), s.standings[size_t(i)].totalPoints);

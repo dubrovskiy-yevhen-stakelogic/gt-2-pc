@@ -45,6 +45,11 @@ size_t LoadCaptureRace(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, c
 size_t LoadRaceBlock(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, std::span<const uint8_t, 0x58C> raceBlock, std::span<const uint8_t, 0x40> eventSettings,
                      const std::string& trackName, RaceOptions& options, RaceData& data, std::optional<bool> arcadeTables = std::nullopt);
 
+// Append event-selected opponents to an imported course's existing player record.
+void AppendArcadeOpponents(const gt2::GtfsVolume& vol, RaceData& data, size_t count, int level, char carClass, uint32_t seed, int source = 0);
+
+size_t ExpandArcadeField(const gt2::GtfsVolume& vol, RaceData& data, size_t count, int source = -1);
+
 // --frames-compare of a game mode 6 capture (Time Trial / Rally): FramesCompare's car records (the player and the ghost) plus,
 // per frame, the ghost state against <capture>.ghost - player 1's lap ring 0x801D5F84 (heads, stream headers and the coded
 // bytes written), the reference lap 0x801DA4A0, the snapshots / playback block 0x800A8D70 and the overlay's ghost flags.

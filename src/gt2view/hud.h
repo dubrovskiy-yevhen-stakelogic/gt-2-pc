@@ -109,7 +109,7 @@ TwoPlayerHudRam TwoPlayerHudFromRam(const uint8_t* ram, const gt2::ExeProfile& p
 // (384, 0), gauge sheet (512, 0) with the car's dial face in slot 0, course map (576, 144) / CLUT (368, 508)).
 class Hud {
 public:
-    static constexpr uint32_t kVertexBase = 1'000'064, kVertexLimit = 40'000;
+    static constexpr uint32_t kVertexBase = 1'000'064 + SceneRenderer::kExpandedCarVertices, kVertexLimit = 40'000;
     static constexpr uint32_t kRowBase = 1536; // our VRAM rows 1536..2047 = console rows 0..511 of the HUD's data
     static constexpr int kFrameWidth = 320, kFrameHeight = 240;
 

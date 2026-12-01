@@ -246,7 +246,7 @@ int main() {try {
     fs::create_directories(dir);
     try {
         gt2view::ModelTextureAtlas atlas;
-        uint32_t at=0,again=0; const uint32_t side=gt2view::ModelTextureAtlas::kSide;
+        uint32_t at=0,again=0; const uint32_t side=gt2view::ModelTextureAtlas::kWidth;
         Check(atlas.Insert(1,2,2,{1,2,3,4},at));
         const auto pixel=[&](int x,int y){ return atlas.pixels[(size_t(at>>16)+y)*side+(at&65535u)+x]; };
         Check(pixel(0,0)==1 && pixel(1,1)==4 && pixel(-1,0)==2 && pixel(0,-1)==3 && pixel(-1,-1)==4);
@@ -269,9 +269,52 @@ int main() {try {
         for(size_t y=0;y<8;++y)for(size_t x=0;x<8;++x)checker[y*8+x]=x<4?0xff000000u:0xffffffffu;
         atlas.Invalidate(40);Check(atlas.Insert(40,8,8,checker,again,true));
         Check(filtered(3,3)==0xff000000u && filtered(4,3)==0xffffffffu);
+        {
+        // Real size/order regression: six cars plus a high-resolution cockpit.
+        // The old shelf allocator rejected a 1024-square cabin texture with
+        // only 10.7M of the atlas's 16.8M texels requested. No retail pixels.
+        const uint16_t sizes[][2]={
+            {512,512},{256,256},{512,512},{512,512},{256,256},{256,256},{512,512},{1024,1024},{2048,2048},{64,64},
+            {64,64},{32,32},{32,32},{32,32},{128,128},{128,128},{128,128},{64,32},{64,32},{64,32},
+            {256,128},{32,32},{32,16},{128,128},{512,128},{64,32},{128,128},{128,128},{512,128},{128,128},
+            {512,128},{64,64},{32,32},{128,128},{64,32},{256,128},{64,16},{64,32},{128,128},{32,32},
+            {64,32},{128,32},{64,32},{64,32},{32,32},{32,32},{32,32},{64,64},{32,16},{32,16},
+            {1024,1024},{128,128},{32,16},{32,32},{32,32},{32,32},{32,32},{32,16},{64,32},{128,128},
+            {128,64},{64,64},{256,128},{128,64},{128,64},{512,128},{256,128},{512,128},{128,128},{128,128},
+            {128,64},{32,16},{512,128},{64,32},{32,16},{32,32},{64,64},{128,128},{64,32},{128,128},
+            {32,16},{128,64},{128,128},{64,32},{32,32},{64,64},{128,64},{32,32},{64,32},{128,128},
+            {128,64},{32,32},{32,32},{256,128},{128,128},{32,32},{32,32},{32,32},{64,32},{128,128},
+            {128,64},{64,64},{128,128},{32,16},{512,128},{128,128},{32,16},{32,32},{32,16},{32,32},
+            {64,64},{64,64},{64,64},{32,32},{128,128},{128,128},{32,16},{32,16},{64,32},{32,32},
+            {64,64},{64,32},{64,32},{64,64},{512,128},{512,128},{64,256},{512,128},{64,256},{512,128},
+            {128,128},{512,128},{128,128},{64,32},{32,32},{512,128},{64,128},{64,256},{32,16},{512,128},
+            {512,128},{256,128},{128,128},{128,32},{512,128},{512,128},{512,128},{64,256},{512,128},{64,256},
+            {256,128},{64,64},{64,128},{512,128},{64,128},{64,64},{512,128},{64,64},{32,16},{64,32},
+            {64,64},{32,32},{64,64},{128,128},{64,64},{256,128},{32,32},{64,32},{64,32},{128,128},
+            {64,32},{64,32},{512,128},{64,128},{128,128},{512,128},{512,128},{256,128},{64,256},{64,16},
+            {64,16},{512,128},{128,128},{128,64},{64,64},{256,128},{128,64},{512,128},{64,16},{64,16},
+            {64,64},{32,16},{128,64},{128,128},{128,32},{64,16},{128,32},{32,16},{256,128},{32,16},
+            {128,32},{32,16},{32,32},{32,32},{32,32},{64,64},{1,1},
+        };
+        gt2view::ModelTextureAtlas packed;
+        struct Placement {uint32_t origin,w,h,colour;};std::vector<Placement> placements;
+        for(const auto& size:sizes) {
+            const uint32_t colour=0xff000001u+uint32_t(placements.size());uint32_t origin=0;
+            Check(packed.Insert(colour,size[0],size[1],std::vector<uint32_t>(size_t(size[0])*size[1],colour),origin));
+            placements.push_back({origin,size[0],size[1],colour});
+        }
+        for(const auto& p:placements) {
+            uint32_t source=0;Check(packed.Source(p.origin,source) && source==p.colour);
+            const uint32_t x=(p.origin&65535u)-1,y=(p.origin>>16)-1;
+            // Check full contents and repeated border after every later allocation.
+            for(uint32_t row=0;row<p.h+2;++row)for(uint32_t col=0;col<p.w+2;++col)
+                Check(packed.pixels[size_t(y+row)*gt2view::ModelTextureAtlas::kWidth+x+col]==p.colour);
+        }
+        }
         gt2view::ModelTextureAtlas full;
-        std::vector<uint32_t> large(size_t(side-2)*(side-2),1);
-        Check(full.Insert(1,side-2,side-2,large,at));
+        const auto height=gt2view::ModelTextureAtlas::kHeight;
+        std::vector<uint32_t> large(size_t(side-2)*(height-2),1);
+        Check(full.Insert(1,side-2,height-2,large,at));
         Check(!full.Insert(2,1,1,{1},again)); // caller retains the SSBO fallback
         gt2::ModelSet missing(dir); Check(!missing.Has("dvpgn")); Check(!missing.HasNativeInterior("dvpgn"));
         for (const auto* path : {"../outside.gltf", "a/../../outside.gltf", "C:/outside.gltf", "/outside.gltf", ""})
@@ -413,4 +456,3 @@ int main() {try {
     } catch (...) { fs::remove_all(dir);throw; }
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }
-

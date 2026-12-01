@@ -11,7 +11,7 @@
 // RunMenuSession) in its own window on its in-memory career; no child process.
 //
 //   gt2game <disc.bin> [--track NAME] [--car ID] [--paint N] [--shot <frames> <out.png>] [--drive] [--dump <ram.bin>]
-//           [--cars N] [--manual] [--selftest] [--scan-courses] [--attract] [--generated-atan]
+//           [--cars 1..16] [--opponent-count 5|7|11|15] [--manual] [--selftest] [--scan-courses] [--attract] [--generated-atan]
 //           [--laps N] [--no-countdown] [--ai-player] [--headless <seconds>] [--no-sound]
 // --no-sound runs without the sound (game/audio: engine / exhaust banks of the cars, tyre and impact effects, start beeps);
 // --no-music without the XA race music (intro, race track from the green light, finish jingle), --music N forces the
@@ -97,7 +97,7 @@ int GameMain(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0); // the log of automated runs stays complete whatever happens to the process
     SetCombinedArcadeFlow(false); // main.cpp runs the next session in this process after a game change
     if (argc < 2) {
-        std::puts("usage: gt2game <disc.bin> [--track NAME] [--car ID] [--paint N] [--shot <frames> <out.png>] [--drive] [--dump <ram.bin>] [--cars N] [--manual] [--selftest]\n"
+        std::puts("usage: gt2game <disc.bin> [--track NAME] [--car ID] [--paint N] [--shot <frames> <out.png>] [--drive] [--dump <ram.bin>] [--cars 1..16] [--opponent-count 5|7|11|15] [--manual] [--selftest]\n"
                   "               [--scan-courses] [--attract] [--generated-atan] [--laps N] [--no-countdown] [--ai-player] [--headless <seconds>] [--license B-1] [--license-decel A] [--no-sound] [--no-music] [--music N] [--no-reverb] [--no-hud] [--no-particles] [--replay-hud] [--replay-view N] [--hud-mode N] [--kmh] [--race-detail] [--max-detail] [--sponsors CATEGORY] [--sponsor-seed N] [--window WxH]\n"
                   "               [--career <card.mcd | save> (--event <name> | --championship <name>) [--save-out <file>] [--seed N] [--force-entry] [--headless <seconds>]]\n"
                   "               [--menu [--career <card.mcd | save>] [--save-out <file>] [--menu-page N] [--menu-square] [--menu-script S] [--menu-shot <field> <out.png>] [--menu-compare <cap.vram.bin>] [--menu-frames N]]\n"
@@ -293,6 +293,11 @@ int GameMain(int argc, char** argv) {
             else if (a == "--shot" && i + 2 < argc) { shotFrames = std::atoi(argv[i + 1]); shotPath = argv[i + 2]; i += 2; }
             else if (a == "--dump" && i + 1 < argc) dumpPath = argv[++i];
             else if (a == "--mods" && i + 1 < argc) modsDir = argv[++i]; // override layer: <dir>\cars\<id>.json (+ glTF), docs/formats/car_json.md
+            else if (a == "--opponent-count" && i + 1 < argc) {
+                const std::string value = argv[++i];
+                if (value != "5" && value != "7" && value != "11" && value != "15") throw std::runtime_error("--opponent-count: expected 5, 7, 11 or 15");
+                SetRaceOpponentCount(std::stoi(value)); carCount = size_t(RaceOpponentCount() + 1); carsGiven = true;
+            }
             else if (a == "--cars" && i + 1 < argc) { carCount = size_t(std::clamp(std::atoi(argv[++i]), 1, int(sim::kMaxCars))); carsGiven = true; }
             else if (a == "--laps" && i + 1 < argc) raceOptions.laps = uint8_t(std::clamp(std::atoi(argv[++i]), 1, 99));
             else if (a == "--headless" && i + 1 < argc) headlessSeconds = std::atof(argv[++i]);
@@ -527,7 +532,7 @@ int GameMain(int argc, char** argv) {
         if (arcadeMode) { // the defaults of the arcade race dump (docs/research/arcade_disc.md): Tahiti Road, the Corvette, six cars
             if (!trackGiven) trackName = "tahiti_t";
             if (!carGiven) carId = "ccrcn";
-            if (!carsGiven) carCount = 6;
+            if (!carsGiven) carCount = size_t(RaceOpponentCount() + 1);
             if (!hudModeGiven) view.hudMode = 2; // the arcade HUD layout (shell mode 2 / 4)
         }
         if (forceTitle || (titleMode && !arcadeMode && !menuMode && careerOptions.eventName.empty())) { // the start screen (title_mode.h)

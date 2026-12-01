@@ -78,6 +78,7 @@ struct ArcadeSetupData {
     const ArcadeMenuData& menu;      // member 2's tables
     const CarInfoDirectory& cars;    // .carinfoa
     const CourseInfoTable& courses;  // .crsinfo
+    bool preferUniqueOpponents = false; // Live Arcade policy; original oracle callers retain retail draw.
 };
 
 struct ArcadeRaceSetup {

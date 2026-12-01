@@ -105,7 +105,7 @@ void main() {
 #ifndef GT2_WEBGL
     outNativeAlpha=1.0;outNativeTint=vec3(1);outNativeMaterial=0u;outNativeInfo=vec4(0);outNativeState=vec4(0);outNativeEnvironmentBasis=mat3(1);
     if((inFlags & 64u)!=0u) {
-        vec3 n=nativeVertices.entries[gl_VertexIndex-GT2_NATIVE_MODEL_VERTEX_BASE].xyz;
+        vec3 n=nativeVertices.entries[uint(gl_VertexIndex)-GT2_NATIVE_MODEL_VERTEX_BASE].xyz;
         vec3 ray=nativeProjectedRay(inPos,pc.mvp);
         nativeVertex(nativeProjectedNormal(n,pc.mvp),-ray,ray,mat3(1),nativeModelBasis()*transpose(nativeProjectedBasis(pc.mvp)));
     } else

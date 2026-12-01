@@ -206,6 +206,8 @@ int32_t CarNoseOffset(int16_t lod0BboxMinZ, int16_t lod0Scale);
 uint8_t GridSlotOfEntry(uint8_t entryGridSlot, uint8_t gameMode, uint16_t courseFlags);
 // The placement arguments of 0x80033384 (x, y, chunk hint, heading) for `grid` - see GridPlacement.
 RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridPlacement& grid);
+// Extend the authored two-column start grid, preserving its heading, lane offsets and row spacing.
+GridPlacement ExtendedTrackGridPlacement(const Track& track, size_t slot, int32_t noseZ);
 // PlaceOnGrid on the parsed track's grid slot `slot` (Track::startGrid / startAngle).
 RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_t slot, int32_t noseZ);
 
@@ -258,6 +260,7 @@ void TyreWearSettings(uint8_t option, std::span<uint8_t> settings);     // 0x800
 // 0x8003FE8C: the contact tables at the race load (corner flags 0xF, positions 0, fractions 0x1000, corners / sides 0xFF,
 // buffer 1).
 void InitContactState(CarContactState& state);
+void InitContactState(ExpandedCarContactState& state);
 
 struct WheelVisual {
     int16_t steerAngle = 0;        // wheel + 0x0C, angle units
@@ -278,6 +281,16 @@ struct CarTelemetry {
     uint8_t wallHitMask = 0;       // body + 0x785
 };
 
+// Offline alternate dynamics. The common GT2 shell owns timing, laps and results;
+// all cars meet in the same contact pass. Default races do not install an adapter.
+class ExternalDynamics {
+public:
+    virtual ~ExternalDynamics() = default;
+    virtual bool Owns(size_t slot) const = 0;
+    virtual void Advance(std::span<Car> cars,const PadRecord* pads,bool held,int32_t (*deltas)[4]) = 0;
+    virtual void AfterContacts(std::span<Car> cars,bool held) = 0;
+};
+
 class RaceSim {
     friend class gt2::net::StateCodec;
 public:
@@ -295,7 +308,7 @@ public:
         friend class gt2::net::StateCodec;
         std::shared_ptr<const uint8_t> setup;
         std::vector<Car> cars;
-        CarContactState contact{};
+        ExpandedCarContactState contact{};
         DriveStepWork work{};
         std::array<GearRequest, kMaxCars> requests{};
         std::array<std::array<int32_t, 4>, kMaxCars> deltas{};
@@ -326,6 +339,7 @@ public:
     // One 30 Hz frame with one pad record per car (AI cars ignore theirs). `buttons` = the two pads' raw button
     // words for the results wait of the shell (0xA00 = X / Start; null = none).
     void Step(const PadRecord* pads, const uint32_t* buttons = nullptr);
+    void SetExternalDynamics(std::unique_ptr<ExternalDynamics> dynamics);
 
     // The pad source of the pad-driven cars: the original reads each car's pad record inside the physics core
     // (0x8003C250 -> 0x80013EF0 for pad slot 2: record the logical pad into the replay stream / play the stream back,
@@ -355,7 +369,7 @@ public:
     Car& CarAt(size_t i) { return cars_[i]; }
     bool WheelInNeutral(size_t i) const { return WheelNeutral(cars_[i].body, requests_[i]); }
     bool WheelDirectionBlocked(size_t i) const { return sim::WheelDirectionBlocked(cars_[i].body, requests_[i]); }
-    const CarContactState& Contact() const { return contact_; }
+    const ExpandedCarContactState& Contact() const { return contact_; }
     uint16_t HoldFrames() const { return shell_.State().hold; }
     // The race clock (0x80046F64, 1/3000 s): 0 at Setup, the dump's value after LoadState, +100 per frame while the
     // cars are not held (0x8003D168). The AI reads it (no steering on the start straight in the first 3 s).
@@ -374,7 +388,8 @@ public:
     std::array<WheelVisual, 4> Wheels(size_t car) const;
     CarTelemetry Telemetry(size_t car) const;
 
-    // Bytes of the whole simulation state (cars + contact tables + shell state): equal bytes = equal state.
+    // GT2 simulation comparison bytes (cars + contact tables + shell state).
+    // Alternate engines reject this API; their private state is not serialized.
     std::vector<uint8_t> Snapshot() const;
 
 private:
@@ -392,11 +407,11 @@ private:
     std::vector<Car> cars_;
     std::vector<CarCurves> curves_;
     std::vector<InputTuning> input_;
-    CarContactState contact_{};
+    ExpandedCarContactState contact_{};
     DriveStepWork work_{};
     std::array<GearRequest, kMaxCars> requests_{};
     int32_t deltas_[kMaxCars][4] = {};
-    std::vector<uint8_t> scratch_ = std::vector<uint8_t>(0x400); // the 1 KB scratchpad of the ground passes
+    std::vector<uint8_t> scratch_ = std::vector<uint8_t>(kContactQueryBase + kMaxCars * kContactQueryCarStride); // native ground queries
     PhysicsContext physics_;
     GroundGlobals groundGlobals_;
     RaceShell shell_;
@@ -416,6 +431,8 @@ private:
     bool ghostDisplayValid_ = false;
     std::shared_ptr<const uint8_t> setupIdentity_;
     bool networkDrivers_ = false;
+    std::unique_ptr<ExternalDynamics> externalDynamics_;
+    std::vector<Car> externalBefore_;
 };
 
 } // namespace gt2::sim

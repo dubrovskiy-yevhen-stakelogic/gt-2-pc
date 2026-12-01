@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "game/sim/car_body.h"
+#include "game/sim/race_capacity.h"
 
 // Wheel-rotation drivetrain pass of the physics step (original: 0x80046B58 and callees): road torques on the
 // wheels, the engine and clutch, the drive shafts (axle speeds) and the axle differentials (wheel speeds). (The
@@ -41,20 +42,20 @@ struct DriveCarWork {                // 0x90 bytes at 0x1F800004 + car * 0x90
 
 struct DriveStepWork {
     int32_t stepTime;                // +0x00 step time (16.16 s) of the car being processed
-    DriveCarWork cars[7];            // +0x04 (7 blocks fit in the 1 KB scratchpad)
+    DriveCarWork cars[kMaxCars];            // +0x04; first seven blocks match the original scratchpad
 };
 #pragma pack(pop)
 
 static_assert(sizeof(DriveWheelWork) == 0x1C);
 static_assert(sizeof(DriveCarWork) == 0x90);
 static_assert(offsetof(DriveStepWork, cars) == 4);
-static_assert(sizeof(DriveStepWork) <= 0x400);
+static_assert(offsetof(DriveStepWork, cars) + 7 * sizeof(DriveCarWork) <= 0x400);
 
 // Globals of the original read by this pass.
 struct DrivetrainGlobals {
     uint8_t raceModeByte = 2;        // u8 at 0x801D5866: the locked 4WD coupling integrates without the previous
                                      // acceleration when this equals 3 and the car is drive type 5 (0x80045AE8)
-    uint8_t wheelClutch[7] = {};    // Native input only: pedal depression 0..255 per car.
+    uint8_t wheelClutch[kMaxCars] = {};    // Native input only: pedal depression 0..255 per car.
 };
 
 // Marker returned by CentreCouplingFraction: "fully locked" (INT32_MAX in the original).

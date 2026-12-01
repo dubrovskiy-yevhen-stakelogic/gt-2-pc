@@ -60,15 +60,17 @@ using namespace gt2;
 // the overlay.
 class SceneAssets {
 public:
-    static constexpr uint32_t kCarSlots = 8, kCarVertexBase = 700'000, kCarVertexStride = 32'768;
+    static constexpr uint32_t kCarSlots = SceneRenderer::kRaceCarSlots, kCarVertexBase = 700'000, kCarVertexStride = 32'768;
     // Course vertices: static chunk shapes + scenery models below kTrackVertexLimit, this frame's billboards after.
     static constexpr uint32_t kTrackVertexLimit = 660'000, kBillboardVertexBase = 660'000, kBillboardVertexLimit = 40'000;
-    static constexpr uint32_t kBackdropVertexBase = 970'000, kBackdropVertexLimit = 30'000, kOverlayVertexBase = 1'000'000;
+    static constexpr uint32_t kBackdropVertexBase = 970'000 + SceneRenderer::kExpandedCarVertices, kBackdropVertexLimit = 30'000, kOverlayVertexBase = 1'000'000 + SceneRenderer::kExpandedCarVertices;
     // This frame's tyre smoke sprites (6 vertices each, at most 256): between the car slots and the backdrop.
-    static constexpr uint32_t kSmokeVertexBase = 963'000, kSmokeVertexLimit = 6'000;
-    static constexpr uint32_t kMirrorVertexBase = 969'000; // the rear-view mirror's background and frame (60 vertices)
+    static constexpr uint32_t kSmokeVertexBase = 963'000 + SceneRenderer::kExpandedCarVertices, kSmokeVertexLimit = 6'000;
+    static constexpr uint32_t kMirrorVertexBase = 969'000 + SceneRenderer::kExpandedCarVertices; // the rear-view mirror's background and frame (60 vertices)
     static_assert(kCarVertexBase + kCarSlots * kCarVertexStride <= kSmokeVertexBase && kSmokeVertexBase + kSmokeVertexLimit <= kBackdropVertexBase);
+    static_assert(kCarSlots * 64 <= SceneRenderer::kVramWidth);
     static constexpr uint32_t kOwnRowsBase = 512, kCarClutRow = 736, kOverlayRow = 1024;
+    static_assert(kCarClutRow + kCarSlots * 16 <= kOverlayRow);
     // The rims' CLUT column in a car slot's paint rows (car_mesh.h CarMeshVertex::rim; SetCarWheelTexture).
     static constexpr uint32_t kRimPalette = 16;
     // Backdrop units -> metres. The model is drawn around the camera with a zero translation, so only the
@@ -81,6 +83,7 @@ public:
 
     SceneAssets(SceneRenderer& renderer, const GtfsVolume& vol,bool cockpit=true) : renderer_(renderer), vol_(vol), ownRows_(size_t(512) * 1024, 0), loadCockpit_(cockpit) { renderer_.BeginModelTextures(); }
 
+    void SetOriginalOpponentModels(bool enabled) { originalOpponentModels_=enabled; }
     void SetGt4Enabled(bool enabled) {
         gt4Enabled_ = enabled;
         if (enabled) for (size_t i = 0; i < slots_.size(); ++i) LoadGt4(int(i));
@@ -1775,21 +1778,23 @@ private:
     }
 
     void LoadGt4(int slot) {
+        const bool cockpitForSlot=loadCockpit_ && !slots_[size_t(slot)].id.starts_with("race:");
         const bool feedbackLegacy=std::getenv("GT2_AUDIT_COCKPIT") && std::getenv("GT2_AUDIT_LEGACY_FEEDBACK");
         const bool remnantsLegacy=std::getenv("GT2_AUDIT_COCKPIT") && std::getenv("GT2_AUDIT_LEGACY_REMNANTS");
         auto& state = gt4Cars_[size_t(slot)];
+        if(originalOpponentModels_ && !state.required && slots_[size_t(slot)].id.starts_with("race:"))return;
         if (state.attempted || state.sourceId.empty() || (!state.required && slots_[size_t(slot)].id.starts_with("ghost:"))) return;
         state.attempted = true;
         const auto authored=AuthoredCarManifest(state.sourceId);
-        if(std::filesystem::is_regular_file(authored)) {LoadAuthoredCar(slot,authored);return;}
+        if(cockpitForSlot && std::filesystem::is_regular_file(authored)) {LoadAuthoredCar(slot,authored);return;}
         try {
             if (!gt4Set_.Has(state.sourceId)) {
                 if (state.required) throw std::runtime_error("required GT4 expansion model is missing");
                 return;
             }
             auto prepared = CopyPreloadedModel(gt4ModelSetRoot, state.sourceId);
-            auto car = prepared ? std::move(*prepared) : gt4Set_.Read(state.sourceId,loadCockpit_);
-            if (!loadCockpit_) car.cockpit = {};
+            auto car = prepared ? std::move(*prepared) : gt4Set_.Read(state.sourceId,cockpitForSlot);
+            if (!cockpitForSlot) car.cockpit = {};
             RememberModelSetCar(gt4ModelSetRoot, state.sourceId);
             ApplyNativeBodyPose(car);
             // Some GT4 bodies put all clearcoat in a separate environment
@@ -1827,7 +1832,7 @@ private:
                     stock.wheels[0].x/4096.f,stock.wheelRadiusFront/4096.f);
             const auto nativeWheel=car.nativeInterior?FindNativeCockpitWheel(car.cockpit):NativeCockpitWheel{};
             CockpitFit importedFit = slots_[size_t(slot)].cockpit;
-            if (loadCockpit_) {
+            if (cockpitForSlot) {
                 std::vector<CarMeshVertex> shell;
                 for (const auto& p : car.exterior.primitives) for (auto index : p.indices) {
                     CarMeshVertex v{};
@@ -2092,7 +2097,7 @@ private:
                 return patches;
             };
             std::vector<ModelGlazingOpening> glazing,mirrorGaps;
-            if(loadCockpit_ && !(std::getenv("GT2_AUDIT_COCKPIT") && std::getenv("GT2_AUDIT_RETAIN_TINT"))) {
+            if(cockpitForSlot && !(std::getenv("GT2_AUDIT_COCKPIT") && std::getenv("GT2_AUDIT_RETAIN_TINT"))) {
                 // GT4's light callback batches also carry window tint. A
                 // lamp-state tag selects a callback, not exclusively a lamp.
                 for(const auto* source:{&car.cockpit,&car.lamps}){
@@ -2496,7 +2501,13 @@ private:
                     if(ModelHasTranslucentField(img,mask))neutralEdges[i]=ExactModelMask(img,mask);
                 }
                 std::vector<bool> fractionalAlpha(mesh.images.size(),false),zeroAlpha(mesh.images.size(),false);
+                std::vector<bool> usedImages(mesh.images.size(),false);
+                for(const auto& primitive:mesh.primitives) if(primitive.material>=0 && size_t(primitive.material)<mesh.materials.size()) {
+                    const int image=mesh.materials[size_t(primitive.material)].baseColorImage;
+                    if(image>=0 && size_t(image)<usedImages.size())usedImages[size_t(image)]=true;
+                }
                 for (size_t i=0;i<mesh.images.size();++i) {
+                    if(!usedImages[i])continue;
                     const auto& img=mesh.images[i];
                     if (img.width<=0 || img.height<=0 || img.width>4096 || img.height>4096 ||
                         img.rgba.size()!=size_t(img.width)*img.height*4) throw std::runtime_error("invalid model texture");
@@ -2508,7 +2519,7 @@ private:
                         std::to_string(img.width)+":"+std::to_string(img.height)+":"+Sha1Hex(img.rgba);
                     if (const auto found=imageCache.find(key); found!=imageCache.end()) { images[i]=found->second; continue; }
                     const uint32_t count=uint32_t(img.width)*uint32_t(img.height);
-                    if (uint64_t(cursor)+count>SceneRenderer::kModelSetTexelLimit) throw std::runtime_error("model set texture budget exhausted");
+                    if (uint64_t(cursor)+count>SceneRenderer::kModelSetTexelLimit) throw std::runtime_error("model set texture budget exhausted: used="+std::to_string(cursor)+" next="+std::to_string(count));
                     Upload upload{SceneRenderer::kModelSetTexelBase+cursor,{}};
                     upload.texels.resize(count);
                     for (size_t j=0;j<count;++j) {
@@ -3336,7 +3347,7 @@ private:
                     if(outerEnvelope.Preserve(triangle))state.auditOuterTriangles.push_back(i);
                 }
             }
-            if(loadCockpit_)append(car.cockpit, true);
+            if(cockpitForSlot)append(car.cockpit, true);
             const auto cockpitCount=uint32_t(vertices.size())-exteriorCount;
             state.cockpitOpaqueCount=partition(exteriorCount);
             if(!car.nativeInterior && !car.openTop) {
@@ -3351,7 +3362,7 @@ private:
                 ++ranges.back().count;
             }
             append(car.reflections,false);
-            if(loadCockpit_)append(car.reflections,true);
+            if(cockpitForSlot)append(car.reflections,true);
             state.surfaceReflectionCount=uint32_t(surfaceReflections.size());
             state.cockpitSurfaceReflectionCount=uint32_t(cabinSurfaceReflections.size());
             reflections.insert(reflections.end(),surfaceReflections.begin(),surfaceReflections.end());
@@ -3373,7 +3384,7 @@ private:
             for(const auto& [key,p]:support){(void)key;state.roadSupport.push_back(p);}
             // Some callback branches also contain glazing and shell fragments.
             // They need the same seating-volume/window cuts as the main body.
-            if(loadCockpit_)append(car.lamps,true);
+            if(cockpitForSlot)append(car.lamps,true);
             append(car.attachments,false);
             if (vertices.size()>SceneRenderer::kModelSetVertexStride)
                 throw std::runtime_error("car exceeds vertex budget: "+std::to_string(vertices.size()));
@@ -3916,6 +3927,7 @@ private:
     const GtfsVolume& vol_;
     std::vector<uint16_t> ownRows_;
     bool loadCockpit_ = true;
+    bool originalOpponentModels_ = false;
     std::vector<Slot> slots_;
     ModelSet gt4Set_{gt4ModelSetRoot};
     mutable std::array<Gt4Car, kCarSlots> gt4Cars_{};
@@ -3956,4 +3968,3 @@ private:
 };
 
 } // namespace gt2view
-

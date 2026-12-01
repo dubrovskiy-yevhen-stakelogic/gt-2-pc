@@ -1,3 +1,4 @@
+#include "pc_overlay.h"
 // GT-mode career races: headless (--career) and from the menus (see career_race.h).
 #include "career_race.h"
 
@@ -59,6 +60,7 @@ struct EventPlan {
     std::string name;
     RaceEvent event;
     career::SeriesBlock series{};
+    career::SeriesStandings standings{};
     bool championship = false;
     career::PrizeBlock prizes{};
     std::vector<career::GridCar> grid;
@@ -119,8 +121,9 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const career::Car
     }
     plan->dirt = event.DirtTyresRequired() != 0; // 0x80019538: the rules' dirt bit -> a one-car rally (0x80013108)
     uint32_t pick = seed;
-    plan->grid = PickEventOpponents(data, event, s.language, pick);
+    plan->grid = PickEventOpponents(data, event, s.language, pick, !plan->dirt ? size_t(RaceOpponentCount() + 1) : 6);
     if (plan->dirt) plan->grid.resize(1);
+    plan->standings.carCount = plan->grid.size();
     plan->firstCourse = EventCourse(menu, event, seed);
     auto sheet = std::make_unique<TuneSheet>();
     PrepareRaceTyres(g, g.currentCar, plan->dirt, *sheet, data, BuildScratch{plan->scratch.data()}); // 0x80018004
@@ -187,9 +190,9 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     // +0x8E 1, +0x8F 0}; then 0x80011000(block, 0, -1, 3, ..) makes entry 0 the player (kind 3, the grid slot kept): the player
     // starts last (captured: CBM0001 race block entries 01050300 / 00040100 .. 00000100). The dirt path (one car, a ghost file
     // 0x80019BF0) keeps its default here.
-    if (!p.dirt && p.grid.size() == 6) {
+    if (!p.dirt && p.grid.size() >= 6) {
         out.gridSlots.clear(); // the kinds (player 3, AI 1) are RaceData's defaults; +0x8F the transmission of --manual / the keys
-        for (size_t i = 0; i < 6; i++) out.gridSlots.push_back(uint8_t(5 - i));
+        for (size_t i = 0; i < p.grid.size(); i++) out.gridSlots.push_back(uint8_t(p.grid.size() - 1 - i));
     }
 }
 
@@ -258,8 +261,8 @@ std::vector<std::string> ApplyEventRace(EventPlan& p, career::CareerState& s, in
     // Championship race: the points at the player's finish (0x80013824 + 0x8005E67C) and the per-race payout
     // 0x80059704 when the player finished (0x80017200: 0x801D5E88 > 0).
     if (r.position > 0) {
-        SetRacePoints(p.series, r.positions, p.pointsTable);
-        AddRacePoints(p.series);
+        SetRacePoints(p.standings, r.positions, p.pointsTable);
+        AddRacePoints(p.standings);
         const RaceOutcome outcome = ApplyChampionshipRace(s.record, g, p.prizes, r.position);
         if (shown) *shown = outcome;
         std::printf("race %d: position %d, prize %d cr\n", race + 1, outcome.position, outcome.prize);
@@ -268,18 +271,19 @@ std::vector<std::string> ApplyEventRace(EventPlan& p, career::CareerState& s, in
         std::snprintf(text, sizeof text, "Prize  %s cr", MenuThousands(uint32_t(outcome.prize)).c_str());
         lines.push_back(text);
     } else {
-        std::fill(std::begin(p.series.pointsRace), std::end(p.series.pointsRace), int8_t(0));
+        std::fill(std::begin(p.standings.pointsRace), std::end(p.standings.pointsRace), int8_t(0));
         std::printf("race %d: the player did not finish (no points, no prize)\n", race + 1);
         lines.push_back("Did not finish: no points, no prize");
     }
     std::printf("points:");
     std::string points = "Points ";
     for (size_t car = 0; car < p.grid.size(); car++) {
-        std::printf(" %s %d (+%d)%s", UnpackCarId(p.grid[car].carId).c_str(), p.series.pointsTotal[car], p.series.pointsRace[car], car == 0 ? " [player]" : "");
-        points += " " + std::to_string(p.series.pointsTotal[car]);
+        std::printf(" %s %d (+%d)%s", UnpackCarId(p.grid[car].carId).c_str(), p.standings.pointsTotal[car], p.standings.pointsRace[car], car == 0 ? " [player]" : "");
+        points += " " + std::to_string(p.standings.pointsTotal[car]);
     }
     std::printf("\n");
-    lines.push_back(points + "  (you first)");
+    if (p.grid.size() <= 6) lines.push_back(points + "  (you first)");
+    else lines.push_back("Your championship points  " + std::to_string(p.standings.pointsTotal[0]));
     p.series.race = int16_t(race + 1);
     return lines;
 }
@@ -292,7 +296,7 @@ std::vector<std::string> FinishEvent(EventPlan& p, career::CareerState& s, const
     if (!p.championship) return lines;
     const std::string prefix = p.name.substr(0, std::min<size_t>(3, p.name.size()));
     const bool gtw = prefix == menu.prefixes[2]; // 0x8001859C -> 0x801D5DDC
-    const ChampionshipEnd end = FinishChampionship(s, p.series, p.prizes, p.resultIndex, gtw, clock);
+    const ChampionshipEnd end = FinishChampionship(s, p.standings, p.prizes, p.resultIndex, gtw, clock);
     if (shown) *shown = end;
     char text[200];
     std::printf("championship result: place %d%s; result entry %d = %d", end.place, end.champion ? " (champion)" : "", p.resultIndex, ResultAt(s.record, p.resultIndex));
@@ -1502,6 +1506,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             flow.transmissionDialog = (car.powerFlags & 0x4000) == 0;
         }
         flow.seriesRaces = plan->races;
+        flow.seriesPoints.assign(plan->standings.pointsTotal.begin(), plan->standings.pointsTotal.begin() + plan->grid.size());
         for (const career::GridCar& gc : plan->grid) flow.carNames.push_back(CarName(data, gc.carId));
         std::optional<career::RaceOutcome> outcome; // for the post-race views
         flow.finished = [&](const RaceViewResult& r) {

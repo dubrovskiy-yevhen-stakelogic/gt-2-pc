@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "game/sim/car_body.h"
+#include "game/sim/race_capacity.h"
 #include "game/sim/car_contact.h"
 #include "game/sim/drive_shafts.h"
 #include "game/sim/drivetrain.h"
@@ -22,7 +23,7 @@
 // 0x68) or the car's scratchpad block (0x1F800004 + car * 0x90).
 namespace gt2::sim {
 
-constexpr size_t kMaxCars = 6;
+
 
 // Curve objects of one car's data, resolved from the table objects (guest pointers) by the caller.
 struct CarCurves {
@@ -48,6 +49,7 @@ struct PhysicsContext {
     // Track, step globals, collision flag (0x800A9520), course type and the shell's control class
     // (0x800418E8: depends on game-mode globals only). The per-body query 0x800419E8 is ControlClass() below.
     MoveContext move;
+    ExpandedCarContactState* expandedContact = nullptr;
     CarContactState* contact = nullptr;      // 0x801C8608 (car_contact.h)
     DrivetrainGlobals drivetrain;            // 0x801D5866 (drive_shafts.h)
     TyreWearConstants wear;                  // 0x80046F48.. (tyres.h)

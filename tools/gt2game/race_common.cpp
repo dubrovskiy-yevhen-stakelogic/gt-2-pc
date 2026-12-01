@@ -195,6 +195,8 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     // block's byte (the 2 player Battle's block has + 0x0D = 1 with the "ATT" settings' 80 km/h: a standing start).
     const uint8_t startSpeed = options.license ? options.license->settings[0] : options.eventSettings ? (*options.eventSettings)[0] : 0;
     if (startSpeed != 0 && !options.shell) shell.byte801D5869 = 0;
+    if (options.eventSettings) data.raceSettings.assign(options.eventSettings->begin(), options.eventSettings->end());
+    else data.raceSettings.assign(64, 0);
     data.constants = sim::LoadSimConstants(overlay, exe, settings, shell, dirt);
     { // 0x8003C12C -> 0x80041E4C: the AI catch-up tuning from the settings block (enabled in game modes 2 / 4 / 0xC)
         const std::array<uint8_t, kLicenseSettingsSize>* block = options.license ? &options.license->settings : options.eventSettings;
@@ -341,15 +343,21 @@ int CrossCheckDump(const DiscImage& disc, const std::string& trackName, RaceData
     return int(constants.size());
 }
 
+static sim::RaceSlot ExpandedGridSlot(const RaceData& data, const sim::NativeCourse& course, size_t slot, int32_t nose) {
+    return sim::PlaceOnGrid(data.track, course, sim::ExtendedTrackGridPlacement(data.track, slot, nose));
+}
+
 std::vector<sim::RaceSlot> GridSlots(const RaceData& data, size_t carCount, const RaceOptions& options) {
     const sim::NativeCourse course(data.track, data.extras);
     std::vector<sim::RaceSlot> slots;
     if (data.bodies.size() < carCount) throw std::runtime_error("race: no body model dimensions for every car (RaceData::bodies)");
     for (size_t i = 0; i < carCount; i++) {
         // 0x80012CD4: the entry's grid slot, the car moved back by its model's nose (0x80017E74).
-        const size_t gridSlot = i < data.gridSlots.size() ? data.gridSlots[i] : i;
+        const size_t gridSlot = carCount == 1 && data.params.size() > 6 ? 0 : (i < data.gridSlots.size() ? data.gridSlots[i] : i);
         const CarBodyDimensions& body = data.bodies[i];
-        sim::RaceSlot slot = sim::SlotFromTrackGrid(data.track, course, gridSlot, sim::CarNoseOffset(body.bboxFront, body.scaleShift));
+        const int32_t nose = sim::CarNoseOffset(body.bboxFront, body.scaleShift);
+        sim::RaceSlot slot = carCount > 6 && gridSlot >= 6 ? ExpandedGridSlot(data, course, gridSlot, nose)
+            : sim::SlotFromTrackGrid(data.track, course, gridSlot, nose);
         // The entries (a replay's slots) or: slot 0 the player-1 entry (the shell keeps its results), the rest AI entries
         // (0x80012CD4); --ai-player lets the AI drive the player's entry.
         slot.entryKind = i < data.entryKinds.size() ? data.entryKinds[i] : i == 0 ? sim::kEntryPlayer1 : sim::kEntryAi;
@@ -365,6 +373,7 @@ std::vector<sim::RaceSlot> GridSlots(const RaceData& data, size_t carCount, cons
 }
 
 void SetupRace(sim::RaceSim& race, const RaceData& data, size_t carCount, const RaceOptions& options) {
+    if (carCount == 0 || carCount > sim::kMaxCars || data.params.size() < carCount) throw std::runtime_error("race: invalid field size");
     std::vector<sim::CarParams> params(data.params.begin(), data.params.begin() + std::ptrdiff_t(carCount));
     sim::RaceShellOptions shell = data.shell;
     shell.lapCount = options.laps;
@@ -623,7 +632,13 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
     // such a record, work/re/theater2p: the tyre wear of the Tire Damage option in the original's car records).
     bool battleCatchUp = false;
     if (replay.GameMode() == 0 && o.eventSettings) battleCatchUp = sim::RaceLoadSettings(0, replay.raceBlock[3], replay.raceBlock[7], eventSettings);
+    if (replay.cars.size() > 6) {
+        if (replay.nativeSettings.size() != 64) throw std::runtime_error("replay: missing native settings");
+        std::copy(replay.nativeSettings.begin(), replay.nativeSettings.end(), eventSettings.begin());
+        o.eventSettings = &eventSettings;
+    }
     LoadRaceTrack(disc, vol, course, o, data);
+    data.sourceRaceBlock.assign(replay.raceBlock.begin(), replay.raceBlock.end());
     if (replay.GameMode() == 0 && o.eventSettings) data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, battleCatchUp); // 0x80041E4C
     const CarParamTables tables = licence ? licence->Tables() : arcadeData ? arcadeData->Tables() : CarParamTables::Load(vol);
     std::optional<CarParamTables> gtTables;
@@ -668,9 +683,13 @@ ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t c
     const CourseInfoTable info = ParseCourseInfo(vol.Read(".crsinfo"));
     const CarInfoDirectory carInfo = CarInfoDirectory::Load(vol);
     if (data.courseIndex >= 0 && size_t(data.courseIndex) < info.entries.size()) putString(0x20, 0x20, info.entries[size_t(data.courseIndex)].name);
+    if (data.sourceRaceBlock.size() == b.size()) std::copy(data.sourceRaceBlock.begin(), data.sourceRaceBlock.end(), b.begin());
+    if (carCount > 6) r.nativeSettings = data.raceSettings;
     const uint32_t courseId = CourseFileId(data.trackName);
     std::memcpy(b.data() + 0x40, &courseId, 4);   // 0x801D589C
     putString(0x44, 0x10, "General01");           // 0x801D58A0 sponsor category
+    b[0xD] = options.countdown ? 1 : 0;
+    b[0xF] = options.laps;
     b[0x5A] = uint8_t(carCount);                  // 0x801D58B6
     for (size_t i = 0; i < carCount; i++) {
         ReplayEntry e;
@@ -680,7 +699,7 @@ ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t c
         if (const CarInfoRecord* carRecord = carInfo.Find(e.carId); carRecord && i < data.paints.size() && data.paints[i] < carRecord->paintIds.size())
             e.slot[4] = carRecord->paintIds[data.paints[i]]; // the paint code of the renderer's paint index
         e.slot[0x8C] = 1;
-        e.slot[0x8D] = uint8_t(i < data.gridSlots.size() ? data.gridSlots[i] : i);
+        e.slot[0x8D] = uint8_t(carCount == 1 && data.params.size() > 6 ? 0 : (i < data.gridSlots.size() ? data.gridSlots[i] : i));
         e.slot[0x8E] = i < data.entryKinds.size() ? data.entryKinds[i] : i == 0 ? sim::kEntryPlayer1 : sim::kEntryAi;
         e.slot[0x8F] = uint8_t(i < data.transmissions.size() ? data.transmissions[i] : options.manual ? 1 : 0);
         const CarInfoRecord* named = carInfo.Find(e.carId);
@@ -719,7 +738,7 @@ std::vector<uint8_t> CarState(const sim::RaceSim& race) {
         out.insert(out.end(), p + kBody + 0xA60, p + kBody + 0xA78);
     }
     const uint8_t* c = reinterpret_cast<const uint8_t*>(&race.Contact());
-    out.insert(out.end(), c, c + sizeof(sim::CarContactState));
+    out.insert(out.end(), c, c + sizeof(race.Contact()));
     return out;
 }
 

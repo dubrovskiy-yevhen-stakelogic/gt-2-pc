@@ -47,6 +47,9 @@ Vec3 Forward(const gt2::sim::CarPose& pose);
 // Everything a race needs from the data files: track, course extras, constants, race data and car records.
 struct RaceData {
     bool networkArcadeCars=false;
+    bool originalCatalogueOpponents=false; // selected GT2 AI keeps its original body; player is unchanged
+    std::vector<uint8_t> raceSettings;
+    std::vector<uint8_t> sourceRaceBlock;
     gt2::Track track;
     gt2::sim::CourseExtras extras;
     gt2::sim::SimConstants constants;        // race overlay + executable tables (disc_data.h)

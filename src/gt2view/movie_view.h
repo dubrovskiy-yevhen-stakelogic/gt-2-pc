@@ -10,7 +10,7 @@ namespace gt2view {
 
 class MovieView {
 public:
-    static constexpr uint32_t kVertexBase = 1'048'560, kVertexLimit = 12; // above PanelView's range
+    static constexpr uint32_t kVertexBase = 1'048'560 + SceneRenderer::kExpandedCarVertices, kVertexLimit = 12; // above PanelView's range
     static constexpr uint32_t kTexels = 2048 * 2048;
     static constexpr uint32_t kTexelBase = SceneRenderer::kMovieTexelBase;
 

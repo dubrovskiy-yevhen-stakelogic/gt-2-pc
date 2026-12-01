@@ -5,6 +5,7 @@
 
 #include "game/sim/ai_driver.h"
 #include "game/sim/car_body.h"
+#include "game/sim/race_capacity.h"
 #include "game/sim/car_contact.h"
 #include "game/sim/ground.h"
 
@@ -82,14 +83,16 @@ namespace gt2::sim {
 // Sector leaderboard 0x801C8580..0x801C8607: per line (the sector lines and, in row `startLineCount`, the lap
 // line) the arrival times of the cars on the latest lap, sorted, with the car of each entry. The gap of
 // every entry to the first is shown once (ShowGap 0x800155C4) when the frame loop notices new entries.
-struct SectorBoard {
-    int32_t times[4][6];   // 0x801C8580  1/1000 s (359999999 = none)
+template <size_t Capacity> struct BasicSectorBoard {
+    int32_t times[4][Capacity];   // 0x801C8580  1/1000 s (359999999 = none)
     int16_t bestLap[4];    // 0x801C85E0  lap index of the entries (-1 = none)
     int8_t count[4];       // 0x801C85E8
     int8_t shown[4];       // 0x801C85EC  entries already displayed
-    int8_t car[4][6];      // 0x801C85F0
+    int8_t car[4][Capacity];      // 0x801C85F0
 };
-static_assert(sizeof(SectorBoard) == 0x88);
+using OriginalSectorBoard = BasicSectorBoard<kOriginalCars>;
+using SectorBoard = BasicSectorBoard<kMaxCars>;
+static_assert(sizeof(OriginalSectorBoard) == 0x88);
 
 // One lap of the player's result record (20 bytes).
 struct LapEntry {
@@ -132,8 +135,8 @@ struct RaceShellState {
     uint8_t newRecord = 0;             // 0x801D5DE9  mode 6: a new course record was set
     int32_t licenseResult = -1;        // 0x801D5DEC  licence test result (1 passed, 3 / 4 / 5 failed; -1 none: 0x8005E624)
     uint32_t licenseTime = 0;          // 0x801D5DF0  licence test result time (1/1000 s)
-    std::array<uint8_t, 6> pointsTotal{}; // 0x801D5E7C  championship points per car (modes 2 / 11)
-    std::array<uint8_t, 6> pointsRace{};  // 0x801D5E82  points of this race per car
+    std::array<uint8_t, kMaxCars> pointsTotal{}; // 0x801D5E7C  championship points per car (modes 2 / 11)
+    std::array<uint8_t, kMaxCars> pointsRace{};  // 0x801D5E82  points of this race per car
     PlayerResults results[2]{};        // 0x801D5E88, 0x801DA3A0
     LapEntry courseRecord{};           // *(0x800A9524): the course record the HUD compares with (time -1 = none)
     // The race task object's music request bytes (object at *(0x8002F4F4), + 0x2ED..0x2F1).
@@ -168,7 +171,7 @@ struct ShellGlobals {
     LicenseTest license;               // 0x801C98A0.. (mode 3)
     int32_t rate = 30;                 // 0x801C8570: frames per second
     TyreWearConstants wear;            // 0x80046F48..: the pit / tyre tests of the section state machine
-    std::array<uint8_t, 6> pointsByPosition{}; // 0x8002F4CC: championship points by finishing position (overlay table)
+    std::array<uint8_t, kMaxCars> pointsByPosition{}; // 0x8002F4CC: championship points by finishing position (overlay table)
     std::array<uint32_t, 4> splitLabels{};     // 0x8002F4BC: the HUD caption tokens of the sector splits (overlay table)
     uint32_t lapTimeLabel = 0x801C6C64u;       // kLapTimeLabel in the build's race text copy (US Arcade v1.1: 0x801C6954)
 };
@@ -267,6 +270,7 @@ struct ShellContext {
     const ShellGlobals* globals = nullptr;
     const ShellCourse* course = nullptr;
     Car* cars = nullptr;
+    ExpandedCarContactState* expandedContact = nullptr;
     CarContactState* contact = nullptr;
     ShellHooks hooks;
     // ShowGap (0x800155C4) in mode 0 writes the record of car (1 - car); for cars 2.. that is memory below the
@@ -476,7 +480,7 @@ struct RaceShellOptions {
     bool countdown = true;             // false: no start hold (the original's 0x801D5869 = 0)
     uint16_t introFields = 0;          // the intro camera's length: raises the hold (540 in the attract race)
     bool pointToPoint = false;         // the course's .crsinfo flag bit 5
-    std::array<uint8_t, 6> pointsByPosition{}; // overlay table 0x8002F4CC
+    std::array<uint8_t, kMaxCars> pointsByPosition{}; // overlay table 0x8002F4CC
     std::array<uint32_t, 4> splitLabels{};     // overlay table 0x8002F4BC
     uint32_t lapTimeLabel = 0x801C6C64u;       // kLapTimeLabel translated to the disc's build (gt2formats/exe_profile.h)
     // Licence tests: the race runs in game mode 3 (ShellGlobals::gameMode, which RaceSim takes from
@@ -496,7 +500,7 @@ struct RaceShellOptions {
 class RaceShell {
 public:
     // `course.ai`'s pointers must stay valid while the shell is used.
-    void Setup(const ShellGlobals& globals, const ShellCourse& course, const RaceShellOptions& options, Car* cars, CarContactState* contact);
+    void Setup(const ShellGlobals& globals, const ShellCourse& course, const RaceShellOptions& options, Car* cars, ExpandedCarContactState* contact);
     void BeginFrame() { sim::BeginFrame(ctx_); }
     void ProgressCars(const int8_t* raceOrder, int count, CoursePlacementQueries& course) { sim::ProgressCars(ctx_, raceOrder, count, course); }
     void AdvanceClock() { sim::AdvanceClock(ctx_); }

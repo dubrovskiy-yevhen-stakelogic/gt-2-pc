@@ -1,5 +1,6 @@
 // The arcade races (arcade_race.h).
 #include "arcade_race.h"
+#include "game/shell/opponent_diversity.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -16,6 +17,8 @@
 #include "gt2formats/exe_profile.h"
 #include "gt2formats/gtmode_tables.h"
 #include "gt2formats/license_data.h"
+#include "gt2formats/model_set.h"
+#include <chrono>
 #include "gt2formats/race_capture.h"
 #include "gt2vfs/disc_image.h"
 #include "gt2vfs/gtfs.h"
@@ -39,33 +42,25 @@ sim::ShellState ShellOfRaceBlock(const uint8_t* block) {
     return s;
 }
 
-// The draw of an opponent from the event's slots (0x80011EC0 on the arcade disc; its structure - a random used slot whose
-// car is available in the region, redrawn when an earlier entry has the same opponent or car unless a 3-in-32 chance or
-// the 64-try budget lets it through, a random paint for paint code 0 - is that of the GT-mode picker 0x80010714,
-// game/career/events.cpp). The seed is the caller's; the draw is reproducible for a seed, not claimed equal to a run of
-// the original (whose seed is the VSync counter at the race build).
+// Draw from the least represented eligible models, including the player's car.
+// Keep event configurations, region filtering and paint rules.
 struct Drawn { uint32_t number = 0, carId = 0; char paint = 0; };
 Drawn DrawOpponent(const ArcadeData& ad, const RaceEvent& event, const CarInfoDirectory& cars, uint32_t& seed, const std::vector<Drawn>& earlier) {
     const uint32_t used = uint32_t(event.OpponentCount());
     if (used == 0) throw std::runtime_error("arcade event " + event.name + " has no opponents");
     auto carOf = [&](uint32_t number) { return ad.Opponent(number).spec.carId; };
     auto available = [&](uint32_t carId) { const CarInfoRecord* r = cars.Find(carId); return r && r->AvailableIn(kLanguageUsa); };
-    int32_t budget = 0x40;
-    uint32_t slot = 0, number = 0;
-    for (;;) {
-        do {
-            slot = event.slots[career::NextRandom(seed) % used];
-            number = RaceEvent::SlotOpponent(slot) & 0xFFFF;
-        } while (!available(carOf(number)));
-        bool reject = false;
-        for (const Drawn& d : earlier)
-            if ((d.number == number || d.carId == carOf(number)) && (career::NextRandom(seed) & 0x1F) < 0x1D && budget > 0) {
-                reject = true;
-                break;
-            }
-        if (!reject) break;
-        budget--;
+    std::vector<uint32_t> slots, ids, field;
+    for (uint32_t k=0; k<used; ++k) {
+        const auto candidate=event.slots[k];
+        const auto id=carOf(RaceEvent::SlotOpponent(candidate)&0xFFFF);
+        if (available(id)) { slots.push_back(candidate); ids.push_back(id); }
     }
+    for (const auto& prior : earlier) field.push_back(prior.carId);
+    const auto eligible=shell::LeastUsedOpponentSlots(ids,field);
+    if (eligible.empty()) throw std::runtime_error("arcade event " + event.name + " has no available opponents");
+    const uint32_t slot=slots[eligible[career::NextRandom(seed)%eligible.size()]];
+    const uint32_t number=RaceEvent::SlotOpponent(slot)&0xFFFF;
     Drawn d;
     d.number = number;
     d.carId = carOf(number);
@@ -108,12 +103,15 @@ void BuildArcadeRace(const DiscImage& disc, const GtfsVolume& vol, const std::st
     o.shell = &shell;
     o.eventSettings = &settings;
     LoadRaceTrack(disc, vol, trackName, o, data);
+    data.sourceRaceBlock.assign(kReplayRaceBlockSize, 0);
+    std::copy(std::begin(block), std::end(block), data.sourceRaceBlock.begin());
+    std::copy_n(eventName.begin(), std::min<size_t>(15, eventName.size()), data.sourceRaceBlock.begin() + 0x10);
 
     const CarInfoDirectory cars = CarInfoDirectory::Load(vol);
     const size_t table = arcade.tyreTable == 33 ? kArcadePlayerCarTableAlt : kArcadePlayerCarTable;
     AddCarRecord(vol, ad.Tables(), playerId, ad.PlayerCarConfig(*playerRow, table), 0, data);
     uint32_t seed = arcade.seed;
-    std::vector<Drawn> drawn;
+    std::vector<Drawn> drawn{{UINT32_MAX, playerId, 0}};
     for (size_t i = 1; i < carCount; i++) {
         Drawn d;
         if (i - 1 < arcade.opponents.size()) {
@@ -136,6 +134,106 @@ void BuildArcadeRace(const DiscImage& disc, const GtfsVolume& vol, const std::st
     for (const Drawn& d : drawn) std::printf(" %u:%s", d.number, UnpackCarId(d.carId).c_str());
     std::printf("; AI corner grip %u %%, catch-up bytes %02X %02X %02X %02X %02X %02X\n", settings[0x0C], settings[0x17], settings[0x18], settings[0x19], settings[0x1A],
                 settings[0x1B], settings[0x1C]);
+}
+
+void AppendArcadeOpponents(const GtfsVolume& vol, RaceData& data, size_t count, int level, char carClass, uint32_t seed, int source) {
+    if (data.params.size() != 1 || count < 1 || count > sim::kMaxCars)
+        throw std::runtime_error("arcade: invalid player or field size");
+    data.originalCatalogueOpponents=true;
+    if (count == 1) return;
+    const ArcadeData ad = ArcadeData::Load(vol);
+    const auto eventName = ArcadeData::EventName(level, carClass);
+    const int row = ad.FindEvent(eventName);
+    if (row < 0) throw std::runtime_error("arcade: missing event " + eventName);
+    const auto event = ad.EventAt(size_t(row));
+    const auto cars = CarInfoDirectory::Load(vol);
+    struct Candidate { uint32_t id, number; CarConfig config; bool imported, catalogue; };
+    std::vector<Candidate> pool;
+    if (source != 2) {
+        for (size_t i=0;i<event.OpponentCount();++i) {
+            const auto number=RaceEvent::SlotOpponent(event.slots[i])&0xffff;
+            const auto id=ad.Opponent(number).spec.carId;
+            const auto* info=cars.Find(id);
+            if (info && info->AvailableIn(kLanguageUsa) && !vol.IsExpansionAsset("carobj/"+UnpackCarId(id)+".cdo"))
+                pool.push_back({id,number,ad.OpponentConfig(number),false,false});
+        }
+    }
+    std::optional<CarParamTables> gtTables;
+    {
+        gtTables.emplace(CarParamTables::Load(vol));
+        ModelSet models(gt4ModelSetRoot);
+        for (size_t i=0;i<CarCatalogueCount(*gtTables);++i) {
+            const auto catalogueRow=CarCatalogueAt(*gtTables,i);
+            const auto id=catalogueRow.spec.carId;
+            const auto name=UnpackCarId(id);
+            const auto* info=cars.Find(id);
+            const bool imported=vol.IsExpansionAsset("carobj/"+name+".cdo");
+            if ((source==1 && imported) || (source==2 && !imported) || !info || !info->AvailableIn(kLanguageUsa)) continue;
+            if (imported && (!Gt4ModelSetInstalled() || !models.Has(name))) continue;
+            if (std::any_of(pool.begin(),pool.end(),[&](const Candidate& c){return c.id==id;}))continue;
+            if (bool(catalogueRow.raceCar)!=(carClass=='S'))continue;
+            if (auto config=CatalogueCarConfig(*gtTables,id)) pool.push_back({id,0,*config,imported,true});
+        }
+    }
+    if (pool.empty()) throw std::runtime_error(source==2 ? "GT4 opponents require the installed GT4 car expansion and model pack. Select Mixed or GT2 only." : "No available Arcade opponents");
+    std::vector<uint32_t> ids,field{PackCarId(data.carIds.front())};
+    for (const auto& candidate:pool) ids.push_back(candidate.id);
+    std::printf("Arcade opponents: source=%d pool=%zu seed=%u count=%zu",source,pool.size(),seed,count);
+    while (data.params.size()<count) {
+        const auto eligible=shell::LeastUsedOpponentSlots(ids,field);
+        // Balance the two catalogues in Mixed, after uniqueness has been applied.
+        std::vector<size_t> original,imported;
+        for (const auto index:eligible) (pool[index].imported ? imported : original).push_back(index);
+        const auto& choices=original.empty() ? imported : imported.empty() ? original : (career::NextRandom(seed)&1) ? imported : original;
+        const auto& candidate=pool[choices[career::NextRandom(seed)%choices.size()]];
+        const auto* info=cars.Find(candidate.id);
+        const uint32_t paint=info && info->PaintCount() ? career::NextRandom(seed)%uint32_t(info->PaintCount()) : 0;
+        AddCarRecord(vol,candidate.catalogue ? *gtTables : ad.Tables(),candidate.id,candidate.config,paint,data);
+        field.push_back(candidate.id);
+        std::printf(" %s:%u",data.carIds.back().c_str(),paint);
+    }
+    std::puts("");
+}
+
+size_t ExpandArcadeField(const GtfsVolume& vol, RaceData& data, size_t count, int source) {
+    if (source>=0 && data.params.size()>=2 && data.constants.gameMode==4 && !data.course.dirtCourse && !data.simulationEvent && !data.networkArcadeCars) {
+        if (count<2 || count>sim::kMaxCars || data.sourceRaceBlock.size()!=kReplayRaceBlockSize) throw std::runtime_error("arcade: invalid field");
+        const auto begin=data.sourceRaceBlock.begin()+0x10;
+        const std::string name(begin,std::find(begin,begin+16,uint8_t(0)));
+        if (name.size()<3 || name[0]!='A' || name[1]<'0' || name[1]>'2') throw std::runtime_error("arcade: invalid event "+name);
+        // Preserve the exact player record and rebuild only offline AI entries.
+        data.params.resize(1); data.bodies.resize(1); data.configs.resize(1);
+        data.carIds.resize(1); data.paints.resize(1); data.sound.resize(1);
+        data.entryKinds.resize(1); data.transmissions.resize(1); data.opponentMods.clear();
+        const auto seed=uint32_t(std::chrono::steady_clock::now().time_since_epoch().count());
+        AppendArcadeOpponents(vol,data,count,name[1]-'0',name[2],seed,source);
+        data.entryKinds.resize(count,sim::kEntryAi); data.transmissions.resize(count,0);
+        data.gridSlots.resize(count);
+        for(size_t i=0;i<count;++i)data.gridSlots[i]=uint8_t(count-1-i);
+        return count;
+    }
+    if (count <= data.params.size() || data.params.size() < 2 || data.constants.gameMode != 4 || data.course.dirtCourse) return data.params.size();
+    if (count > sim::kMaxCars || data.sourceRaceBlock.size() != kReplayRaceBlockSize) throw std::runtime_error("arcade: invalid expanded field");
+    const ArcadeData ad = ArcadeData::Load(vol);
+    const CarInfoDirectory cars = CarInfoDirectory::Load(vol);
+    const auto begin = data.sourceRaceBlock.begin() + 0x10;
+    const std::string name(begin, std::find(begin, begin + 16, uint8_t(0)));
+    const int row = ad.FindEvent(name);
+    if (row < 0) throw std::runtime_error("arcade: cannot expand missing event " + name);
+    const RaceEvent event = ad.EventAt(size_t(row));
+    uint32_t seed = 0x130;
+    std::vector<Drawn> drawn;
+    for (const auto& id : data.carIds) { Drawn d{}; d.carId = PackCarId(id); drawn.push_back(d); seed = seed * 17 + d.carId; }
+    while (data.params.size() < count) {
+        const Drawn d = DrawOpponent(ad, event, cars, seed, drawn);
+        drawn.push_back(d);
+        AddCarRecord(vol, ad.Tables(), d.carId, ad.OpponentConfig(d.number), PaintIndexOfId(cars, d.carId, d.paint), data);
+        data.entryKinds.push_back(sim::kEntryAi);
+        data.transmissions.push_back(0);
+    }
+    data.gridSlots.resize(count);
+    for (size_t i = 0; i < count; ++i) data.gridSlots[i] = uint8_t(count - 1 - i);
+    return count;
 }
 
 size_t LoadCaptureRace(const DiscImage& disc, const GtfsVolume& vol, const std::string& setupPath, const std::string& trackName, RaceOptions& options, RaceData& data) {
@@ -199,6 +297,7 @@ size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<con
         data.entryKinds.push_back(e[0x8E]);
         data.transmissions.push_back(e[0x8F]);
     }
+    data.sourceRaceBlock.assign(block, block + kReplayRaceBlockSize);
     options.laps = block[0x0F];
     options.countdown = block[0x0D] != 0;
     data.handicap = int8_t(block[0x06]); // race block + 6: Handicap Start (mode 0, sim::HandicapGridOffset)

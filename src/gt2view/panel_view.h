@@ -20,7 +20,7 @@ namespace gt2view {
 
 class PanelView {
 public:
-    static constexpr uint32_t kVertexBase = 1'040'128, kVertexLimit = 8'400; // Build: the first 6000, BuildOverlay: the rest
+    static constexpr uint32_t kVertexBase = 1'040'128 + SceneRenderer::kExpandedCarVertices, kVertexLimit = 8'400; // Build: the first 6000, BuildOverlay: the rest
     static constexpr uint32_t kRowBase = 1024;
 
     explicit PanelView(SceneRenderer& renderer) : renderer_(renderer) {}

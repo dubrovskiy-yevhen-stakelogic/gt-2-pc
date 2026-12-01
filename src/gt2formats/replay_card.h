@@ -120,6 +120,8 @@ struct ReplayPayload {
         std::vector<uint8_t> results; // 0xFC
         std::vector<uint8_t> stream;  // the stream object: header 0x19 + used bytes
     };
+    std::vector<ReplayEntry> extraCars; // native slots 6..15
+    std::vector<uint8_t> nativeSettings;
     std::vector<Player> players;      // game mode 0: 2, 6: none, else 1
     // Game mode 6 (the arcade Time Trial): the results record and the ghosts {0xE0 bytes, stream object}.
     std::vector<uint8_t> results6;

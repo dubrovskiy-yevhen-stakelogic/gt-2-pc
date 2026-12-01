@@ -1,3 +1,4 @@
+#include "game/shell/opponent_diversity.h"
 #include "game/arcade/arcade_setup.h"
 #include "game/arcade/expanded_garage.h"
 #include "game/pc_features.h"
@@ -92,8 +93,21 @@ uint32_t PickOpponent(Entry& e, const ArcadeSetupData& d, const RaceEvent& event
     for (uint32_t k = 0; k < used; k++)
         anyAvailable = anyAvailable || CarInfoOf(d.cars, OpponentCarId(d.data, RaceEvent::SlotOpponent(event.slots[k]) & 0xFFFF)).AvailableIn(language);
     if (!anyAvailable) throw std::logic_error("arcade event " + event.name + ": no opponent car of the language (the original never returns)");
-    int32_t budget = 0x40;
     uint32_t slot = 0, number = 0;
+    if (d.preferUniqueOpponents) {
+        std::vector<uint32_t> slots, ids, field;
+        for (uint32_t k=0; k<used; ++k) {
+            const auto candidate=event.slots[k];
+            const auto id=OpponentCarId(d.data,RaceEvent::SlotOpponent(candidate)&0xFFFF);
+            if (CarInfoOf(d.cars,id).AvailableIn(language)) { slots.push_back(candidate); ids.push_back(id); }
+        }
+        for (const auto& prior : earlier) field.push_back(prior.carId);
+        const auto eligible=shell::LeastUsedOpponentSlots(ids,field);
+        if (eligible.empty()) throw std::logic_error("arcade: no eligible opponent");
+        slot=slots[eligible[career::NextRandom(seed)%eligible.size()]];
+        number=RaceEvent::SlotOpponent(slot)&0xFFFF;
+    } else {
+    int32_t budget = 0x40;
     for (;;) {
         do {
             slot = event.slots[career::NextRandom(seed) % used];
@@ -108,6 +122,7 @@ uint32_t PickOpponent(Entry& e, const ArcadeSetupData& d, const RaceEvent& event
         }
         if (!reject) break;
         budget--;
+    }
     }
     const uint32_t code = slot >> 26;
     const uint32_t carId = OpponentCarId(d.data, number);
@@ -421,7 +436,15 @@ ArcadeRaceSetup BuildArcadeRace(const ArcadeSetupData& d, std::span<const uint8_
         uint32_t code = 0;
         if (i >= entries.size()) {
             Entry e;
-            code = PickOpponent(e, d, event, language, seed, entries);
+            if (fromGarage && d.preferUniqueOpponents) {
+                // Member 3 replaces entry zero with the garage player. Count that
+                // actual model, not the temporary opponent that gets discarded.
+                std::vector<Entry> field;
+                Entry garagePlayer; garagePlayer.carId=Rd<uint32_t>(garageCar,0x8C);
+                field.push_back(garagePlayer);
+                if (!entries.empty()) field.insert(field.end(),entries.begin()+1,entries.end());
+                code=PickOpponent(e,d,event,language,seed,field);
+            } else code = PickOpponent(e, d, event, language, seed, entries);
             e.transmission = 0;
             entries.push_back(e);
         }

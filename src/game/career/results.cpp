@@ -52,13 +52,14 @@ uint32_t RandomIndex(uint32_t vsyncCounter, uint32_t count) { // 0x800597C4
 }
 
 RaceOutcome ApplyRaceResult(CareerRecord& r, GarageBlock& g, const PrizeBlock& prizes, int32_t position, int32_t resultIndex, uint32_t vsyncCounter) { // 0x80059A7C
-    if (position < 1 || position > 6) throw std::out_of_range("race result: position outside 1..6 (the original indexes the prize table with it)");
+    if (position < 1 || position > 16) throw std::out_of_range("race result: position outside 1..16");
     RaceOutcome o;
     o.position = position;
-    o.prize = prizes.prize[position - 1];
+    o.prize = position >= 1 && position <= 6 ? prizes.prize[position - 1] : 0;
     AddRaceStats(r, position);
     AddPrizeTotal(r, o.prize);
-    SetResult(r, resultIndex, position);
+    // The original save/UI has six result ranks. Preserve non-podium status without overflowing its nibble.
+    SetResult(r, resultIndex, std::min(position, 6));
     AddMoney(g, o.prize);
     if (prizes.prizeCarCount != 0 && position - 1 == 0) {
         o.prizeCar = int32_t(RandomIndex(vsyncCounter, uint32_t(int32_t(prizes.prizeCarCount))));
@@ -70,7 +71,7 @@ RaceOutcome ApplyRaceResult(CareerRecord& r, GarageBlock& g, const PrizeBlock& p
 RaceOutcome ApplyChampionshipRace(CareerRecord& r, GarageBlock& g, const PrizeBlock& prizes, int32_t position) { // 0x80059704
     RaceOutcome o;
     o.position = position;
-    o.prize = prizes.prize[position - 1];
+    o.prize = position >= 1 && position <= 6 ? prizes.prize[position - 1] : 0;
     AddRaceStats(r, position);
     AddPrizeTotal(r, o.prize);
     AddMoney(g, o.prize);

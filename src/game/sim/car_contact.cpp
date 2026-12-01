@@ -2,6 +2,7 @@
 
 #include "game/sim/fixed.h"
 #include "game/sim/trig.h"
+#include <stdexcept>
 
 namespace gt2::sim {
 
@@ -12,7 +13,9 @@ bool InRange(int32_t low, int32_t value, int32_t high) { return low <= value && 
 int32_t HalfWidth(int16_t width) { const int32_t w = width; return (w - (w >> 31)) >> 1; }
 } // namespace
 
-void UpdateCarProximity(CarContactState& state, Car* cars, int count) {
+template <size_t Capacity>
+void UpdateCarProximityImpl(BasicCarContactState<Capacity>& state, Car* cars, int count) {
+    if (count < 0 || size_t(count) > Capacity) throw std::out_of_range("contact: car count exceeds capacity");
     state.buffer = 1 - state.buffer;
     const int buffer = state.buffer;
     for (int i = 0; i < count; i++) {
@@ -55,7 +58,10 @@ void UpdateCarProximity(CarContactState& state, Car* cars, int count) {
     }
 }
 
-int32_t SweepCarPair(const CarContactState& state, int car, int slot, const CarBody& body, int32_t& corner, int32_t& side) {
+template <size_t Capacity>
+int32_t SweepCarPairImpl(const BasicCarContactState<Capacity>& state, int car, int slot, const CarBody& body, int32_t& corner, int32_t& side) {
+    if (car < 0 || size_t(car) >= Capacity || slot < 0 || size_t(slot) >= Capacity - 1)
+        throw std::out_of_range("contact: pair index exceeds capacity");
     const int current = state.buffer, previous = 1 - state.buffer;
     int32_t best = 0x1000;
     corner = -1;
@@ -91,7 +97,9 @@ int32_t SweepCarPair(const CarContactState& state, int car, int slot, const CarB
     return best;
 }
 
-void SweepCarPairs(CarContactState& state, Car* cars, int count) {
+template <size_t Capacity>
+void SweepCarPairsImpl(BasicCarContactState<Capacity>& state, Car* cars, int count) {
+    if (count < 0 || size_t(count) > Capacity) throw std::out_of_range("contact: car count exceeds capacity");
     for (int i = 0; i < count; i++) {
         const CarBody& self = cars[i].body;
         if (!TakesPartInContact(self)) continue;
@@ -100,7 +108,7 @@ void SweepCarPairs(CarContactState& state, Car* cars, int count) {
             if (j == i) continue;
             if (TakesPartInContact(cars[j].body)) {
                 int32_t corner = 0, side = 0;
-                state.fraction[i][slot] = int16_t(SweepCarPair(state, i, slot, self, corner, side));
+                state.fraction[i][slot] = int16_t(SweepCarPairImpl(state, i, slot, self, corner, side));
                 state.corner[i][slot] = uint8_t(corner);
                 state.side[i][slot] = int8_t(side);
             }
@@ -109,7 +117,9 @@ void SweepCarPairs(CarContactState& state, Car* cars, int count) {
     }
 }
 
-void ResolveCarContacts(const MoveContext& context, const CarContactState& state, Car* cars, int count) {
+template <size_t Capacity>
+void ResolveCarContactsImpl(const MoveContext& context, const BasicCarContactState<Capacity>& state, Car* cars, int count) {
+    if (count < 0 || size_t(count) > Capacity) throw std::out_of_range("contact: car count exceeds capacity");
     for (int i = 1; i < count; i++) {
         for (int j = 0; j < i; j++) {
             const int16_t fractionIJ = state.fraction[i][j], fractionJI = state.fraction[j][i - 1];
@@ -173,6 +183,23 @@ void ResolveCarContacts(const MoveContext& context, const CarContactState& state
             }
         }
     }
+}
+
+void UpdateCarProximity(CarContactState& state, Car* cars, int count) { UpdateCarProximityImpl(state, cars, count); }
+int32_t SweepCarPair(const CarContactState& state, int car, int slot, const CarBody& body, int32_t& corner, int32_t& side) {
+    return SweepCarPairImpl(state, car, slot, body, corner, side);
+}
+void SweepCarPairs(CarContactState& state, Car* cars, int count) { SweepCarPairsImpl(state, cars, count); }
+void ResolveCarContacts(const MoveContext& context, const CarContactState& state, Car* cars, int count) {
+    ResolveCarContactsImpl(context, state, cars, count);
+}
+void UpdateCarProximity(ExpandedCarContactState& state, Car* cars, int count) { UpdateCarProximityImpl(state, cars, count); }
+int32_t SweepCarPair(const ExpandedCarContactState& state, int car, int slot, const CarBody& body, int32_t& corner, int32_t& side) {
+    return SweepCarPairImpl(state, car, slot, body, corner, side);
+}
+void SweepCarPairs(ExpandedCarContactState& state, Car* cars, int count) { SweepCarPairsImpl(state, cars, count); }
+void ResolveCarContacts(const MoveContext& context, const ExpandedCarContactState& state, Car* cars, int count) {
+    ResolveCarContactsImpl(context, state, cars, count);
 }
 
 } // namespace gt2::sim

@@ -573,7 +573,7 @@ void ResultsView::Setup(const ResultsInput& in) { // 0x80050FD0
         const bool retired = in.place <= 0; // 0x801D5E88 <= 0: the post-race menu shows "Retire"
         uint32_t p = retired ? 0 : uint32_t(in.place - 1);
         if (p >= 6) p = 0;
-        place = TextObject::FromTemplate(o, kResPlace, a_.Text(retired ? kStrRetire : o.Get<uint32_t>(kPlaceStrings + p * 4)));
+        place = TextObject::FromTemplate(o, kResPlace, retired ? a_.Text(kStrRetire) : in.place > 6 ? std::to_string(in.place)+"th" : a_.Text(o.Get<uint32_t>(kPlaceStrings+p*4)));
         place.c0 = o.Get<uint32_t>(kPlaceColours + p * 4);
     }
     placeBand = Band::Read(o, kResPlaceBand);
@@ -815,7 +815,7 @@ void BonusView::Setup(const BonusInput& in) {
     prizeFade = moneyFade = 0;
     model = 0, modelAnim = 0;
     resultsLabel = ResultLabel::Init(a_, kBonResLabel);
-    place = TextObject::FromTemplate(o, kBonPlace, a_.Text(o.Get<uint32_t>(kPlaceStrings + uint32_t(placeIndex) * 4)));
+    place = TextObject::FromTemplate(o, kBonPlace, in.place > 6 ? std::to_string(in.place) + "th" : a_.Text(o.Get<uint32_t>(kPlaceStrings + uint32_t(placeIndex) * 4)));
     place.c0 = o.Get<uint32_t>(kPlaceColours + uint32_t(placeIndex) * 4);
     bonusLabel = ResultLabel::Init(a_, kBonLabel);
     moneyLabel = ResultLabel::Init(a_, kBonMoneyLabel);

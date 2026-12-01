@@ -36,7 +36,8 @@ layout(std430, set = 0, binding = 1) readonly buffer External {
     uint texels[];
 } ext;
 
-uint externalWord(uint i) { return ext.texels[i]; }
+layout(std430, set = 0, binding = 16) readonly buffer ExternalHigh { uint texels[]; } extHigh;
+uint externalWord(uint i) { if(i < 33554432u) return ext.texels[i]; return extHigh.texels[i-33554432u]; }
 layout(set = 0, binding = 7) uniform sampler2D modelAtlas;
 layout(set = 0, binding = 14) uniform sampler2D generatedAtlas;
 #endif

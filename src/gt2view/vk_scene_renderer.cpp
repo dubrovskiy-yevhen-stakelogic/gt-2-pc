@@ -172,8 +172,8 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     std::memset(externalBuffer_.mapped, 0, static_cast<size_t>(externalBuffer_.size));
     viewBuffer_ = CreateBuffer(sizeof(StereoViews), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT); // the stereo eyes
     std::memset(viewBuffer_.mapped, 0, static_cast<size_t>(viewBuffer_.size));
-    nativeVertexBuffer_=CreateBuffer(size_t(8)*kModelSetVertexStride*sizeof(NativeModelVertex),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-    nativeMaterialBuffer_=CreateBuffer(size_t(8)*kNativeMaterialsPerSlot*sizeof(NativeModelMaterial),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    nativeVertexBuffer_=CreateBuffer(size_t(kRaceCarSlots)*kModelSetVertexStride*sizeof(NativeModelVertex),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    nativeMaterialBuffer_=CreateBuffer(size_t(kRaceCarSlots)*kNativeMaterialsPerSlot*sizeof(NativeModelMaterial),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     std::memset(nativeVertexBuffer_.mapped,0,size_t(nativeVertexBuffer_.size));
     std::memset(nativeMaterialBuffer_.mapped,0,size_t(nativeMaterialBuffer_.size));
 
@@ -550,7 +550,7 @@ void VkSceneRenderer::DestroySwapchain() {
 void VkSceneRenderer::CreatePipeline() {
     // Binding 0: the PS1 VRAM words; binding 1: the external RGBA8 texture store (kExternalTexture); binding 2: the
     // two eyes of a stereo frame (only scene_stereo.vert reads it, the desktop shaders ignore it).
-    VkDescriptorSetLayoutBinding bindings[15]{};
+    VkDescriptorSetLayoutBinding bindings[16]{};
     for (uint32_t i = 0; i < 2; i++) {
         bindings[i].binding = i;
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -574,11 +574,12 @@ void VkSceneRenderer::CreatePipeline() {
     bindings[12]={12,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[13]={13,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[14]={14,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
-    lci.bindingCount = 15;
+    lci.bindingCount = 16;
+    bindings[15]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     lci.pBindings = bindings;
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &setLayout_), "vkCreateDescriptorSetLayout");
 
-    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 10}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16}};
+    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 2;
     dpi.poolSizeCount = 3;
@@ -590,9 +591,9 @@ void VkSceneRenderer::CreatePipeline() {
     dai.pSetLayouts = &setLayout_;
     Check(vkAllocateDescriptorSets(device_, &dai, &descSet_), "vkAllocateDescriptorSets");
     Check(vkAllocateDescriptorSets(device_, &dai, &mirrorSourceSet_), "vkAllocateDescriptorSets(mirror)");
-    const VkDescriptorBufferInfo dbi[3] = {{textureBuffer_.buffer, 0, VK_WHOLE_SIZE}, {externalBuffer_.buffer, 0, VK_WHOLE_SIZE},
+    const VkDescriptorBufferInfo dbi[3] = {{textureBuffer_.buffer, 0, VK_WHOLE_SIZE}, {externalBuffer_.buffer, 0, VkDeviceSize(kExternalBankTexels)*sizeof(uint32_t)},
                                            {viewBuffer_.buffer, 0, VK_WHOLE_SIZE}};
-    VkWriteDescriptorSet writes[15]{};
+    VkWriteDescriptorSet writes[16]{};
     for (uint32_t i = 0; i < 3; i++) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = descSet_;
@@ -624,13 +625,15 @@ void VkSceneRenderer::CreatePipeline() {
     writes[13]=writes[2];writes[13].dstBinding=13;writes[13].pBufferInfo=&nativeViewsInfo;
     const VkDescriptorImageInfo generatedInfo{decodedSampler_,generatedImage_.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     writes[14]=writes[3];writes[14].dstBinding=14;writes[14].pImageInfo=&generatedInfo;
-    vkUpdateDescriptorSets(device_, 15, writes, 0, nullptr);
+    const VkDescriptorBufferInfo externalHigh{externalBuffer_.buffer,VkDeviceSize(kExternalBankTexels)*sizeof(uint32_t),VkDeviceSize(kExternalTexels-kExternalBankTexels)*sizeof(uint32_t)};
+    writes[15]=writes[1];writes[15].dstBinding=16;writes[15].pBufferInfo=&externalHigh;
+    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
     // The source pass must not bind its own color attachment for sampling.
     for (auto& write : writes) write.dstSet = mirrorSourceSet_;
     writes[6].pImageInfo = &handInfo;
     writes[9].pImageInfo = &studioInfo;
     writes[12].pImageInfo = &decodedInfo;
-    vkUpdateDescriptorSets(device_, 15, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
 
     VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(FrameParams)};
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -876,11 +879,11 @@ std::vector<SceneVertex> VkSceneRenderer::VerticesForAudit(const DrawItem& item)
     return {first,first+item.vertexCount};
 }
 void VkSceneRenderer::SetNativeModelVertices(uint32_t first,const std::vector<NativeModelVertex>& vertices) {
-    if(uint64_t(first)+vertices.size()>uint64_t(8)*kModelSetVertexStride)throw std::runtime_error("native vertex range");
+    if(uint64_t(first)+vertices.size()>uint64_t(kRaceCarSlots)*kModelSetVertexStride)throw std::runtime_error("native vertex range");
     WriteBuffer(nativeVertexBuffer_,size_t(first)*sizeof(NativeModelVertex),vertices.data(),vertices.size()*sizeof(NativeModelVertex));
 }
 void VkSceneRenderer::SetNativeModelMaterials(uint32_t first,const std::vector<NativeModelMaterial>& materials) {
-    if(uint64_t(first)+materials.size()>uint64_t(8)*kNativeMaterialsPerSlot)throw std::runtime_error("native material range");
+    if(uint64_t(first)+materials.size()>uint64_t(kRaceCarSlots)*kNativeMaterialsPerSlot)throw std::runtime_error("native material range");
     WriteBuffer(nativeMaterialBuffer_,size_t(first)*sizeof(NativeModelMaterial),materials.data(),materials.size()*sizeof(NativeModelMaterial));
 }
 void VkSceneRenderer::SetVerticesRaw(uint32_t first, const std::vector<SceneVertex>& vertices) {

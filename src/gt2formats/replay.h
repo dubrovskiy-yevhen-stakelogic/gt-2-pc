@@ -126,6 +126,7 @@ struct ReplayFile {
     // mode, +0xB / +0xC licence / test, +0xD countdown, +0xF laps, +0x10 event name, +0x20 course name, +0x40 course file id,
     // +0x44 sponsor category, +0x54 sponsor seed, +0x58 dirt level of player 1, +0x5A car count)
     std::array<uint8_t, kReplayRaceBlockSize> raceBlock{};
+    std::vector<uint8_t> nativeSettings; // 64-byte settings for expanded native races
     std::vector<ReplayEntry> cars;                         // the slots with a car (count = race block + 0x5A)
     std::vector<uint8_t> stream;                           // player 1's stream object (header + data)
     // Game mode 0 (the 2 player Battle): player 2's stream object (0x801DA49C; the payload's second player, replay_card.h),

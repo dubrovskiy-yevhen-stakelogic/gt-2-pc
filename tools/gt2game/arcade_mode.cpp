@@ -521,7 +521,8 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
     for (;;) { // Try Again runs the same block again
         RaceOptions raceOptions = options.race;
         RaceData data;
-        const size_t count = LoadRaceBlock(disc, vol, setup.raceBlock, setup.settings, course, raceOptions, data);
+        LoadRaceBlock(disc, vol, setup.raceBlock, setup.settings, course, raceOptions, data);
+        const size_t count = ExpandArcadeField(vol, data, size_t(RaceOpponentCount() + 1), RaceOpponentSource());
         ApplyIntroHold(disc, data, raceOptions);
         RaceViewConfig cfg = options.view;
         if (cfg.hudMode < 0) cfg.hudMode = 2;
@@ -533,6 +534,14 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
         flow.raceEndMode = 4;
         flow.pauseExitEnds = true; // pause -> Exit: the race ends, the replay and the post-race menu follow (17.10)
         flow.carNames = ArcadeRaceSlotNames(setup.raceBlock, data.carIds.size());
+        if (data.originalCatalogueOpponents || count > flow.carNames.size()) {
+            if (data.originalCatalogueOpponents) flow.carNames.clear();
+            const auto carInfo = CarInfoDirectory::Load(vol);
+            for (size_t i = flow.carNames.size(); i < count; ++i) {
+                const auto* info = carInfo.Find(PackCarId(data.carIds[i]));
+                flow.carNames.push_back(info ? info->name : data.carIds[i]);
+            }
+        }
         flow.finished = [&](const RaceViewResult&) { // the result panel (ours) is passed at once: the arcade loop goes on
             window.AddScript(std::to_string(window.Field() + 1) + ":enter");
             return std::vector<std::string>{};
@@ -560,7 +569,8 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
             if (!replay) return true;
             RaceOptions o = options.race;
             RaceData d;
-            const size_t n = LoadRaceBlock(disc, vol, setup.raceBlock, setup.settings, course, o, d);
+            LoadReplayRace(disc, vol, *replay, d, o);
+            const size_t n = d.params.size();
             ApplyIntroHold(disc, d, o);
             RaceViewConfig c = options.view;
             if (c.hudMode < 0) c.hudMode = 2;
@@ -802,7 +812,7 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
     const CourseInfoTable courses = ParseCourseInfo(vol.Read(".crsinfo"));
     const std::vector<uint8_t> careerBlock = NewCareerBlock(disc, vol);
     traceLoad("course and career data");
-    const arcade::ArcadeSetupData setupData{arcadeData, menuAssets.data, cars, courses};
+    const arcade::ArcadeSetupData setupData{arcadeData, menuAssets.data, cars, courses, true};
     std::optional<RaceMenuAssets> postAssets; // the race overlay's post-race views (arcade_post_race.h)
     try {
         postAssets = LoadArcadeRaceMenuAssets(disc, vol);

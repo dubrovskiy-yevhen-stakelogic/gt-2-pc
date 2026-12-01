@@ -94,6 +94,7 @@ struct RaceEndState {
     int subMode = 1;                // 0x801D5866: 0 2 player Battle, 1 GT-mode event, 2 championship race, 3 licence test (others: arcade)
     int16_t timer = -1;             // 0x800AF226: frames since the finish (-1 = racing)
     int16_t auxTimer = -1;          // 0x800AF228: started at timer 0x9E (the position badge)
+    unsigned resultsPage = 0;       // Native presentation clock; original finish timer stops waiting for input.
     int seriesRaces = 1;            // 0x801D5DF6: races of the championship (case 2 needs > 1)
     int lapCount = 1;               // 0x801D586B
     std::vector<RaceEndRow> rows;   // in finishing order (row 0 = 1st)

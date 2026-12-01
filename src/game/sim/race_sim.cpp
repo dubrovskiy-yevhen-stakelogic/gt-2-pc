@@ -237,6 +237,25 @@ RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridP
     return slot;
 }
 
+GridPlacement ExtendedTrackGridPlacement(const Track& track, size_t slot, int32_t noseZ) {
+    if (slot < kOriginalCars || slot >= kMaxCars) throw std::out_of_range("race: expanded grid slot out of range");
+    const size_t anchor = 4 + slot % 2;
+    const auto& last = track.startGrid[anchor];
+    const auto& previous = track.startGrid[anchor - 2];
+    const int64_t sx = Sin(uint32_t(track.startAngle) & 0xFFF), cz = Cos(uint32_t(track.startAngle) & 0xFFF);
+    const int64_t projected = -((int64_t(last[0]) - previous[0]) * sx + (int64_t(last[2]) - previous[2]) * cz);
+    const int64_t spacing = projected / 4096;
+    const int64_t normSquared = sx * sx + cz * cz;
+    if (spacing < 65536 || spacing > 100 * 65536) throw std::runtime_error("race: invalid authored grid spacing");
+    const int64_t back = int64_t(slot / 2 - 2) * projected;
+    GridPlacement grid;
+    grid.pole = track.startGrid[0];
+    grid.position = {int32_t(int64_t(last[0]) - back * sx / normSquared), last[1], int32_t(int64_t(last[2]) - back * cz / normSquared)};
+    grid.startAngle = track.startAngle;
+    grid.noseZ = noseZ;
+    return grid;
+}
+
 RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_t slot, int32_t noseZ) {
     if (slot >= track.startGrid.size()) throw std::runtime_error("race: grid slot out of range");
     GridPlacement grid;
@@ -251,11 +270,13 @@ RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_
 
 void RaceSim::Setup(const Track& track, const CourseExtras& extras, const SimConstants& constants, const RaceCourseData& courseData,
                     std::vector<CarParams> params, const std::vector<RaceSlot>& slots, const RaceShellOptions& shellOptions) {
-    if (slots.empty() || slots.size() > kMaxCars) throw std::runtime_error("race: 1 to 6 cars");
+    if (slots.empty() || slots.size() > kMaxCars) throw std::runtime_error("race: 1 to 16 cars");
     if (params.size() != slots.size()) throw std::runtime_error("race: one parameter record per slot");
     if (extras.chunks.size() != track.chunks.size()) throw std::runtime_error("race: course extras do not match the track");
     setupIdentity_ = std::make_shared<const uint8_t>(uint8_t(0));
     networkDrivers_ = false;
+    externalDynamics_.reset();
+    externalBefore_.clear();
     track_ = &track;
     course_ = NativeCourse(track, extras);
     constants_ = constants;
@@ -371,10 +392,11 @@ int32_t HandicapGridOffset(uint8_t entryKind, int8_t handicap, uint8_t gameMode)
     return -s1;
 }
 
-void InitContactState(CarContactState& state) { // 0x8003FE8C
+template <size_t Capacity>
+void InitContactStateImpl(BasicCarContactState<Capacity>& state) { // 0x8003FE8C
     for (int buffer = 0; buffer < 2; buffer++)
-        for (int car = 0; car < 6; car++)
-            for (int slot = 0; slot < 5; slot++) {
+        for (int car = 0; car < int(Capacity); car++)
+            for (int slot = 0; slot < int(Capacity) - 1; slot++) {
                 for (int corner = 0; corner < 4; corner++) {
                     ContactCorner& c = state.corners[car][slot][corner];
                     c.edgeFlags[buffer] = 0xF;
@@ -586,7 +608,7 @@ void RaceSim::BindContext() {
         t.steerCentring = constants_.steerCentring;
         t.steerCurve = {constants_.steerCurveXs.data(), constants_.steerCurveYs.data(), uint32_t(constants_.steerCurveXs.size())};
         // 0x80046DB0 + car * 2 and the five tables that follow it, read like the original (players are cars 0 / 1).
-        const size_t pedalSlot = networkDrivers_ && body.controlClass == 0 ? 0 : car;
+        const size_t pedalSlot = networkDrivers_ && body.controlClass == 0 ? 0 : std::min(car,kOriginalCars-1);
         t.throttleRise = constants_.pedalRates[pedalSlot];
         t.throttleFall = constants_.pedalRates[2 + pedalSlot];
         t.brakeRise = constants_.pedalRates[4 + pedalSlot];
@@ -601,7 +623,8 @@ void RaceSim::BindContext() {
     p.move.collisionDisabled = holdFrames != 0;
     p.move.dirtCourse = courseData_.dirtCourse;
     p.move.controlClass = constants_.shellControlClass;
-    p.contact = &contact_;
+    p.contact = nullptr;
+    p.expandedContact = &contact_;
     p.drivetrain.raceModeByte = constants_.gameMode;
     p.wear = constants_.wear;
     p.curves = curves_.data();
@@ -661,7 +684,15 @@ void RaceSim::AiInputHook(void* user, CarBody& body, int car, const AiDispatch& 
 void RaceSim::LoadState(std::span<const Car> cars, const CarContactState& contact) {
     if (cars.size() != cars_.size()) throw std::runtime_error("race: state car count differs from the setup");
     for (size_t i = 0; i < cars.size(); i++) cars_[i] = cars[i];
-    contact_ = contact;
+    if (cars.size() > kOriginalCars) throw std::runtime_error("race: original state cannot restore an expanded field");
+    InitContactState(contact_);
+    contact_.buffer = contact.buffer;
+    for (size_t i = 0; i < kOriginalCars; ++i) for (size_t j = 0; j < kOriginalCars - 1; ++j) {
+        contact_.fraction[i][j] = contact.fraction[i][j];
+        contact_.corner[i][j] = contact.corner[i][j];
+        contact_.side[i][j] = contact.side[i][j];
+        for (size_t k = 0; k < 4; ++k) contact_.corners[i][j][k] = contact.corners[i][j][k];
+    }
     // The shell of the dumped race: the cars are released and its clock runs.
     SetupShell(shellOptions_);
     shell_.State().hold = 0;
@@ -673,8 +704,8 @@ RaceSim::Checkpoint RaceSim::CaptureCheckpoint() const {
     if (!setupIdentity_ || cars_.empty()) throw std::runtime_error("checkpoint: race is not set up");
     // These sources own mutable state outside RaceSim. Reject them rather than
     // claim that an incomplete restore can reproduce their side effects.
-    if (HasGhost() || padSource_ || shell_.Context().courseRecordTarget)
-        throw std::runtime_error("checkpoint: external replay, ghost or record target is not supported");
+    if (externalDynamics_ || HasGhost() || padSource_ || shell_.Context().courseRecordTarget)
+        throw std::runtime_error("checkpoint: external dynamics, replay, ghost or record target is not supported");
     Checkpoint c;
     c.setup = setupIdentity_;
     c.cars = cars_;
@@ -694,8 +725,8 @@ RaceSim::Checkpoint RaceSim::CaptureCheckpoint() const {
 void RaceSim::RestoreCheckpoint(const Checkpoint& c) {
     if (!setupIdentity_ || c.setup != setupIdentity_ || c.cars.size() != cars_.size())
         throw std::runtime_error("checkpoint: different race setup");
-    if (HasGhost() || padSource_ || shell_.Context().courseRecordTarget)
-        throw std::runtime_error("checkpoint: external replay, ghost or record target is not supported");
+    if (externalDynamics_ || HasGhost() || padSource_ || shell_.Context().courseRecordTarget)
+        throw std::runtime_error("checkpoint: external dynamics, replay, ghost or record target is not supported");
     // Preserve vector storage: shell and curves have references into it.
     std::copy(c.cars.begin(), c.cars.end(), cars_.begin());
     contact_ = c.contact;
@@ -711,7 +742,15 @@ void RaceSim::RestoreCheckpoint(const Checkpoint& c) {
     physics_.drivetrain = c.drivetrain;
 }
 
+void RaceSim::SetExternalDynamics(std::unique_ptr<ExternalDynamics> dynamics) {
+    if (dynamics && (!setupIdentity_ || networkDrivers_ || HasGhost()))
+        throw std::runtime_error("alternate dynamics requires an offline race without a legacy ghost");
+    externalBefore_.resize(dynamics ? cars_.size() : 0);
+    externalDynamics_ = std::move(dynamics);
+}
+
 void RaceSim::ConfigureNetworkDrivers(uint8_t humanMask) {
+    if (externalDynamics_) throw std::runtime_error("network protocol does not carry alternate dynamics state");
     if (!setupIdentity_ || cars_.empty() || (humanMask >> cars_.size()) != 0)
         throw std::runtime_error("network race: invalid participant mask");
     if (constants_.gameMode != 2 && constants_.gameMode != 4 && constants_.gameMode != 0xC)
@@ -772,12 +811,22 @@ void RaceSim::Step(const PadRecord* pads, const uint32_t* buttons) {
         }
     }
 
-    PhysicsCore(physics_, cars_.data(), count, pads, work_, requests_.data(), deltas_);      // 0x8003E0C4
+    // Keep original GT2 computation unchanged for the remaining cars. Alternate
+    // cars are restored before their own engine advances: no GT2 acceleration or
+    // AI state is carried into that engine. Shared contacts run below for everyone.
+    if (externalDynamics_)
+        for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) externalBefore_[size_t(i)]=cars_[size_t(i)];
+    PhysicsCore(physics_, cars_.data(), count, pads, work_, requests_.data(), deltas_);
+    if (externalDynamics_) {
+        for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) cars_[size_t(i)]=externalBefore_[size_t(i)];
+        externalDynamics_->Advance(cars_,pads,holdFrames!=0,deltas_);
+    }      // 0x8003E0C4
     if (holdFrames == 0) SimulateCars(physics_, cars_.data(), count, deltas_);            // 0x80034480
     PrepareContactQueries(cars_.data(), count, scratch_.data());                                 // 0x80043388
     QueryContacts(course_.Surface(), count, scratch_.data());                                    // 0x800434DC
     ApplyContacts(cars_.data(), count, scratch_.data(), constants_.ground, groundGlobals_);      // 0x80043578
     GroundPass(cars_.data(), count, scratch_.data(), constants_.ground, groundGlobals_);         // 0x8003E8E4
+    if (externalDynamics_) externalDynamics_->AfterContacts(cars_,holdFrames!=0);
     shell_.ProgressCars(raceOrder_.data(), count, course_);                              // 0x8003CF94 (course distance, laps, sections)
     shell_.AdvanceClock();                                                                // 0x8003D168
     shell_.LicenseChecks(course_);                                                        // 0x8003D5F8 per car (mode 3 only)
@@ -906,6 +955,7 @@ CarTelemetry RaceSim::Telemetry(size_t car) const {
 }
 
 std::vector<uint8_t> RaceSim::Snapshot() const {
+    if (externalDynamics_) throw std::runtime_error("snapshot does not carry alternate dynamics state");
     const RaceShellState& shell = shell_.State();
     std::vector<uint8_t> bytes(cars_.size() * sizeof(Car) + sizeof(contact_) + sizeof(shell) + raceOrder_.size());
     uint8_t* out = bytes.data();
@@ -913,10 +963,14 @@ std::vector<uint8_t> RaceSim::Snapshot() const {
     out += cars_.size() * sizeof(Car);
     std::memcpy(out, &contact_, sizeof(contact_));
     out += sizeof(contact_);
-    std::memcpy(out, &shell, sizeof(shell));
+    // Tail padding has no simulation meaning and may differ after field-wise restore.
+    std::memcpy(out, &shell, offsetof(RaceShellState, music2F1) + sizeof(shell.music2F1));
     out += sizeof(shell);
     std::memcpy(out, raceOrder_.data(), raceOrder_.size());
     return bytes;
 }
+
+void InitContactState(CarContactState& state) { InitContactStateImpl(state); }
+void InitContactState(ExpandedCarContactState& state) { InitContactStateImpl(state); }
 
 } // namespace gt2::sim

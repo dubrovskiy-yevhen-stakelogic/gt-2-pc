@@ -220,11 +220,13 @@ public:
     // The native Vulkan renderer can put the menu/showroom 3D car through its own MSAA target.
     virtual bool MenuCarMsaaTarget() const { return false; }
     // Native menu/font and profiler occupy reserved ranges above the original scene/HUD buffers.
-    static constexpr uint32_t kNativeUiVertexBase = 1 << 20, kNativeUiVertexLimit = 16384;
+    static constexpr uint32_t kRaceCarSlots = 16;
+    static constexpr uint32_t kExpandedCarVertices = (kRaceCarSlots - 8) * 32768;
+    static constexpr uint32_t kNativeUiVertexBase = (1 << 20) + kExpandedCarVertices, kNativeUiVertexLimit = 16384;
     static constexpr uint32_t kProfilerVertexBase = kNativeUiVertexBase + kNativeUiVertexLimit;
     static constexpr uint32_t kVrDrivingVertexBase = kProfilerVertexBase + 8192, kVrDrivingVertexLimit = 65536;
     static constexpr uint32_t kCockpitBodyVertexBase = kVrDrivingVertexBase + kVrDrivingVertexLimit;
-    static constexpr uint32_t kCockpitBodyVertexStride = 8192, kCockpitBodyVertexLimit = 8 * kCockpitBodyVertexStride;
+    static constexpr uint32_t kCockpitBodyVertexStride = 8192, kCockpitBodyVertexLimit = kRaceCarSlots * kCockpitBodyVertexStride;
     static constexpr uint32_t kCockpitVertexBase = kCockpitBodyVertexBase + kCockpitBodyVertexLimit, kCockpitVertexLimit = GT2_COCKPIT_VERTEX_LIMIT;
     static constexpr uint32_t kModelSetVertexBase = kCockpitVertexBase + kCockpitVertexLimit;
     static_assert(kModelSetVertexBase == GT2_NATIVE_MODEL_VERTEX_BASE, "Update the shared GLSL vertex layout");
@@ -232,7 +234,7 @@ public:
 #define GT2_MODEL_SET_VERTEX_STRIDE 131072
 #endif
     static constexpr uint32_t kModelSetVertexStride = GT2_MODEL_SET_VERTEX_STRIDE;
-    static constexpr uint32_t kPaintProbeVertexBase = kModelSetVertexBase + 8 * kModelSetVertexStride;
+    static constexpr uint32_t kPaintProbeVertexBase = kModelSetVertexBase + kRaceCarSlots * kModelSetVertexStride;
     static constexpr uint32_t kMenuCarCompositeVertexBase = kPaintProbeVertexBase + 6 * 40000;
     static constexpr uint32_t kNameTagVertexBase = kMenuCarCompositeVertexBase + 6;
     static constexpr uint32_t kEmoteWheelVertexBase = kNameTagVertexBase + 6 * 1536;
@@ -249,11 +251,13 @@ public:
     static constexpr uint32_t kRaceHudTexelBase = kHdUiTexelBase + (kHdUiSlots-1) * kHdUiPageTexels;
     static constexpr uint32_t kTitleLabelBase = kRaceHudTexelBase + 1024 * 256;
     static constexpr uint32_t kModelSetTexelBase = kHdUiTexelBase + kHdUiSlots * kHdUiPageTexels;
-    static constexpr uint32_t kModelSetTexelLimit = 8 * 1024 * 1024;
+    static constexpr uint32_t kModelSetTexelLimit = 32 * 1024 * 1024;
     static constexpr uint32_t kGeneratedWorldTexelBase = kModelSetTexelBase + kModelSetTexelLimit;
     static constexpr uint32_t kExternalTexels = kGeneratedWorldTexelBase + 3 * 1024 * 1024;
     static constexpr uint32_t kGeneratedHudBase = kExternalTexels - 128 * 128;
-    static_assert(kExternalTexels * sizeof(uint32_t) <= 128u * 1024 * 1024);
+    // Two descriptor ranges, each within Vulkan's guaranteed 128 MiB limit.
+    static constexpr uint32_t kExternalBankTexels = 32u * 1024 * 1024;
+    static_assert(kExternalTexels > kExternalBankTexels && kExternalTexels <= 2u*kExternalBankTexels);
 
     void ApplyHdUi(std::vector<SceneVertex>& vertices);
     virtual void UploadExternalTexture(uint32_t first, uint32_t count, const uint32_t* rgba) = 0;

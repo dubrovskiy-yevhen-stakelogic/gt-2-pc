@@ -67,6 +67,16 @@ struct ChampionshipEnd {
 };
 ChampionshipEnd FinishChampionship(CareerState& s, const SeriesBlock& b, const PrizeBlock& prizes, int32_t resultIndex, bool gtwFlag, uint32_t vsyncCounter);
 
+// Native championship standings; the packed SeriesBlock above stays PS1-compatible.
+struct SeriesStandings {
+    size_t carCount = 6;
+    std::array<int32_t, 16> pointsTotal{}, pointsRace{};
+};
+void SetRacePoints(SeriesStandings& b, std::span<const int32_t> positions, const std::array<uint8_t, 6>& pointsByPosition);
+void AddRacePoints(SeriesStandings& b);
+std::vector<int> ChampionshipOrder(const SeriesStandings& b);
+ChampionshipEnd FinishChampionship(CareerState& s, const SeriesStandings& b, const PrizeBlock& prizes, int32_t resultIndex, bool gtwFlag, uint32_t vsyncCounter);
+
 // ---------------------------------------------------------------- race block name / course fields
 
 // 0x8005E548(block, name): +0x10 = the event name (16 bytes cleared, then strcpy).

@@ -1164,7 +1164,7 @@ uint32_t StartCar(CarBody& body, const RaceStartInputs& inputs) { // 0x80033384
     body.messageFrames = 0;
     body.aiPreviousTargetSpeed = body.topSpeed;
     body.aiTargetSpeed = body.topSpeed;
-    body.gridSlot = int8_t(inputs.hasGridList ? 8 - int32_t(inputs.carIndex) : 0); // 0x800392AC
+    body.gridSlot = int8_t(inputs.hasGridList ? 8 - std::min(int32_t(inputs.carIndex), 5) : 0); // 0x800392AC
     body.racePosition = uint8_t(inputs.carIndex + 1);
     const int32_t raceState = PickRaceState(6, inputs.sectionLists, inputs.raceStateTable);
     InitRaceProgress(body, uint8_t(raceState), inputs.sectionLists, inputs.setup.constants.classTuning, inputs.wear);

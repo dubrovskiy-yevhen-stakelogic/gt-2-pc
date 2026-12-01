@@ -52,7 +52,7 @@ void InitRaceState(ShellContext& ctx) { // 0x8003C3F4
     const ShellGlobals& g = *ctx.globals;
     s.raceClock = 0;
     for (uint32_t row = 0; row < 4; row++) {
-        for (uint32_t i = 0; i < 6; i++) s.board.times[row][i] = kNoTime;
+        for (uint32_t i = 0; i < kMaxCars; i++) s.board.times[row][i] = kNoTime;
         s.board.bestLap[row] = -1;
         s.board.count[row] = 0;
         s.board.shown[row] = 0;
@@ -113,9 +113,10 @@ bool HasFinished(const ShellContext& ctx, const CarBody& body) { // 0x80035714
 
 // ================================================================ race state / section machine
 
-void MarkContactCorners(CarContactState& contact, uint32_t car, uint32_t carCount) { // 0x8003FFDC
-    constexpr uint32_t kTableCars = 6; // the contact tables hold six cars
-    if (car >= kTableCars) throw std::runtime_error("race shell: car index outside the contact tables");
+template <size_t Capacity>
+void MarkContactCornersImpl(BasicCarContactState<Capacity>& contact, uint32_t car, uint32_t carCount) { // 0x8003FFDC
+    constexpr uint32_t kTableCars = uint32_t(Capacity);
+    if (car >= kTableCars || carCount > kTableCars) throw std::runtime_error("race shell: car index outside the contact tables");
     for (uint32_t parity = 0; parity < 2; parity++) {
         for (uint32_t slot = 0; slot + 1 < carCount; slot++)
             for (uint32_t corner = 0; corner < 4; corner++) contact.corners[car][slot][corner].edgeFlags[parity] = 0xF;
@@ -167,7 +168,8 @@ int32_t SetRaceState(ShellContext& ctx, CarBody& body, uint32_t code) { // 0x800
         const int32_t target = lineIfListed(4, body.aiLine);
         if (target == -1) return 0;
         switchTo(target);
-        MarkContactCorners(*ctx.contact, body.carIndex, ctx.globals->carCount);
+        if (ctx.expandedContact) MarkContactCornersImpl(*ctx.expandedContact, body.carIndex, ctx.globals->carCount);
+        else MarkContactCorners(*ctx.contact, body.carIndex, ctx.globals->carCount);
         body.raceState = uint8_t(code);
         return 1;
     }
@@ -326,7 +328,7 @@ void RecordSector(SectorBoard& board, int32_t lapIndex, int32_t sector, int32_t 
     if (lapIndex != best) return; // 0x800156B0: an older lap (empty routine)
     // Every car records every line once per lap, so a row never gets a 7th entry; the original would write it
     // past the board into the contact tables (0x801C8608), which the port's layout cannot reproduce.
-    if (board.count[row] >= 6) throw std::runtime_error("race shell: a sector row already holds six entries");
+    if (board.count[row] >= int(kMaxCars)) throw std::runtime_error("race shell: sector row capacity exceeded");
     const int32_t count = board.count[row], shown = board.shown[row];
     int32_t at = count;
     if (count != shown) {
@@ -447,15 +449,16 @@ void OnLapLine(ShellContext& ctx, int car, int32_t lap, int32_t lapTime, int32_t
                 results->position = position;
                 s.endTimer = 0; // 0x8002A6F8: the race-end sequence starts
                 if (mode == 2 || mode == 11) {
-                    int16_t byPosition[6] = {-1, -1, -1, -1, -1, -1};
+                    std::array<int16_t, kMaxCars> byPosition;
+                    byPosition.fill(-1);
                     s.pointsRace.fill(0);
                     for (int i = 0; i < int(g.carCountShell); i++) {
                         const uint32_t p = uint32_t(int32_t(int8_t(BodyOf(ctx, i).racePosition)) - 1);
-                        if (p < 6) byPosition[p] = int16_t(i);
+                        if (p < kMaxCars) byPosition[p] = int16_t(i);
                     }
-                    for (int i = 0; i < 6; i++)
+                    for (size_t i = 0; i < kMaxCars; i++)
                         if (byPosition[i] >= 0) s.pointsRace[size_t(byPosition[i])] = g.pointsByPosition[size_t(i)];
-                    for (size_t i = 0; i < 6; i++) s.pointsTotal[i] = uint8_t(s.pointsTotal[i] + s.pointsRace[i]); // 0x8005E67C
+                    for (size_t i = 0; i < kMaxCars; i++) s.pointsTotal[i] = uint8_t(s.pointsTotal[i] + s.pointsRace[i]); // 0x8005E67C
                 }
             }
         } else {
@@ -1478,7 +1481,7 @@ void GhostRaceEnd(ShellContext& ctx) { // 0x800153B8 (live mode 6): 0x800131AC, 
 
 // ================================================================ driver
 
-void RaceShell::Setup(const ShellGlobals& globals, const ShellCourse& course, const RaceShellOptions& options, Car* cars, CarContactState* contact) {
+void RaceShell::Setup(const ShellGlobals& globals, const ShellCourse& course, const RaceShellOptions& options, Car* cars, ExpandedCarContactState* contact) {
     globals_ = globals;
     globals_.lapCount = options.lapCount;
     globals_.countdownEnabled = options.countdown ? globals.countdownEnabled : 0;
@@ -1498,7 +1501,8 @@ void RaceShell::Setup(const ShellGlobals& globals, const ShellCourse& course, co
     ctx_.globals = &globals_;
     ctx_.course = &course_;
     ctx_.cars = cars;
-    ctx_.contact = contact;
+    ctx_.contact = nullptr;
+    ctx_.expandedContact = contact;
     ctx_.allowOutOfRangeGap = false;
     ctx_.ghost = globals_.gameMode == 6 ? options.ghost : nullptr;
     ctx_.courseRecordTarget = options.courseRecordTarget;
@@ -1516,5 +1520,7 @@ void RaceShell::LicenseChecks(CoursePlacementQueries& course) { // 0x8003EBF0: a
     if (globals_.gameMode != 3) return;
     for (int car = 0; car < int(globals_.carCount); car++) LicenseCheck(ctx_, ctx_.cars[car].body, course);
 }
+
+void MarkContactCorners(CarContactState& contact, uint32_t car, uint32_t count) { MarkContactCornersImpl(contact, car, count); }
 
 } // namespace gt2::sim

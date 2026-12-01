@@ -589,7 +589,8 @@ void UpdateCarPairAwareness(CarBody& a, CarBody& b) { // 0x8003373C
     draft(b, a, alongA, acrossA, widthA);
 }
 
-void RefreshContactCorners(CarContactState& state, Car* cars, int count) { // 0x80040F30
+template <class Contact>
+void RefreshContactCornersImpl(Contact& state, Car* cars, int count) { // 0x80040F30
     const int buffer = state.buffer;
     for (int i = 0; i < count; i++) {
         CarBody& self = cars[i].body;
@@ -627,7 +628,8 @@ void RefreshContactCorners(CarContactState& state, Car* cars, int count) { // 0x
     }
 }
 
-void ComputeContactPush(const CarContactState& state, Car* cars, int count) { // 0x800412D4
+template <class Contact>
+void ComputeContactPushImpl(const Contact& state, Car* cars, int count) { // 0x800412D4
     for (int i = 0; i < count; i++) {
         cars[i].body.pushForce[1] = 0;
         cars[i].body.pushForce[0] = 0;
@@ -823,11 +825,15 @@ void SimulateCars(const PhysicsContext& context, Car* cars, int count, int32_t (
         move.controlClass = ControlClass(context, BodyOf(cars, car));
         MovePass(move, &cars[car], 1, &deltas[car]);
     }
-    UpdateCarProximity(*context.contact, cars, count);              // 0x800400CC
-    SweepCarPairs(*context.contact, cars, count);                   // 0x800407A0
-    ResolveCarContacts(context.move, *context.contact, cars, count); // 0x80040924
-    RefreshContactCorners(*context.contact, cars, count);           // 0x80040F30
-    ComputeContactPush(*context.contact, cars, count);              // 0x800412D4
+    auto contacts = [&](auto& state) {
+        UpdateCarProximity(state, cars, count);
+        SweepCarPairs(state, cars, count);
+        ResolveCarContacts(context.move, state, cars, count);
+        RefreshContactCornersImpl(state, cars, count);
+        ComputeContactPushImpl(state, cars, count);
+    };
+    if (context.expandedContact) contacts(*context.expandedContact);
+    else contacts(*context.contact);
     for (int i = 0; i < count; i++)
         for (int j = i + 1; j < count; j++) UpdateCarPairAwareness(BodyOf(cars, i), BodyOf(cars, j)); // 0x8003373C
     const int32_t rate = context.move.globals.rate;
@@ -843,5 +849,8 @@ void SimulateCars(const PhysicsContext& context, Car* cars, int count, int32_t (
         if (body.impactTimer < Div(MulLo(rate, 3), 5)) body.impactTimer = int16_t(rate);
     }
 }
+
+void RefreshContactCorners(CarContactState& state, Car* cars, int count) { RefreshContactCornersImpl(state, cars, count); }
+void ComputeContactPush(const CarContactState& state, Car* cars, int count) { ComputeContactPushImpl(state, cars, count); }
 
 } // namespace gt2::sim

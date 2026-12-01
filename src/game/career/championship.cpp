@@ -1,5 +1,7 @@
 #include "game/career/championship.h"
 
+#include <algorithm>
+#include <numeric>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -99,6 +101,42 @@ ChampionshipEnd FinishChampionship(CareerState& s, const SeriesBlock& b, const P
         end.champion = true;
         end.prize = ApplyChampionshipEnd(s, s.garage, prizes, gtwFlag, vsyncCounter); // the view 0x8005D510 -> 0x80059800
     }
+    return end;
+}
+
+namespace {
+void ValidateStandings(const SeriesStandings& b) {
+    if (b.carCount == 0 || b.carCount > b.pointsTotal.size()) throw std::out_of_range("championship field size");
+}
+}
+void SetRacePoints(SeriesStandings& b, std::span<const int32_t> positions, const std::array<uint8_t, 6>& table) {
+    ValidateStandings(b);
+    b.pointsRace.fill(0);
+    std::array<int, 6> byPosition; byPosition.fill(-1);
+    for (size_t car=0; car<std::min(b.carCount,positions.size()); ++car)
+        if (positions[car]>=1 && positions[car]<=6) byPosition[size_t(positions[car]-1)]=int(car);
+    for (size_t place=0; place<table.size(); ++place)
+        if (byPosition[place]>=0) b.pointsRace[size_t(byPosition[place])]=table[place];
+}
+void AddRacePoints(SeriesStandings& b) {
+    ValidateStandings(b);
+    for (size_t car=0; car<b.carCount; ++car) b.pointsTotal[car]+=b.pointsRace[car];
+}
+std::vector<int> ChampionshipOrder(const SeriesStandings& b) {
+    ValidateStandings(b);
+    std::vector<int> order(b.carCount); std::iota(order.begin(),order.end(),0);
+    std::stable_sort(order.begin(),order.end(),[&](int a,int c){ return b.pointsTotal[size_t(a)]>b.pointsTotal[size_t(c)]; });
+    return order;
+}
+ChampionshipEnd FinishChampionship(CareerState& s, const SeriesStandings& b, const PrizeBlock& prizes, int32_t resultIndex, bool gtwFlag, uint32_t clock) {
+    const auto order=ChampionshipOrder(b);
+    ChampionshipEnd end;
+    end.place=int32_t(std::find(order.begin(),order.end(),0)-order.begin())+1;
+    // Original career records use six-place result icons and packed nibbles.
+    // Keep the actual native place in the UI without corrupting adjacent results.
+    SetResult(s.record,resultIndex,std::min(end.place,6));
+    end.champion=end.place==1;
+    if(end.champion) end.prize=ApplyChampionshipEnd(s,s.garage,prizes,gtwFlag,clock);
     return end;
 }
 

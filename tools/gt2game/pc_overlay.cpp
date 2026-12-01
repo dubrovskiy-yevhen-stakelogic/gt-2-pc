@@ -1,5 +1,7 @@
+#include "game/shell/race_field.h"
 #include "online_controls.h"
 #include "pc_overlay.h"
+#include "game/sim/simulation_mode.h"
 #include "gt2_version.h"
 #include "gt2formats/generated_world.h"
 #include "gt2formats/hd_media.h"
@@ -64,6 +66,9 @@ bool cockpitCarHasGt4 = false, cockpitCarRequiresGt4 = false;
 std::string CarSeatKey(const std::string& car, bool gt4) { return std::string(gt4?"gt4_":"gt2_")+car; }
 bool CockpitCarGt4() { return cockpitCarRequiresGt4 || (gt2::gt4ModelSetEnabled && cockpitCarHasGt4); }
 
+int raceOpponents = 5;
+int raceOpponentSource = 0;
+int raceSimulationMode = 0;
 bool& gt4ModelSet = gt2::gt4ModelSetEnabled;
 struct HudSetting { const char* label; const char* key; bool gt2view::HudVisibility::*member; };
 constexpr HudSetting hudSettings[] = {
@@ -170,6 +175,9 @@ void Save() {
             out<<"generated_"<<gt2::generated::keys[i]<<'='<<int((gt2::generated::categories>>i)&1u)<<'\n';
         out << "generated_world=" << int(gt2::generated::enabled) << '\n';
         out << "vr_ps1_intro=" << int(playStationIntro) << '\n';
+        out << "race_opponents=" << raceOpponents << '\n';
+        out << "race_opponent_source=" << raceOpponentSource << '\n';
+        out << "race_simulation_mode=" << raceSimulationMode << '\n';
         out << "gt4_model_set=" << int(gt4ModelSet) << '\n';
         if (raceView >= 0) out << "race_view=" << raceView << '\n';
         for(const auto& [key,height]:carSeatHeights) out << "cockpit_car_height_" << key << '=' << height << '\n';
@@ -224,6 +232,9 @@ void LoadOverlaySettings(const std::string& basePath) {
     raceView = -1;
     bool legacyOpenView = false;
     carSeatHeights.clear();
+    raceOpponents = 5;
+    raceOpponentSource = 0;
+    raceSimulationMode = 0;
     gt4ModelSet = gt2::Gt4ModelSetInstalled();
     desktopBindings = gt2::vr::DesktopBindings(); desktopCustom = false;
     keyboardBindings = {};
@@ -258,6 +269,9 @@ void LoadOverlaySettings(const std::string& basePath) {
             else if(value=="1")gt2::generated::categories|=1u<<i;
         }
         if (key == "generated_world") gt2::generated::SetEnabled(value == "1");
+        else if (key == "race_simulation_mode") raceSimulationMode=int(gt2::sim::ParseSimulationMode(std::atoi(value.c_str())));
+        else if (key == "race_opponent_source") { const int source=std::atoi(value.c_str()); raceOpponentSource=source>=0 && source<=2 ? source : 0; }
+        else if (key == "race_opponents") raceOpponents=gt2::shell::ValidOpponentCount(std::atoi(value.c_str()));
         else if (key == "gt4_model_set") gt4ModelSet = value == "1";
         else if (key == "cockpit") legacyOpenView = value == "0";
         else if (key == "race_view") {
@@ -343,6 +357,10 @@ void RememberRaceView(int view) {
     raceView = view;
     Save();
 }
+int RaceOpponentSource() { return raceOpponentSource; }
+int RaceSimulationMode() { return raceSimulationMode; }
+int RaceOpponentCount() { return raceOpponents; }
+void SetRaceOpponentCount(int count,bool persist) { raceOpponents=gt2::shell::ValidOpponentCount(count);if(persist)Save(); }
 bool OverlayGt4ModelSet() { return gt4ModelSet; }
 const gt2view::HudVisibility& OverlayHudVisibility() { return hudVisibility; }
 bool OverlayMetricUnits(bool fallback) { return metricUnits < 0 ? fallback : metricUnits != 0; }
@@ -1066,7 +1084,7 @@ void ShowWheelSettings(GameWindow& w) {
 #endif
 
 // The main menu rows: explicit indices, so moving a page does not shift the handlers.
-enum : int { kMainGraphics = 0, kMainOptions, kMainHud, kMainContent, kMainControls, kMainCockpit, kMainCampaign, kMainResume, kMainQuit };
+enum : int { kMainGraphics = 0, kMainOptions, kMainHud, kMainContent, kMainControls, kMainCockpit, kMainRace, kMainCampaign, kMainResume, kMainQuit };
 
 // GT2+ stock-turbo Turbo section: Auto follows the disc, On applies it everywhere, Off keeps the retail menu.
 const char* TurboSectionLabel() {
@@ -1086,6 +1104,7 @@ std::string MainHint(int selected) {
     case kMainContent: return "The current game - packs and intro.";
     case kMainControls: return "Bindings - steering and vibration.";
     case kMainCockpit: return "Seat - wheel and mirror.";
+    case kMainRace: return "Offline Arcade grid size and opponent catalogue.";
     case kMainCampaign: return "Campaign saves and backups.";
     case kMainResume: return "Back to the game - Start opens the PS1 pause.";
     case kMainQuit: return "Close the game completely.";
@@ -1116,7 +1135,7 @@ void ShowSettingsMenu(GameWindow& window) {
         std::string title = "GT2 VR / MENU";
         if (page == 0) {
             rows = {"Graphics and performance", "Options and cheats", "HUD elements", "Content and media", "Controls", "Cockpit / driver view",
-                    "Campaign / saves...", "Resume game", "Quit game"};
+                    "Race settings", "Campaign / saves...", "Resume game", "Quit game"};
         }
         if (page == 11 || page == 12) {
             title = page == 11 ? "GT2 / IMPORT DISC" : "GT2 / QUIT";
@@ -1184,6 +1203,12 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Simulation - car damage: " + std::string(gt2::pc::simulationDamage ? "ON" : "OFF"),
                 "Auto replay: " + std::string(gt2::pc::skipRaceReplays ? "OFF" : "ON"),
                 "Turbo section fix: " + std::string(TurboSectionLabel()), "Back"};
+        }
+        if (page == 16) {
+            title="GT2 VR / RACE SETTINGS";
+            rows={"Cars on grid: "+std::to_string(raceOpponents+1),
+                std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"),
+                std::string("Physics & AI (GT4 courses): ")+gt2::sim::SimulationModeLabel(gt2::sim::ParseSimulationMode(raceSimulationMode)), "Back"};
         }
         if (page == 3) {
             title = std::string(catalogueGt4 ? "GT4 CARS / PAGE " : "ALL CARS / PAGE ") + std::to_string(carPage + 1);
@@ -1286,6 +1311,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 const std::string statusBeforeInput = status;
                 if (page == 0 && accept) {
                     if (selected == kMainGraphics) { page = 1; selected = 0; }
+                    else if (selected == kMainRace) { page=16; selected=0; }
                     else if (selected == kMainOptions) { page = 2; selected = 0; }
                     else if (selected == kMainHud) { page = 4; selected = 0; }
                     else if (selected == kMainContent) { page = 13; selected = 0; }
@@ -1422,7 +1448,13 @@ void ShowSettingsMenu(GameWindow& window) {
                         gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix((int(gt2::pc::turboSectionFix) + direction + 3) % 3);
                         status = std::string("Saved. Turbo section: ") + TurboSectionLabel() + ".";
                     }
-                    if (selected == 11 && page == 2) { page = 0; selected = 0; }
+                    if (selected == 11 && page == 2 && accept) { page = 0; selected = kMainOptions; }
+                } else if (page == 16) {
+                    if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
+                    if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
+                    if (selected==2 && direction) raceSimulationMode=(raceSimulationMode+direction+3)%3;
+                    if (selected==3 && accept) { page=0; selected=kMainRace; }
+                    else status="Saved. Applies to the next offline Arcade race.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;

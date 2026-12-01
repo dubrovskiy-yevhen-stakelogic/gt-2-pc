@@ -21,18 +21,24 @@ struct ContactCorner {          // 0x14 bytes; index [buffer] = step parity (0x8
 
 // The original keeps this state in global RAM (0x801C8608..0x801C90A0); laid out identically so that the
 // verification tool can run both on the same image.
-struct CarContactState {
+template <size_t Capacity>
+struct BasicCarContactState {
+    static_assert(Capacity >= 2 && Capacity <= 16);
     int32_t buffer;                          // 0x000 (0x801C8608) current step parity, flipped every step
     uint8_t reserved004[4];
-    int16_t fraction[6][5];                  // 0x008 (0x801C8610) [car][other slot]: earliest crossing, 0x1000 = none
+    int16_t fraction[Capacity][Capacity - 1];                  // 0x008 (0x801C8610) [car][other slot]: earliest crossing, 0x1000 = none
     uint8_t reserved044[4];
-    uint8_t corner[6][5];                    // 0x048 (0x801C8650) crossing corner, 0xFF = none
+    uint8_t corner[Capacity][Capacity - 1];                    // 0x048 (0x801C8650) crossing corner, 0xFF = none
     uint8_t reserved066[2];
-    int8_t side[6][5];                       // 0x068 (0x801C8670) edge crossed: 0 front, 1 rear, 2 left, 3 right, -1 none
+    int8_t side[Capacity][Capacity - 1];                       // 0x068 (0x801C8670) edge crossed: 0 front, 1 rear, 2 left, 3 right, -1 none
     uint8_t reserved086[0x138 - 0x086];
-    ContactCorner corners[6][5][4];          // 0x138 (0x801C8740) [car][other slot][corner]
+    ContactCorner corners[Capacity][Capacity - 1][4];          // 0x138 (0x801C8740) [car][other slot][corner]
 };
 #pragma pack(pop)
+
+using CarContactState = BasicCarContactState<6>;
+// Native extension only: never reinterpret original disc/save/RAM bytes as this type.
+using ExpandedCarContactState = BasicCarContactState<16>;
 
 static_assert(sizeof(ContactCorner) == 0x14);
 static_assert(offsetof(CarContactState, fraction) == 0x08);
@@ -57,5 +63,11 @@ void SweepCarPairs(CarContactState& state, Car* cars, int count);
 // Resolves every contacting pair: impulse on both velocities, impact strength, corrective move of both bodies
 // (original: 0x80040924). Uses the move context's track and globals.
 void ResolveCarContacts(const MoveContext& context, const CarContactState& state, Car* cars, int count);
+
+// Expanded-field overloads share the original algorithms; the legacy ABI stays intact.
+void UpdateCarProximity(ExpandedCarContactState& state, Car* cars, int count);
+int32_t SweepCarPair(const ExpandedCarContactState& state, int car, int slot, const CarBody& body, int32_t& corner, int32_t& side);
+void SweepCarPairs(ExpandedCarContactState& state, Car* cars, int count);
+void ResolveCarContacts(const MoveContext& context, const ExpandedCarContactState& state, Car* cars, int count);
 
 } // namespace gt2::sim

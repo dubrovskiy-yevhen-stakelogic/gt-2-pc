@@ -4,6 +4,11 @@
 #include <limits>
 
 namespace gt2::net {
+// Offline races may have 16 cars; retain the release's six-player wire schema.
+template<size_t N, class A, class T> void First(A& a,T& values) {
+    static_assert(N<=sizeof(values)/sizeof(values[0]));
+    for(size_t i=0;i<N;++i)a(values[i]);
+}
 // Schema v1: explicit scalar order. Reserved native storage and setup-only car
 // parameters remain local. Keep this list stable; changing it requires a version bump.
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::Wheel>
@@ -51,9 +56,13 @@ template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::
 void Fields(A& a, T& v) {
     a.FieldsOf(v.edgeFlags, v.x, v.y);
 }
-template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::CarContactState>
+template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::ExpandedCarContactState>
 void Fields(A& a, T& v) {
-    a.FieldsOf(v.buffer, v.fraction, v.corner, v.side, v.corners);
+    a(v.buffer);
+    for(size_t i=0;i<6;++i)First<5>(a,v.fraction[i]);
+    for(size_t i=0;i<6;++i)First<5>(a,v.corner[i]);
+    for(size_t i=0;i<6;++i)First<5>(a,v.side[i]);
+    for(size_t i=0;i<6;++i)First<5>(a,v.corners[i]);
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::DriveWheelWork>
 void Fields(A& a, T& v) {
@@ -66,11 +75,11 @@ void Fields(A& a, T& v) {
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::DriveStepWork>
 void Fields(A& a, T& v) {
-    a.FieldsOf(v.stepTime, v.cars);
+    a(v.stepTime);First<7>(a,v.cars);
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::DrivetrainGlobals>
 void Fields(A& a, T& v) {
-    a.FieldsOf(v.raceModeByte, v.wheelClutch);
+    a(v.raceModeByte);First<7>(a,v.wheelClutch);
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::GearRequest>
 void Fields(A& a, T& v) {
@@ -78,7 +87,9 @@ void Fields(A& a, T& v) {
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::SectorBoard>
 void Fields(A& a, T& v) {
-    a.FieldsOf(v.times, v.bestLap, v.count, v.shown, v.car);
+    for(size_t i=0;i<4;++i)First<6>(a,v.times[i]);
+    a(v.bestLap);a.FieldsOf(v.count,v.shown);
+    for(size_t i=0;i<4;++i)First<6>(a,v.car[i]);
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, sim::LapEntry>
 void Fields(A& a, T& v) {
@@ -94,7 +105,8 @@ void Fields(A& a, T& v) {
     a.FieldsOf(v.raceClock, v.twoPlayerLaps, v.timeLimited, v.holdInitial, v.hold);
     a.FieldsOf(v.sinceFinish, v.board, v.startTimer, v.endTimer, v.endTimerAux);
     a.FieldsOf(v.clockFrames, v.finishPosition, v.newRecord, v.licenseResult, v.licenseTime);
-    a.FieldsOf(v.pointsTotal, v.pointsRace, v.results, v.courseRecord, v.musicRequestFlag);
+    First<6>(a,v.pointsTotal);First<6>(a,v.pointsRace);
+    a.FieldsOf(v.results,v.courseRecord,v.musicRequestFlag);
     a.FieldsOf(v.musicRequest, v.musicRaceTrack, v.music2F0, v.music2F1);
 }
 template<class A, class T> requires std::is_same_v<std::remove_const_t<T>, Result>
@@ -126,8 +138,8 @@ std::vector<uint8_t> StateCodec::EncodeState(const RaceSession& session, const C
     for (const auto& participant : session.roster_) a(participant.player);
     a.FieldsOf(s.nextTick, s.firstFinish, s.finishing, s.complete, s.results);
     for (const auto& car : s.race.cars) a.FieldsOf(car.finishTime, car.body);
-    a.FieldsOf(s.race.contact, s.race.work, s.race.requests, s.race.deltas, s.race.shell,
-        s.race.order, s.race.drivetrain, s.race.taskOver);
+    a.FieldsOf(s.race.contact,s.race.work);First<6>(a,s.race.requests);First<6>(a,s.race.deltas);
+    a(s.race.shell);First<6>(a,s.race.order);a.FieldsOf(s.race.drivetrain,s.race.taskOver);
     // The ground scratchpad is rewritten by PrepareContactQueries/GroundPass
     // before its next use. Its overlapping native views are deliberately omitted.
     a(Checksum(a.bytes));
@@ -154,8 +166,8 @@ void StateCodec::Restore(RaceSession& session, const ContentKey& expected, std::
     a.FieldsOf(s.nextTick, s.firstFinish, s.finishing, s.complete, s.results);
     Require(!expectedTick || *expectedTick == s.nextTick, "state: transfer boundary mismatch");
     for (auto& car : s.race.cars) a.FieldsOf(car.finishTime, car.body);
-    a.FieldsOf(s.race.contact, s.race.work, s.race.requests, s.race.deltas, s.race.shell,
-        s.race.order, s.race.drivetrain, s.race.taskOver);
+    a.FieldsOf(s.race.contact,s.race.work);First<6>(a,s.race.requests);First<6>(a,s.race.deltas);
+    a(s.race.shell);First<6>(a,s.race.order);a.FieldsOf(s.race.drivetrain,s.race.taskOver);
     Require(a.Done(), "state: trailing fields");
     Require(s.nextTick != std::numeric_limits<Tick>::max() && (!s.finishing || s.firstFinish < s.nextTick) &&
         (s.finishing || (!s.firstFinish && !s.complete)), "state: invalid session clock");
