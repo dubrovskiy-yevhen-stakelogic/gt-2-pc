@@ -38,4 +38,13 @@ template<class Check> void VrInputMergeChecks(Check check) {
     xr={};uint32_t xrHeld=0;ApplyControlBindings(xr,xrHeld,touch,{});
     MergeDrivingInput(pc,pcHeld,xr,xrHeld);
     check(pc.throttle==255 && (pcHeld&0x100),"PC custom accelerator and camera bindings are not overwritten by the Touch layout");
+    auto vrBindings=ControlBindings();vrBindings.source[8]=3; // A -> steer left
+    input::Ps1PadFrame vrSteer;vrSteer.buttons=input::ps1::kCross;
+    LogicalPad vrPad;vrPad.analog=1;vrPad.steerAxis=200;uint32_t vrHeld=0;
+    ApplyControlBindings(vrPad,vrHeld,vrSteer,vrBindings);
+    check((vrPad.buttons&kPadLeft) && !(vrPad.analog&1),"VR steer action overrides the analog stick");
+    vrSteer.buttons=input::ps1::kTriangle;vrBindings.source[8]=0;vrBindings.source[9]=4;
+    vrPad={};vrPad.analog=1;vrHeld=0;
+    ApplyControlBindings(vrPad,vrHeld,vrSteer,vrBindings);
+    check((vrPad.buttons&kPadRight) && !(vrPad.analog&1),"VR right steer action overrides the analog stick");
 }

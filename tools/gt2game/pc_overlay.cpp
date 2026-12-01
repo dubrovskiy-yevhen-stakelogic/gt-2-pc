@@ -294,14 +294,14 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "pc_custom_bindings") desktopCustom = value == "1";
         else if (key == "pc_brake_reverse") desktopBindings.brakeReverse = value == "1";
         else if (key == "pc_steering_stick") desktopBindings.steeringStick = std::clamp(std::atoi(value.c_str()),0,1);
-        else if (key.size()==12 && key.starts_with("pc_binding_") && key[11]>='0' && key[11]<='7') desktopBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,12);
+        else if (key.size()==12 && key.starts_with("pc_binding_") && key[11]>='0' && key[11]<='9') desktopBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,int(std::size(gt2::vr::desktopControlSources))-1);
         else if (key.size()==12 && key.starts_with("kb_binding_") && key[11]>='0' && key[11]<='9') {
             const int binding = std::atoi(value.c_str());
             if (gt2::input::KeyboardKeyAllowed(binding)) keyboardBindings.key[size_t(key[11]-'0')] = binding;
         }
         else if (key == "vr_brake_reverse") controlBindings.brakeReverse = value == "1";
         else if (key == "vr_steering_stick") controlBindings.steeringStick = std::clamp(std::atoi(value.c_str()),0,1);
-        else if (key.size()==12 && key.substr(0,11)=="vr_binding_" && key[11]>='0' && key[11]<='7') controlBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,8);
+        else if (key.size()==12 && key.substr(0,11)=="vr_binding_" && key[11]>='0' && key[11]<='9') controlBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,int(std::size(gt2::vr::controlSources))-1);
         else if (key == "vr_driving_mode") drivingSettings.mode = std::clamp(std::atoi(value.c_str()),0,2);
         else if (key == "vr_motion_hand") drivingSettings.motionHand = std::clamp(std::atoi(value.c_str()),0,1);
         else if (key == "vr_steering_sensitivity") drivingSettings.sensitivity = std::clamp(std::atoi(value.c_str()),50,200);
