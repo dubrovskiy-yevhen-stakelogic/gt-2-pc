@@ -1505,9 +1505,11 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         RaceOptions ro = ctx.race;
         ro.laps = testRun->laps;
         ro.countdown = testRun->countdown;
+        rd.constants.gameMode = testRun->gameMode;
         const std::string course = CourseDisplayName(vol, rd);
         if (!ctx.window) { // headless: the AI drives the solo test run
             std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
+            AddRaceEntry(s.record);
             RunHeadlessRace(rd, testRun->cars, ro, ctx.headlessSeconds);
         } else {
             RaceFlow flow;
@@ -1519,6 +1521,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             flow.raceEndMode = plan->dirt ? 11 : 2; // the event menu's sub-mode (a dirt event's block is 11)
             flow.startAtOnce = true;
             flow.mapDemo = true;
+            flow.raceStarted = [&] { AddRaceEntry(s.record); };
             RaceViewConfig view = ctx.view;
             view.hudMode = 2;                  // race block + 0xA = 2 of the overlay's menu (the Test Run's HUD reads 1)
             view.sponsorCategory = plan->event.tag; // race block + 0x44 with + 9 = 1: 0x800275E8's category

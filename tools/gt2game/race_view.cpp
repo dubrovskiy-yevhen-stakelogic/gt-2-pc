@@ -980,7 +980,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         // The map's Demo item: the event menu's Test Run starts at once.
         if (phase == Phase::kPreRace && flow && flow->startAtOnce && !racedOnce && steps == 0 && frame == 1) {
             if (manualChoice && flow->transmission) manualChoice = *flow->transmission != 0; // 0x8004E320: race block + 0xEB = career + 0x7C8E
-            if (overlayMenus) selectRace(flow->mapDemo);
+            if (overlayMenus || flow->mapDemo) selectRace(flow->mapDemo);
+            if (flow->raceStarted) flow->raceStarted();
             resetRace();
             phase = Phase::kRacing;
             std::printf("race: start (%s, %s)\n", flow->title.c_str(),

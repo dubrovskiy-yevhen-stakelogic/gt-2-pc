@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Count GT event starts, including map Demo/Test Run sessions, in Total Races and preserve the completed-race count in older saves.
+
 - Keep the `[R]` racing-modification marker in the post-race results and replay car names instead of stripping it from the car's catalogue name. ([#154](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/154))
 - Add **Steer left** and **Steer right** driving actions for gamepad and VR, plus D-pad left/right sources for the gamepad's custom layout, so the D-pad can be bound like any other button and digital steering overrides the analog stick. ([#153](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/153))
 - Fix the US Arcade v1.1 disc's installer check and attract demos: select the demo file by language (the revision's boot file slots differ), and read that revision's movie tables, MDEC tables and Arcade text layout. ([#173](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/173))
