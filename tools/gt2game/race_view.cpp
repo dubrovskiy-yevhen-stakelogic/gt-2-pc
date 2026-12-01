@@ -490,7 +490,6 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     bool listenerValid = false;
     int stepsSinceListener = 0;
     std::vector<sim::PadRecord> pads(race.CarCount());
-    sim::PadRecord lastPad{};
     int steps = 0;
     WheelRaceTrace wheelTrace;
     WheelShiftHint wheelShiftHint;
@@ -1585,7 +1584,6 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         if (skipReplayLeaves) break; // the event's post-race views follow (as after the replay)
         if (steps != stepsAtField) stepAnchor = fieldTime;
-        lastPad = pad;
 
         // The frame's draw items (the lambda's body keeps the former loop's indentation). `alpha` = how far between the
         // state before the last step (`previous`) and the last step's the frame shows; -1 = the last step as it is (the
@@ -1835,7 +1833,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             const auto seatedWheels=wheelModels(localCar,carSlot);
             const bool virtualWheel = vrStereo && OverlayDrivingSettings().mode == 1;
             const bool decorativeWheel=OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).steeringWheel;
-            assets.AppendCockpitBodyItems(items, carSlot, carMvp, paint, &seatedWheels,virtualWheel || decorativeWheel,lastPad.brake ? 1u : 0u);
+            assets.AppendCockpitBodyItems(items, carSlot, carMvp, paint, &seatedWheels,virtualWheel || decorativeWheel,body.brake ? 1u : 0u);
             const bool blendInstruments = interp && !PoseJump(previous.poses[localCar], race.Pose(localCar));
             const float steer = float(blendInstruments ? LerpInt(previous.steerAngle, body.steerAngle, at) : body.steerAngle);
             const float turn = body.steerLock ? std::clamp(steer / float(body.steerLock), -1.f, 1.f) : 0.f;
@@ -1859,7 +1857,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             const uint32_t playerPaint = data.paints.empty() ? 0u : data.paints[localCar];
             const auto playerWheels = wheelModels(localCar, carSlot);
             const auto shadow = shadowClip(localCar, carSlot, vp);
-            assets.AppendCarItems(items, carSlot, carMvp, playerPaint, lastPad.brake ? 1u : 0u, true, &playerWheels, shadow.data()); // shadow + body + wheels + reflection
+            assets.AppendCarItems(items, carSlot, carMvp, playerPaint, race.CarAt(localCar).body.brake ? 1u : 0u, true, &playerWheels, shadow.data()); // shadow + body + wheels + reflection
         }
         for (size_t i = 0; i < race.CarCount() && i < data.carIds.size(); i++) { // the other cars
             if (i == localCar) continue;
