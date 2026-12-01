@@ -26,6 +26,7 @@
 #include "game/career/tuning.h"
 #include "arcade_race.h"
 #include "game_window.h"
+#include "menu_race_setup.h"
 #include "gt2formats/car_info.h"
 #include "gt2formats/car_texture.h"
 #include "gt2formats/course_data.h"
@@ -1495,17 +1496,17 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
 
     // ---- the map's Demo item (race path 3): the event's Test Run (ovl0 0x80017098: one car, 100 laps, no countdown,
     // game mode 1), not a scored event (0x801EF5F5 = 3: the menus skipped the entry check).
-    if (racePath == 3) {
+    if (const std::optional<TestRunSetup> testRun = TestRunOfMenuRace(racePath)) {
         std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed);
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, 0, rd);
         RaceOptions ro = ctx.race;
-        ro.laps = 100;
-        ro.countdown = false;
+        ro.laps = testRun->laps;
+        ro.countdown = testRun->countdown;
         const std::string course = CourseDisplayName(vol, rd);
         if (!ctx.window) { // headless: the AI drives the solo test run
             std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
-            RunHeadlessRace(rd, 1, ro, ctx.headlessSeconds);
+            RunHeadlessRace(rd, testRun->cars, ro, ctx.headlessSeconds);
         } else {
             RaceFlow flow;
             flow.title = name;
@@ -1519,7 +1520,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             RaceViewConfig view = ctx.view;
             view.hudMode = 2;                  // race block + 0xA = 2 of the overlay's menu (the Test Run's HUD reads 1)
             view.sponsorCategory = plan->event.tag; // race block + 0x44 with + 9 = 1: 0x800275E8's category
-            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, 1, ro, view, &flow);
+            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, testRun->cars, ro, view, &flow);
             std::printf("demo %s: the test run ended (%s)\n", name.c_str(), r.exit == RaceExit::kClosed ? "window closed" : "Exit");
         }
         std::printf("career after:  %s\n", DescribeCareer(s).c_str());

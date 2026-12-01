@@ -11,6 +11,7 @@
 #include "gt2vfs/gtfs.h"
 #include "game/arcade/arcade_menus.h"
 #include "game/menu/menu_runtime.h"
+#include "../tools/gt2game/menu_race_setup.h"
 #include "game/shell/title_attract.h"
 #include "game/sim/ground.h"
 #include "game/sim/race_shell.h"
@@ -47,6 +48,17 @@
 
 static int checks = 0;
 static void Check(bool ok, const char* what) { ++checks; if (!ok) throw std::runtime_error(what); }
+
+// The GT-mode map's Demo items (race path 3) run the Test Run block 0x80017098, not the scored event race.
+static void CheckMenuRaceSetup() {
+    const auto testRun = gt2game::TestRunOfMenuRace(3);
+    Check(testRun.has_value(), "race path 3 (the map's Demo) must run the event's Test Run");
+    Check(testRun->cars == 1, "Test Run: one car (0x80017098)");
+    Check(testRun->laps == 100, "Test Run: 100 laps (0x80017098)");
+    Check(!testRun->countdown, "Test Run: no countdown (0x80017098)");
+    Check(testRun->gameMode == 1, "Test Run: game mode 1 (0x80017098)");
+    Check(!gt2game::TestRunOfMenuRace(2).has_value(), "race path 2 must keep the scored event race");
+}
 
 static void CheckGmPagePictures() {
     using namespace gt2;
@@ -551,6 +563,7 @@ int main(int argc, char** argv) {
             Check(gt2::sim::ShellControlClass(arcade, false) == 0, "Arcade damage option remains disabled");
         }
         CheckRegionalUiTail();
+        CheckMenuRaceSetup();
         CheckGmPagePictures();
         CheckDepthBands();
         CheckLicenceBonusModelMotion();

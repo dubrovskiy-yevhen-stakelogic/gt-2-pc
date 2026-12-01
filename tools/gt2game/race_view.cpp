@@ -26,6 +26,7 @@
 #include "wheel_driving_aids.h"
 #include "xr_field_pacing.h"
 #include "graphics_options.h"
+#include "menu_race_setup.h"
 #include "pc_overlay.h"
 #include "game/audio/music_player.h"
 #include "game/audio/race_audio.h"
@@ -575,15 +576,15 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     if (flow && flow->transmission && panels && (flow->licenceMenu || flow->eventMenu || flow->machineTest)) manualChoice = false; // no bar yet: slot 0 + 0x8F = 0 as the menus built it (ovl4 0x80011000 / 0x80010078); every bar choice sets it
     auto selectRace = [&](bool test) {
         testRun = test;
-        activeCars = test ? size_t(1) : carCount;
+        activeCars = test ? kTestRunSetup.cars : carCount;
         activeOptions = raceOptions;
         if (manualChoice) activeOptions.manual = *manualChoice;
         if (manualChoice && !data.transmissions.empty()) data.transmissions[0] = uint8_t(*manualChoice ? 1 : 0);
         if (test) {
-            activeOptions.laps = 100;
-            activeOptions.countdown = false;
+            activeOptions.laps = kTestRunSetup.laps;
+            activeOptions.countdown = kTestRunSetup.countdown;
         }
-        data.constants.gameMode = test ? uint8_t(1) : eventGameMode;
+        data.constants.gameMode = test ? kTestRunSetup.gameMode : eventGameMode;
     };
     gt2::vr::BrakeReverse vrBrakeReverse;
     uint32_t vrControlsHeld = 0;
