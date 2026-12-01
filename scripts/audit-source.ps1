@@ -44,7 +44,7 @@ try {
     $readmeImage = 'docs/images/cockpit-0.5.0.png'
     $gt4Image = 'docs/images/gt4-cars-0.9.0.png'
     $modImage = 'docs/images/mod-datasets-picker.png'
-    $featureImages = @('docs/images/multiplayer-1.0.0.png', 'docs/images/cockpit-1.0.0.png', 'docs/images/seattle-original-1.0.0.png', 'docs/images/seattle-hd-1.0.0.png')
+    $featureImages = @('docs/images/multiplayer-1.0.0.png', 'docs/images/cockpit-1.0.0.png', 'docs/images/seattle-original-1.0.0.png', 'docs/images/seattle-hd-1.0.0.png', 'docs/images/issue152-course-tile-inset.png')
     $ignoreRules = @(Get-Content -LiteralPath '.gitignore')
     foreach ($image in (@($readmeImage, $gt4Image, $modImage) + $featureImages)) {
         if ($ignoreRules -notcontains "!$image") { throw "README image needs an explicit .gitignore exception: $image" }
