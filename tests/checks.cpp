@@ -411,6 +411,51 @@ static void CheckPcChanges(const char* discPath) {
             const auto assets = MenuAssets::Load(disc, vol);
             Check(pages.Count() > 0 && !pages.Page(0).items.empty(), "Simulation home page resolves");
             Check(!data.career.raceCarKinds.empty() && !assets.strings.empty(), "Simulation career and menu text load");
+            { // 0x8001B9AC case 0x9D: fewer than two racing bodies fill out the Change Type control (0x8007D024 black TILE)
+                using namespace gt2;
+                auto carWithBodies = [&](bool two) {
+                    for (size_t i = 0; i < data.career.cars.Count(); ++i) {
+                        const uint32_t carId = data.career.cars.BaseAt(i).carId;
+                        const auto config = CatalogueCarConfig(data.career.tables, carId);
+                        if (!config) continue;
+                        career::GarageCar car{};
+                        car.carId = carId;
+                        car.config = *config;
+                        career::TuneSheet sheet{};
+                        try {
+                            career::LoadCarSheet(sheet, car, data.career.tables);
+                        } catch (const std::exception&) {
+                            continue;
+                        }
+                        const int bodies = career::RacingBodyCount(sheet);
+                        if (two ? bodies >= 2 : bodies == 1) return carId;
+                    }
+                    throw std::runtime_error("no catalogue car with the wanted racing-body count");
+                };
+                auto changeTypeFilled = [&](uint32_t carId) {
+                    const auto config = CatalogueCarConfig(data.career.tables, carId);
+                    career::CareerState state = career::NewCareer({});
+                    state.garage.count = 1;
+                    state.garage.currentCar = 0;
+                    state.garage.cars[0].carId = carId;
+                    state.garage.cars[0].config = *config;
+                    menu::CareerMenuActions actions(state, data);
+                    menu::MenuRuntime runtime(pages, data, actions);
+                    runtime.Start(1000);
+                    for (int i = 0; i < 8; ++i) runtime.Update({});
+                    const MenuItem* change = nullptr;
+                    for (const MenuItem& item : runtime.Page().items)
+                        if (item.Type() == 0x9D) change = &item;
+                    Check(change != nullptr, "Racing Modification page has a Change Type control");
+                    const MenuFrame frame = BuildMenuFrame(assets, runtime.Page(), runtime.RenderState(assets));
+                    return std::any_of(frame.prims.begin(), frame.prims.end(), [&](const MenuPrim& p) {
+                        return p.kind == MenuPrim::kTile && p.colour[0] == 0 && p.x[0] == change->x0 && p.y[0] == change->y0 &&
+                               p.w == change->x1 - change->x0 && p.h == change->y1 - change->y0;
+                    });
+                };
+                Check(changeTypeFilled(carWithBodies(false)), "one racing body fills out the Change Type control");
+                Check(!changeTypeFilled(carWithBodies(true)), "two or more racing bodies keep the Change Type control");
+            }
         }
         audio::MusicPlayer music, reference;
         music.Open(discPath, exe); reference.Open(discPath, exe);
