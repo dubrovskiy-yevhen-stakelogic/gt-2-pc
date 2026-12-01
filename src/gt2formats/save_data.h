@@ -86,7 +86,8 @@ struct Garage {
 // Career record (state + 0xB8, 0x160 bytes; base 0x801C9998 in RAM).
 struct CareerRecord {
     uint32_t days = 0;           // +40 (0x801C99D8) day counter, 1 on a new game, +1 per race; used-car lot = (days / 10) % 60
-    uint32_t word48 = 0;         // +48
+    uint32_t word48 = 0;         // +48 races started: +1 per GT event race session (Test Run / Start Race, 0x80017500);
+                                 //     Game Status TOTAL RACES and the win ratio read it
     uint32_t wins = 0;           // +4C (0x8005DC64: +1 when the position is 1)
     uint32_t positionSum = 0;    // +50 (0x8005DC64: + position)
     uint32_t races = 0;          // +54 (0x8005DC64: +1)

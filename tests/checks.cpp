@@ -27,6 +27,7 @@
 #include "game/audio/music_player.h"
 #include "game/audio/menu_music.h"
 #include "game/shell/title_menu.h"
+#include "game/career/results.h"
 #include "game/career/tuning.h"
 #include "game/career/career_state.h"
 #include "gt2formats/save_data.h"
@@ -707,6 +708,16 @@ int main(int argc, char** argv) {
             Check(stillVanilla->bytes == vanillaBytes, "GT2+ save leaves the vanilla save byte-identical");
             Check(gt2::career::LoadCareerFromCard(card).CrcOk(), "the active GT2+ save loads");
             gt2::SetActiveSaveFileIds({});
+        }
+        { // 0x80017500: a GT event race session counts in the career's total races (+0x48), not in the ranking count (+0x54)
+            gt2::career::CareerRecord record{};
+            gt2::career::AddRaceEntry(record);
+            Check(record.word48 == 1 && record.races == 0, "a race session adds only to the total races");
+            gt2::career::AddRaceEntry(record);
+            Check(record.word48 == 2, "every race session counts");
+            record.races = 10; // a save from before the writer was ported: total races behind the ranked races
+            gt2::career::AddRaceEntry(record);
+            Check(record.word48 == 11, "the first race repairs a total below the ranked races");
         }
         { // US Arcade v1.1 moved the revisionMenu text block and its strings; reference constants map to the new offsets.
             gt2::ArcadeMenuData revisionMenu;

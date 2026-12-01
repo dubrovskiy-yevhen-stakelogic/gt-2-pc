@@ -70,7 +70,7 @@ struct CareerRecord {
     uint8_t head[0x40];
     uint32_t days;               // +40 day counter: 1 on a new game, +1 per event / licence / machine-test race
     uint16_t word44, word46;     // +44 / +46 cleared by the title entry (ovl1 0x80011384)
-    uint32_t word48;
+    uint32_t word48;             // +48 races started (0x80017500; Game Status TOTAL RACES / win ratio)
     int32_t wins;                // +4C (0x8005DC64)
     int32_t positionSum;         // +50
     int32_t races;               // +54

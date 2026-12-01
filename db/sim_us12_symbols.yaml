@@ -902,7 +902,7 @@
 - address: 0x801C9998
   name: career_record
   status: identified
-  evidence: "State + 0xB8, 0x160 bytes. Methods: 0x8005DC64(rec, position) +0x50 += position, +0x54 += 1, +0x4C += 1 when position == 1; 0x8005DC9C(rec, prize) +0x5C += prize with carry into +0x58 above 100,000,000; 0x8005DB90(rec, n) 4-bit result n at +0x60 + n/2 (low nibble for even n); 0x8005DBC0(rec, n, v) stores v only if the old value is 0 or larger. Callers: race overlay 0x80059A7C / 0x80059704 / 0x80017A28."
+  evidence: "State + 0xB8, 0x160 bytes. Methods: 0x8005DC64(rec, position) +0x50 += position, +0x54 += 1, +0x4C += 1 when position == 1; 0x8005DC9C(rec, prize) +0x5C += prize with carry into +0x58 above 100,000,000; 0x8005DB90(rec, n) 4-bit result n at +0x60 + n/2 (low nibble for even n); 0x8005DBC0(rec, n, v) stores v only if the old value is 0 or larger; 0x80017500(loop) +0x48 += 1 for a GT event race session (race block +0xA 1 Test Run / 10 Start Race), see race overlay 0x80017098. Callers: race overlay 0x80059A7C / 0x80059704 / 0x80017A28. Original saves confirm +0x48 is the races-started count: 121 with 112 ranked races in a 35.15% save, 241 / 241 in the 100% save."
 
 - address: 0x801CD554
   name: garage_block

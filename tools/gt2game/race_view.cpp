@@ -1074,6 +1074,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     result.licenceTest = licenceView->info.test;
                     leave = true;
                 } else { // licence 1 Start; event 1 Test Run (0x80017098) / 4 Start Race (0x8001710C)
+                    if (flow->raceStarted) flow->raceStarted(); // 0x80017500: sub-modes 1 / 10, one race session each
                     selectRace(eventView && code == 1);
                     resetRace();
                     phase = Phase::kRacing;
@@ -1091,6 +1092,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 if (item == "Records") {
                     flow->records(); // the RECORD view, back to this menu
                 } else if (item == "Start" || item == "Retry") {
+                    if (flow && flow->raceStarted) flow->raceStarted(); // 0x80017500 (our panel instead of the event menu)
                     resetRace();
                     phase = Phase::kRacing;
                     std::printf("race: start (%s)\n", flow ? flow->title.c_str() : "");

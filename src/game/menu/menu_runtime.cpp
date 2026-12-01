@@ -1288,11 +1288,17 @@ bool MenuRuntime::DrawDynamic(const MenuAssets& assets, const MenuItem& it, std:
         return true;
     }
     case 0xBD: rightWide(MenuHundredMillions(s.record.prizeCarry, s.record.prizeTotal)); return true; // 0x80019DF8 + 0x8001FE0C
-    case 0xBE: right8(Format(ReadAscii(o4, kFormatInt), int(s.record.word48))); return true;
+    case 0xBE: { // the original reads record +0x48. Saves written before the counter was ported (and some editors) leave it 0
+               // while +0x54 counts the completed races: every completed race was started, so +0x54 is the floor.
+        const uint32_t total = std::max<uint32_t>(uint32_t(s.record.word48), uint32_t(s.record.races));
+        right8(Format(ReadAscii(o4, kFormatInt), int(total)));
+        return true;
+    }
     case 0xBF: right8(Format(ReadAscii(o4, kFormatInt), s.record.wins)); return true;
     case 0xC0: { // 0x80019C80: wins (at most 0x68DB8) per race total (+0x48), "%d.%02d"
         const uint32_t w = std::min<uint32_t>(uint32_t(s.record.wins), 0x68DB8u);
-        const uint32_t v = s.record.word48 ? (w * 10000u) / s.record.word48 : 0;
+        const uint32_t total = std::max<uint32_t>(uint32_t(s.record.word48), uint32_t(s.record.races)); // see 0xBE
+        const uint32_t v = total ? (w * 10000u) / total : 0;
         right8(Format(ReadAscii(o4, kFormatFraction), int(v / 100), int(v % 100)));
         return true;
     }
