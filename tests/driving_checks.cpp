@@ -210,6 +210,20 @@ int main(){try{
     desktop.steeringStick=1; raw.analog[0]=31; raw.buttons=0;
     ApplyDesktopControlBindings(mapped,held,raw,desktop);
     Check(mapped.throttle==0 && mapped.steerAxis==31,"desktop custom release and right steering stick");
+    desktop=DesktopBindings();desktop.source[8]=13;desktop.source[9]=14; // D-pad left / right steer actions
+    raw={};raw.analog[2]=200;raw.buttons=gt2::input::ps1::kLeft;
+    ApplyDesktopControlBindings(mapped,held,raw,desktop);
+    Check((mapped.buttons&gt2::kPadLeft) && !(mapped.analog&1),"D-pad left steers digitally over the analog stick");
+    raw.buttons=gt2::input::ps1::kRight;
+    ApplyDesktopControlBindings(mapped,held,raw,desktop);
+    Check((mapped.buttons&gt2::kPadRight) && !(mapped.analog&1),"D-pad right steers digitally over the analog stick");
+    raw.buttons=0;
+    ApplyDesktopControlBindings(mapped,held,raw,desktop);
+    Check(!(mapped.buttons&(gt2::kPadLeft|gt2::kPadRight)) && (mapped.analog&1),"released D-pad returns steering to the stick");
+    desktop=DesktopBindings();desktop.source[0]=13; // D-pad left bound to accelerator
+    raw={};raw.buttons=gt2::input::ps1::kLeft;
+    ApplyDesktopControlBindings(mapped,held,raw,desktop);
+    Check(mapped.throttle==255,"D-pad left drives a non-steering action");
     gt2::input::KeyboardBindings keyboard;
     Check(keyboard[gt2::input::KeyboardAction::kAccelerate]==gt2::keys::kUp &&
           keyboard[gt2::input::KeyboardAction::kHandbrake]==gt2::keys::kSpace &&
