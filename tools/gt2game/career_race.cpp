@@ -1493,6 +1493,39 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         return true;
     }
 
+    // ---- the map's Demo item (race path 3): the event's Test Run (ovl0 0x80017098: one car, 100 laps, no countdown,
+    // game mode 1), not a scored event (0x801EF5F5 = 3: the menus skipped the entry check).
+    if (racePath == 3) {
+        std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed);
+        RaceData rd;
+        BuildEventRace(disc, vol, data, *plan, 0, rd);
+        RaceOptions ro = ctx.race;
+        ro.laps = 100;
+        ro.countdown = false;
+        const std::string course = CourseDisplayName(vol, rd);
+        if (!ctx.window) { // headless: the AI drives the solo test run
+            std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
+            RunHeadlessRace(rd, 1, ro, ctx.headlessSeconds);
+        } else {
+            RaceFlow flow;
+            flow.title = name;
+            if (ctx.panels) { // the overlay's Test Run mode (the menu is never shown: the run starts at once)
+                flow.eventMenu = gt2::screens::EventMenuState{};
+                flow.eventMenu->course = course;
+            }
+            flow.raceEndMode = plan->dirt ? 11 : 2; // the event menu's sub-mode (a dirt event's block is 11)
+            flow.startAtOnce = true;
+            flow.mapDemo = true;
+            RaceViewConfig view = ctx.view;
+            view.hudMode = 2;                  // race block + 0xA = 2 of the overlay's menu (the Test Run's HUD reads 1)
+            view.sponsorCategory = plan->event.tag; // race block + 0x44 with + 9 = 1: 0x800275E8's category
+            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, 1, ro, view, &flow);
+            std::printf("demo %s: the test run ended (%s)\n", name.c_str(), r.exit == RaceExit::kClosed ? "window closed" : "Exit");
+        }
+        std::printf("career after:  %s\n", DescribeCareer(s).c_str());
+        return true;
+    }
+
     // ---- events and championships
     if (racePath == 2) { // the menus checked the entry (0x8001973C); again here only to report it
         const EventInfoTable infos = BuildEventInfos(data, menu);

@@ -195,6 +195,9 @@ struct RaceFlow {
     // Empty = the selector does not move.
     std::function<gt2::screens::LicenceMenuState(int test)> licenceMenuOfTest;
     bool startAtOnce = false; // the licence menu's Start of a changed test: the race starts without the menu (0x8004E320)
+    // The GT-mode map's Demo item (race path 3, 0x801EF5F5 = 3): the event menu's Test Run (one car, 100 laps, no
+    // countdown, game mode 1) started at once; its end or pause Exit leaves the view for the map, nothing applied.
+    bool mapDemo = false;
     // While `saveReplay` runs: the menu view (gt2view/race_menu_views.h) that SAVE REPLAY's view manager slides out and back in
     // (0x800483A4 push / 0x800483D8 pop, 16 fields each) and its setup(1) at the pop (0x8004ED00 / 0x80057EAC).
     gt2::screens::PostRaceView* lentMenu = nullptr;
