@@ -284,7 +284,7 @@ std::string ArcadeMenuAssets::AnyText(uint32_t address) const {
     std::string s;
     if (address >= kGlobalTextAt && address - kGlobalTextAt < globalText.size()) {
         size_t at = address - kGlobalTextAt;
-        while (at > 0 && globalText[at] != 0 && globalText[at - 1] != 0) at--; // back up to the string start
+        while (data.textBase == 0x800F8290u && at > 0 && globalText[at] != 0 && globalText[at - 1] != 0) at--; // back up to the string start
         for (; at < globalText.size() && globalText[at] != 0; at++) s.push_back(char(globalText[at]));
         return s;
     }

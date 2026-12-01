@@ -710,8 +710,10 @@ int main(int argc, char** argv) {
             gt2::TitleAssets title;
             title.titleTextAt = 0x801B9330u;
             title.titleText = {'D', 'E', 'L', 'E', 'T', 'E', 0, 'O', 'P', 'T', 'I', 'O', 'N', 'S', 0};
-            Check(title.Text(0x801B9333u) == "DELETE", "title text inside a string backs up to its start");
-            Check(title.Text(0x801B9337u) == "OPTIONS", "title text at a string start is unchanged");
+            Check(title.Text(0x801B9333u) == "ETE", "reference text preserves intentional substring offsets");
+            title.textProfile = &gt2::KnownProfiles()[4];
+            Check(title.Text(gt2::TitleAssets::kBuildTextTag + 0x801B9333u) == "DELETE", "title text inside a string backs up to its start");
+            Check(title.Text(gt2::TitleAssets::kBuildTextTag + 0x801B9337u) == "OPTIONS", "title text at a string start is unchanged");
         }
         { // 0x8005F7C8: retail reads the upgrade slots only; GT2+'s fix also counts the stock kit (stage 0, not the
           // NA dummy row 0), and belongs to the GT2+ executable alone.

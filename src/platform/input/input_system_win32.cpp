@@ -59,9 +59,10 @@ uint8_t StickY(SHORT v) { return uint8_t((32767 - int32_t(v)) >> 8); }
 // and its buttons arrive in HID order (Start would be R2, the accelerator). The interface path of most pads says so with
 // "IG_"; an Xbox pad whose path does not (the Xbox One driver stack does not always propagate it) is recognised by its
 // Microsoft product ID, as SDL does.
-bool IsXInputPad(uint16_t vendor, uint16_t product, const wchar_t* path) {
+bool IsXInputPad(uint16_t vendor, uint16_t product, const wchar_t* path, bool hasXInputDevice) {
     if (path && std::wcsstr(path, L"IG_")) return true;
-    if (vendor != 0x045Eu) return false;
+    // Some Bluetooth/driver combinations expose only DirectInput. Keep that usable route when XInput has no slot.
+    if (!hasXInputDevice || vendor != 0x045Eu) return false;
     switch (product) {
     case 0x028E: case 0x028F: case 0x0719: // Xbox 360 wired / wireless / receiver
     case 0x02D1: case 0x02DD: case 0x02E3: // Xbox One / One (2015 firmware) / Elite
@@ -471,7 +472,10 @@ void InputSystem::Rescan(int field) {
         const uint16_t vid = LOWORD(inst.guidProduct.Data1);
         const uint16_t pid = HIWORD(inst.guidProduct.Data1);
         const bool havePath = SUCCEEDED(device->GetProperty(DIPROP_GUIDANDPATH, &path.diph));
-        if (IsXInputPad(vid, pid, havePath ? path.wszPath : nullptr)) { // read through XInput instead (its motors, its trigger axes)
+        const bool hasXInputDevice = std::any_of(devices_.begin(), devices_.end(), [](const auto& d) {
+            return dynamic_cast<XInputDevice*>(d.get()) != nullptr;
+        });
+        if (IsXInputPad(vid, pid, havePath ? path.wszPath : nullptr, hasXInputDevice)) { // read through XInput instead (its motors, its trigger axes)
             log_.push_back(std::string("ignored DirectInput copy of ") + inst.tszProductName);
             device->Release();
             continue;

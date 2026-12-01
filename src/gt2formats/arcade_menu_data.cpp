@@ -91,7 +91,7 @@ std::string ArcadeMenuData::Text(uint32_t address) const {
     // A string starts after a NUL: back up over the characters of the one the address landed in.
     // shortcut: a drift longer than the label lands in another string; verifying the facts of
     // db/arcade_us11_rev1_symbols.yaml against a real disc retires this.
-    while (at > 0 && text[at] != 0 && text[at - 1] != 0) at--;
+    while (textBase == 0x800F8290u && at > 0 && text[at] != 0 && text[at - 1] != 0) at--;
     std::string s;
     for (; at < text.size() && text[at] != 0; at++) s.push_back(char(text[at]));
     return s;

@@ -91,6 +91,14 @@ class InstallChecks(unittest.TestCase):
         self.unchanged()
         self.assertTrue((self.runtime/'modelsets/gt4/native-v16/wheels.json').is_file())
 
+    def test_subset_cannot_declare_itself_a_complete_catalogue(self):
+        bundle(self.archive, cars=2, required=1, authored=1,
+               source={'replacementCars':1,'catalogueCars':1,'authoredInteriorMappings':1})
+        with self.assertRaisesRegex(ValueError, 'diagnostic subsets'):
+            installer.install(self.archive, self.runtime)
+        self.unchanged()
+        self.assertTrue((self.runtime/'modelsets/gt4/old.bin').is_file())
+
     def test_update_keeps_saves_and_previous_models(self):
         bundle(self.archive)
         installer.install(self.archive,self.runtime)

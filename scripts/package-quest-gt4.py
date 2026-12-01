@@ -66,10 +66,15 @@ def validate_catalogue(names, read_bytes):
         raise ValueError('Unsupported model set')
     cars = manifest.get('cars', {})
     source = manifest.get('source') or {}
+    if not isinstance(source, dict):
+        raise ValueError('Invalid GT4 source metadata')
     replacements = source.get('replacementCars', 388)
     catalogue = source.get('catalogueCars', 722)
     if not isinstance(replacements, int) or not isinstance(catalogue, int) or replacements < 1 or catalogue < 1:
         raise ValueError('Invalid GT4 model counts')
+    expected_authored = source.get('authoredInteriorMappings', 89)
+    if (replacements, catalogue, expected_authored) not in ((388, 722, 89), (388, 744, 40)):
+        raise ValueError('Unsupported full GT4 catalogue counts; diagnostic subsets cannot be installed')
     if len(cars) != replacements + catalogue:
         raise ValueError(f'Full GT4 bundle requires {replacements + catalogue} model mappings; '
                          'diagnostic subsets cannot be installed')

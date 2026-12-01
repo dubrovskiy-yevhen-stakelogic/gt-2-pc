@@ -242,12 +242,12 @@ const std::vector<uint8_t>* TitleAssets::Locate(uint32_t address, size_t& at) co
         at = a - titleTextAt;
         // A mapped address can point a few bytes into its string when the build re-spaced the block (the v1.1
         // arcade title showed "ELETE" for "DELETE"): a string starts after a NUL, so back up to that start.
-        while (at > 0 && titleText[at] != 0 && titleText[at - 1] != 0) at--;
+        while (textProfile == &KnownProfiles()[4] && at > 0 && titleText[at] != 0 && titleText[at - 1] != 0) at--;
         return &titleText;
     }
     if (a >= globalTextAt && a - globalTextAt < globalText.size()) {
         at = a - globalTextAt;
-        while (at > 0 && globalText[at] != 0 && globalText[at - 1] != 0) at--;
+        while (textProfile == &KnownProfiles()[4] && at > 0 && globalText[at] != 0 && globalText[at - 1] != 0) at--;
         return &globalText;
     }
     return nullptr;

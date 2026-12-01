@@ -305,6 +305,12 @@ if(WIN32)
   add_library(gt2inputdev STATIC src/platform/input/input_system_win32.cpp src/platform/input/dualsense.cpp)
   target_compile_definitions(gt2inputdev PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(gt2inputdev PUBLIC gt2input dinput8 dxguid hid)
+  if(BUILD_TESTING)
+    add_executable(gt2xinputchecks tests/xinput_reconnect_checks.cpp)
+    target_compile_definitions(gt2xinputchecks PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(gt2xinputchecks PRIVATE gt2inputdev)
+    add_test(NAME xinput_reconnect_checks COMMAND gt2xinputchecks)
+  endif()
 endif()
 
 # DEVELOPMENT ONLY: the simulation constants / race data / car records of a RAM dump, for cross-checking the
