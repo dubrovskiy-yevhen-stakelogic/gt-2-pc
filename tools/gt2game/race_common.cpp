@@ -742,7 +742,7 @@ ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t c
         e.slot[0x8E] = i < data.entryKinds.size() ? data.entryKinds[i] : i == 0 ? sim::kEntryPlayer1 : sim::kEntryAi;
         e.slot[0x8F] = uint8_t(i < data.transmissions.size() ? data.transmissions[i] : options.manual ? 1 : 0);
         const CarInfoRecord* named = carInfo.Find(e.carId);
-        const std::string name = named && !named->name.empty() ? named->name : data.carIds[i]; // + 0x90: the display name (.carinfoa)
+        const std::string name = named && !named->rawName.empty() ? named->rawName : data.carIds[i]; // + 0x90: the display name (.carinfoa, its 0x7F [R] kept)
         for (size_t k = 0; k < name.size() && k < 63; k++) e.slot[0x90 + k] = uint8_t(name[k]);
         r.cars.push_back(e);
     }
