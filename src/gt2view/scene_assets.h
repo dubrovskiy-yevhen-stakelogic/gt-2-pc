@@ -3566,7 +3566,14 @@ private:
                     std::copy(w.begin(), w.end(), o.pos);
                     for (size_t c = 0; c < 3; c++)for(size_t k=0;k<4;++k) o.color[c] += mesh.weights[i][k]*p.color[k][c]/255.0f;
                     if (uv) {
-                        float u=0,v=0;for(size_t k=0;k<4;++k){u+=mesh.weights[i][k]*uv->u[k];v+=mesh.weights[i][k]*uv->v[k];}
+                        // The course tiles carry a one-texel light border on their page edge; at 4K nearest it reads
+                        // as a line between tiles. Sample inside the tile instead of on that border.
+                        int umin=255,umax=0,vmin=255,vmax=0;
+                        for(size_t k=0;k<4;++k){umin=std::min(umin,int(uv->u[k]));umax=std::max(umax,int(uv->u[k]));vmin=std::min(vmin,int(uv->v[k]));vmax=std::max(vmax,int(uv->v[k]));}
+                        const bool inset=!(extra&kCourseDecal)&&umax-umin>=4&&vmax-vmin>=4;
+                        auto cu=[&](int x){return inset?std::clamp(x,umin+1,umax-1):x;};
+                        auto cv=[&](int y){return inset?std::clamp(y,vmin+1,vmax-1):y;};
+                        float u=0,v=0;for(size_t k=0;k<4;++k){u+=mesh.weights[i][k]*cu(uv->u[k]);v+=mesh.weights[i][k]*cv(uv->v[k]);}
                         SetTexture(o, uv->tpage, uv->clut, 0, 0);o.texel[0]=u+.5f;o.texel[1]=v+.5f;
                         if (p.primCode & 0x01) o.flags |= kRawTexture;
                     }
