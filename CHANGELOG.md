@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fix the Windows installer's physics self-test on A-Spec 1.2.1: the mod removes the retail default car (`us36n`), so the self-test now uses the disc's first chassis car. ([#132](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/132))
+- Keep a wireless pad's XInput slot through a brief link loss and keep XInput pads out of DirectInput, so a reconnect cannot switch the pad to the generic button layout (dead triggers and vibration, Start accelerating). ([#81](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/81))
+- Keep a Simulation Mode garage car's road tyres in Arcade Rally when the car has no dirt compound, instead of crashing on the empty tune-sheet slot. ([#144](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/144))
+- Add a separate **Mirror Distance** setting. A metre camera/mirror Draw Distance is a hard far clip in that view, with submission culling to the nearest chunk/scenery extent; the PS1 setting keeps the authored camera list and the PS1's ~100 m mirror key. Scenery keeps its authored LOD ladder, the rear-view mirror draws the detailed road (cars no longer clip through the coarse PS1 copy), and imported cars in the mirror use the native model materials. ([#133](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/133))
+- Keep the US Arcade v1.1 menus readable when a mapped label points a few bytes into its string: the text readers back up to the string start. ([#131](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/131))
+- Read the European Arcade menu's small font from the executable's own layout, so its installer check no longer stops with `hud font: unexpected kerning table header`. ([#148](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/148))
+
 ## 1.0.0
 
 ### Texture replacement update (2026-11-26)
@@ -40,12 +49,14 @@
 ### Disc mods, saves and gameplay
 
 - Load A-Spec Simulation/Combined and GT2+ Complete NTSC-U Simulation/Arcade images directly, including US Arcade v1.1. Handle modified volume layouts, menu tables and sparse car-colour data. ([#115])
+- Read the European GT-mode car data (`.carinfoe`, `carparam/eng_*`, `.usedcar`) on PAL discs instead of the US set, so PAL car names, region masks and spec tables match the disc (e.g. Daihatsu Cuore/Sirion and the European Nissan Primera '98). Use the English arcade and licence tables, and start PAL careers with the English language byte so used-car and event region masks match the disc. ([#135], [#136])
 - Keep retail and mod datasets as separate picker entries with separate saves and settings; compatible standalone and Combined images of the same mod share their memory card. Read save/replay filenames from the disc executable so GT2+ saves can coexist with retail saves. ([#119])
 - Install all prepared retail and mod datasets on Quest without replacing existing saves. Preserve the selected Combined dataset and its cards when switching Arcade/Simulation.
 - Add a Simulation car-damage switch. Record its event-time value with replays so later preference changes do not change replay behaviour. ([#70])
 - Add replay input-display front-wheel indicators and preserve their original pixel-aligned, nearest-filtered graphics. ([#72], [#92])
 - Prevent P from skipping an event race's finish and result handling. ([#82])
 - Add disc-aware GT2+ turbo-section and power-unit behaviour: Auto follows the loaded disc, with Turbo Auto/On/Off and Power Auto/hp/PS overrides. Retail and A-Spec keep stock defaults; physics and saves keep their native units. ([#116], [#127])
+- Race GT-mode rally events against their opponent instead of alone: each event's recorded ghost lap from the disc's `dirt/` files drives the opponent car from its recorded grid slot, and the event is ranked against it. Rally races run in the original's game mode 11 with the RALLY post-race menu, the opponent uses the original's see-through ghost look once the race starts, and it reproduces its recorded lap time exactly. A European disc's dirt recordings are 25 fps (PAL) and are not played by the fixed 30 Hz simulation, so its rally events stay solo. A-Spec 1.2.1 also keeps solo events because its unchanged retail recordings do not match its modified physics.
 
 ### Menus, graphics, audio and controls
 
@@ -58,6 +69,10 @@
 - Add Off to car reflections and apply reflection changes to already loaded cars. ([#97], integration [#98])
 - Make a positive Draw Distance a real rendering cap for road chunks, scenery, billboards and glows. ([#110])
 - Reuse Vulkan pipelines and render targets when changing graphics settings. Report the actual supported MSAA count when the requested count is clamped. Use the direct OpenXR colour path on Quest at 1x as well as multisampled settings.
+- Run on Vulkan 1.1/1.2 GPUs with a render-pass fallback (Vulkan 1.3 keeps dynamic rendering), report the loader, GPUs, available memory and chosen path with `gt2game --diagnose`, and start with a clear error on a machine without `vulkan-1.dll` instead of failing inside the loader. VR follows the same rule: a runtime that offers only Vulkan 1.1 or 1.2 gets multiview render passes, and foveation uses the extension's shading-rate attachment on that path. `GT2_VK_RENDERPASS=1` forces the fallback for testing.
+- Renderer memory follows the content: the vertex arena and native-model storage grow on demand instead of reserving 137 MiB, so scenes and menus allocate only the geometry they upload. Allocation peaks are logged, and a new vertex-arena audit covers sparse indices, growth, holes and relocation.
+- Choose a graphics preset that fits the machine: Low spec, Vanilla or Modern, with Custom derived. Low spec renders at 720p without MSAA or car reflections, Vanilla keeps the original 30 fps look, Modern uses MSAA 4, smooth textures and the entire course draw distance. The preset is in PC SETTINGS and the port menu, also `--low-spec` / `--vanilla` / `--modern`.
+- Resolution is the output setting (720p / 900p / 1080p / Display): the whole frame renders at that size and the presentation engine scales it to the window. Usable video memory caps the output and MSAA, sizes the decoded texture cache in layers (there is no low-memory mode or flag), and stops with a clear message below 128 MiB at 720p / 192 MiB at 1080p/Display. Scene scale stays advanced at 100%.
 - Correct Up navigation in the disc picker. ([#79])
 - Improve settings layout with consistent row spacing, automatic pagination and room for status text. Remove the duplicate pause row, update control hints and place display timing under Graphics. ([#100], [#118])
 - Show Saved only after an actual setting change, and clear stale status messages. ([#102])

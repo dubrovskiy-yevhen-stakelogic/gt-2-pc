@@ -28,7 +28,7 @@ layout(push_constant) uniform Push {
     uint options; // 1 smooth textures, 2 affine mapping (scene items only; vk_scene_renderer.h RenderOptions)
     uint space;   // DrawItem::space
     uint eye;     // the two-pass path's array layer
-    uvec2 reserved;
+    int vertexBias; float farClip;
     vec4 hudClip;
     vec4 nativeModelRotation;
 } pc;
@@ -108,7 +108,7 @@ void main() {
 #ifndef GT2_CACHED
     outNativeAlpha=1.0;outNativeTint=vec3(1);outNativeMaterial=0u;outNativeInfo=vec4(0);outNativeState=vec4(0);outNativeEnvironmentBasis=mat3(1);
     if((inFlags & 64u)!=0u) {
-        vec3 sourceNormal=nativeVertices.entries[uint(gl_VertexIndex)-GT2_NATIVE_MODEL_VERTEX_BASE].xyz;
+        vec3 sourceNormal=nativeVertices.entries[uint(gl_VertexIndex + pc.vertexBias)-GT2_NATIVE_MODEL_VERTEX_BASE].xyz;
         if(pc.space==0u) {
             mat3 basis=nativeProjectedBasis(views.worldVP[v]);
             vec3 ray=transpose(basis)*nativeProjectedRay(p.xyz,views.worldVP[v]);
@@ -139,5 +139,7 @@ void main() {
     outColorAffine = inColor;
     outRect = inRect;
     vec4 screen = pc.mvp * vec4(inPos, 1.0);
-    outScreen = vec3(screen.xy, screen.w);
+    // World/sky items: the clip w of the eye's view-projection (the Draw Distance far clip). Screen items keep the
+    // HUD plane's own w, which the fragment shader's hudClip uses.
+    outScreen = vec3(screen.xy, pc.space < 2u ? gl_Position.w : screen.w);
 }

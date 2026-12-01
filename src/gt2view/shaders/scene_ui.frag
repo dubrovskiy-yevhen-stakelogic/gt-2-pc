@@ -51,7 +51,7 @@ layout(push_constant) uniform Push {
     uint options; // 1 smooth textures, 2 affine mapping (scene items only; 0 = the PS1's nearest texel, perspective-correct)
     uint space;
     uint eye;
-    uvec2 reserved;
+    int vertexBias; float farClip;
     vec4 hudClip;
 #ifdef GT2_WEBGL
 };

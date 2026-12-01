@@ -1,4 +1,5 @@
 #include "gt2formats/replay.h"
+#include "gt2formats/car_info.h"
 #include "gt2formats/track.h"
 #include "gt2formats/boot_images.h"
 #include "gt2formats/overlay_data.h"
@@ -12,6 +13,7 @@
 #include "game/menu/menu_runtime.h"
 #include "game/shell/title_attract.h"
 #include "game/sim/ground.h"
+#include "game/sim/race_shell.h"
 #include "game/sim/disc_data.h"
 #include "game/arcade/arcade_setup.h"
 #include "game/pc_features.h"
@@ -226,6 +228,51 @@ static void CheckPcChanges(const char* discPath) {
     Check(restored.carReflections && !restored.modernCarReflections, "original car reflections survive the tri-state key");
     restored.Parse("render_height", "99999");
     Check(restored.renderHeight == 0, "invalid fixed resolution falls back to window scale");
+    const shell::GraphicsSettings lowSpec = shell::GraphicsSettings::LowSpec();
+    Check(lowSpec.msaa == 1 && lowSpec.outputHeight == 720 && !lowSpec.carReflections,
+          "low spec preset renders at 720p without MSAA or car reflections");
+    Check(shell::GraphicsSettings::Vanilla().renderScale == 100 && shell::GraphicsSettings::Modern().renderScale == 100 &&
+              shell::GraphicsSettings::LowSpec().renderScale == 100,
+          "every preset keeps the scene scale at 100%: Resolution is the output knob");
+    Check(shell::GraphicsSettings::Modern().modernCarReflections && shell::GraphicsSettings::Modern().carReflections,
+          "the Modern preset uses modern car reflections");
+    shell::GraphicsSettings outputHeight;
+    outputHeight.Parse("output_height", "900");
+    Check(outputHeight.outputHeight == 900, "the output height parses");
+    outputHeight.Parse("output_height", "99999");
+    Check(outputHeight.outputHeight == 0, "an invalid output height falls back to the display");
+    shell::GraphicsSettings lowSpecRestored;
+    std::istringstream lowSpecSettings(lowSpec.Serialize());
+    while (std::getline(lowSpecSettings, line)) { const auto at = line.find('='); if (at != std::string::npos) lowSpecRestored.Parse(line.substr(0, at), line.substr(at + 1)); }
+    Check(lowSpecRestored == lowSpec, "low spec preset survives the settings round trip");
+
+    // The PC SETTINGS page derives every row from the settings: stepping the preset updates the rows it changes.
+    shell::PcSettings preset;
+    Check(shell::PcRowOf(preset, 12).index == 2, "the preset row starts Custom");
+    Check(shell::StepPcRow(preset, 12, -1) && preset.graphics == shell::GraphicsSettings::Vanilla(), "the preset steps left to Vanilla");
+    Check(shell::PcRowOf(preset, 1).index == 0 && shell::PcRowOf(preset, 5).index == 0 && shell::PcRowOf(preset, 6).index == 0,
+          "the Vanilla preset updates frame rate, anti-aliasing and textures immediately");
+    Check(shell::StepPcRow(preset, 12, -1) && preset.graphics == shell::GraphicsSettings::LowSpec(), "the preset steps left to Low spec");
+    Check(shell::PcRowOf(preset, 4).index == 0, "the Low spec preset sets Resolution to 720p immediately");
+    Check(shell::PcRowOf(preset, 4).values.size() == 4 && shell::PcRowOf(preset, 4).values[3] == "Display",
+          "the Resolution row offers Display as the sharpest option");
+    Check(shell::StepPcRow(preset, 4, 1) && preset.graphics.outputHeight == 900, "the Resolution row steps up to 900p");
+    shell::PcSettings stepping;
+    stepping.graphics = shell::GraphicsSettings::Modern();
+    Check(shell::StepPcRow(stepping, 12, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "the preset row steps left from Modern");
+    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "the preset row steps right back to Modern");
+    stepping.graphics = shell::GraphicsSettings{};
+    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "Custom steps right to Modern");
+    stepping.graphics = shell::GraphicsSettings{};
+    Check(shell::StepPcRow(stepping, 12, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Custom steps left to Vanilla");
+    stepping.graphics = shell::GraphicsSettings::LowSpec();
+    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Low spec steps right to Vanilla");
+    stepping.powerUnits = gt2::PowerUnits::kHp;
+    stepping.graphics.mirrorDrawDistance = 0;
+    Check(shell::StepPcRow(stepping, 10, 1) && stepping.graphics.mirrorDrawDistance == 500,
+          "mirror distance steps independently of the preset and power rows");
+    Check(shell::kPcRowCount == 13 && shell::PcRowOf(stepping, 11).label == std::string("Power Units") && shell::StepPcRow(stepping, 11, 1) && stepping.powerUnits == gt2::PowerUnits::kPs,
+          "the Power Units row still steps to PS");
 
     struct CounterStream final : audio::StreamSource {
         size_t cursor = 0;
@@ -423,6 +470,69 @@ int main(int argc, char** argv) {
             replay.raceBlock[0xA] = 2; replay.raceBlock[9] = 0;
             Check(!replay.SimulationDamage(), "Arcade replay keeps original damage rules");
         }
+        { // a dirt event's ghost file (gt2formats/replay.h ParseDirtGhostFile): a RAM image of the race overlay from 0x801D585C
+            std::vector<uint8_t> bytes(0x1200, 0);
+            const uint32_t carId = gt2::PackCarId("goasr");
+            bytes[0xA] = 11;   // game mode
+            bytes[0xD] = 1;    // countdown
+            bytes[0xF] = 1;    // laps
+            bytes[0x5A] = 1;   // one car
+            std::memcpy(bytes.data() + 0x5C, &carId, 4);
+            bytes[0x5C + 0x8D] = 1; // grid slot
+            bytes[0x5C + 0x8E] = 3; // the recorded driver's entry kind
+            gt2::ReplayStream stream;
+            stream.Init(false, gt2::ReplayStream::kPlayerCapacity);
+            gt2::ReplayFrame frame{};
+            frame.buttons = 4; // throttle
+            for (int i = 0; i < 5; i++) stream.Record(frame);
+            stream.End(false);
+            std::memcpy(bytes.data() + gt2::kDirtGhostStreamOffset, stream.Bytes().data(),
+                        std::min(stream.Bytes().size(), bytes.size() - gt2::kDirtGhostStreamOffset));
+            const gt2::ReplayFile ghost = gt2::ParseDirtGhostFile(bytes);
+            Check(ghost.GameMode() == 11 && ghost.Laps() == 1 && ghost.Countdown() == 1, "dirt ghost: race block");
+            Check(ghost.cars.size() == 1 && ghost.cars[0].carId == carId, "dirt ghost: the recorded car slot");
+            Check(ghost.cars[0].gridSlot() == 1 && ghost.cars[0].kind() == 3, "dirt ghost: the recorded grid slot and entry");
+            Check(gt2::ReplayStream::FromBytes(ghost.stream).Frames() == 5, "dirt ghost: the recorded stream");
+            auto rejected = [](std::vector<uint8_t> b) {
+                try { gt2::ParseDirtGhostFile(b); } catch (const std::exception&) { return true; }
+                return false;
+            };
+            std::vector<uint8_t> noCar = bytes;
+            noCar[0x5A] = 0;
+            Check(rejected(noCar), "dirt ghost: no car rejected");
+            Check(rejected(std::vector<uint8_t>(bytes.begin(), bytes.begin() + 0x200)), "dirt ghost: short file rejected");
+            std::vector<uint8_t> badSlot = bytes;
+            badSlot[0x5C + 0x8D] = 6; // outside the six-slot grid
+            Check(rejected(badSlot), "dirt ghost: grid slot 6 rejected");
+            std::vector<uint8_t> openStream = bytes;
+            openStream[gt2::kDirtGhostStreamOffset + 0x0C] = 0; // the recording was not ended
+            Check(rejected(openStream), "dirt ghost: an unended stream rejected");
+            std::vector<uint8_t> cutStream = bytes;
+            cutStream[gt2::kDirtGhostStreamOffset + 0x10] = 0x00; // 0x1000 used bytes, past the file's stream data
+            cutStream[gt2::kDirtGhostStreamOffset + 0x11] = 0x10;
+            Check(rejected(cutStream), "dirt ghost: used data outside the file rejected");
+        }
+        { // a dirt event's ghost (mode 11, pad slot 1): 0x800140A4's look - see-through once the start hold is over, a
+          // normal car during it (the recording's own start), per the career's ghost option + 0xB5
+            gt2::sim::CarDrawInputs in;
+            in.padSlot = 1;
+            in.gameMode = 11;
+            in.ghostOption = 1; // Type1
+            Check(gt2::sim::CarDrawRule(in).group == gt2::sim::kCarDrawGhostLook, "rally ghost: see-through after the start");
+            in.hold = 180;
+            Check(gt2::sim::CarDrawRule(in).group != gt2::sim::kCarDrawGhostLook, "rally ghost: normal car during the start hold");
+            in.hold = 0;
+            in.ghostOption = 2; // Type2: the ghost look only within 3 m
+            in.dx = 0x40000;
+            Check(gt2::sim::CarDrawRule(in).group != gt2::sim::kCarDrawGhostLook, "rally ghost: Type2 normal when far");
+            in.dx = 0;
+            Check(gt2::sim::CarDrawRule(in).group == gt2::sim::kCarDrawGhostLook, "rally ghost: Type2 see-through up close");
+            in.dx = 0x40000;
+            in.ghostOption = 0; // "No Ghost": not drawn in mode 6, the ghost look in another mode
+            Check(gt2::sim::CarDrawRule(in).group == gt2::sim::kCarDrawGhostLook, "rally ghost: No Ghost in mode 11");
+            in.ghostToggle = 0; // Select
+            Check(!gt2::sim::CarDrawRule(in).drawn, "rally ghost: Select hides it");
+        }
         for (uint8_t speed : std::array<uint8_t, 3>{0, 80, 100}) {
             const auto shell = gt2::sim::EventRaceShell(speed);
             const auto damaged = gt2::sim::EventRaceShell(speed, true);
@@ -592,6 +702,18 @@ int main(int argc, char** argv) {
             std::memcpy(revisionMenu.text.data() + 0x162, "Max Speed", 10); // v1.1 address of the reference 0x800F8334
             Check(revisionMenu.LegacyText(0x800F8334u) == "Max Speed", "v1.1 arcade text map");
             Check(revisionMenu.Text(0x800F83F2u) == "Max Speed", "v1.1 arcade text base");
+            std::memcpy(revisionMenu.text.data() + 0x100, "Weight Reduction", 17);
+            Check(revisionMenu.Text(0x800F8290u + 0x103u) == "Weight Reduction", "v1.1 text inside a string backs up to its start");
+            Check(revisionMenu.Text(0x800F8290u + 0x100u) == "Weight Reduction", "v1.1 text at a string start is unchanged");
+        }
+        { // the arcade title's blocks drift the same way (reference addresses land a few bytes into the string)
+            gt2::TitleAssets title;
+            title.titleTextAt = 0x801B9330u;
+            title.titleText = {'D', 'E', 'L', 'E', 'T', 'E', 0, 'O', 'P', 'T', 'I', 'O', 'N', 'S', 0};
+            Check(title.Text(0x801B9333u) == "ETE", "reference text preserves intentional substring offsets");
+            title.textProfile = &gt2::KnownProfiles()[4];
+            Check(title.Text(gt2::TitleAssets::kBuildTextTag + 0x801B9333u) == "DELETE", "title text inside a string backs up to its start");
+            Check(title.Text(gt2::TitleAssets::kBuildTextTag + 0x801B9337u) == "OPTIONS", "title text at a string start is unchanged");
         }
         { // 0x8005F7C8: retail reads the upgrade slots only; GT2+'s fix also counts the stock kit (stage 0, not the
           // NA dummy row 0), and belongs to the GT2+ executable alone.
