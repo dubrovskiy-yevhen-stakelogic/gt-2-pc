@@ -129,6 +129,7 @@ int GameMain(int argc, char** argv) {
         bool drive = false, selfTest = false, scanCourses = false, noSound = false, noHud = false, replayHud = false, raceDetail = false, metricHud = false;
         int hudMode = 2, replayView = 0;
         bool hudModeGiven = false;
+        bool replayViewGiven = false;
         bool noParticles = false; // --no-particles: no tyre smoke (gt2view/particles.h)
         bool noMusic = false, noReverb = false;
         int musicTrack = -1;
@@ -331,7 +332,7 @@ int GameMain(int argc, char** argv) {
             else if (a == "--sponsor-seed" && i + 1 < argc) { sponsorSeed = uint32_t(std::strtoul(argv[++i], nullptr, 0)); sponsorSeedGiven = true; }
             else if (a == "--race-detail") raceDetail = true; // the original's in-race chunk rule (far render-list entries: glow records only)
             else if (a == "--hud-mode" && i + 1 < argc) { hudMode = std::atoi(argv[++i]); hudModeGiven = true; } // the HUD layout of shell mode N (0 GT race, 2 arcade = default, 3 licence ...)
-            else if (a == "--replay-view" && i + 1 < argc) replayView = std::atoi(argv[++i]); // with --replay-hud: 0 lap block only (attract), 1 full HUD
+            else if (a == "--replay-view" && i + 1 < argc) { replayView = std::atoi(argv[++i]); replayViewGiven = true; } // with --replay-hud: 0 lap block only (attract), 1 full HUD
             else if (a == "--kmh") metricHud = true; // km/h instead of the US game's mph (our option)
             else if (a == "--replay-hud") replayHud = true; // the attract race's HUD layout (for comparing with the original's capture)
             else if (a == "--ai-player") raceOptions.aiPlayer = true;
@@ -461,6 +462,7 @@ int GameMain(int argc, char** argv) {
         view.replayHud = replayHud;
         view.hudMode = hudMode;
         view.replayView = replayView;
+        view.replayViewGiven = replayViewGiven;
         view.musicTrack = musicTrack;
         view.sponsorCategory = sponsorCategory;
         view.sponsorSeed = sponsorSeed;
