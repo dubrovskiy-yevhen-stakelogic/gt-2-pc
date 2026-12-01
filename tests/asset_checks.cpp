@@ -141,6 +141,10 @@ void Fixtures() {
         bool allCulled = twin.size() == 12;
         for (const auto& v : twin) allCulled = allCulled && v.cullBack;
         Require(allCulled, "the two sides of a zero-thickness panel are culled per side");
+        panel.lods[0].polygons = {front}; // no twin: the console still culls the face from behind (NCLIP)
+        bool loneCulled = true;
+        for (const auto& v : gt2::BuildCarMesh(panel, plain)) loneCulled = loneCulled && v.cullBack;
+        Require(loneCulled, "a lone body face is front-face culled like the console's NCLIP");
         panel.lods[0].polygons = {front, front}; // two layers on one side, not a two-sided panel
         bool anyCulled = false;
         for (const auto& v : gt2::BuildCarMesh(panel, plain)) anyCulled = anyCulled || v.cullBack;

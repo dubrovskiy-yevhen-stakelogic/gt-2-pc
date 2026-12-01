@@ -387,11 +387,12 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
     const float s = static_cast<float>(CarBodyMetresPerUnit(lod));
     std::vector<CarMeshVertex> out;
 
-    // A zero-thickness panel (the rear wing is one) is stored as two coincident polygons with
-    // opposite winding, one per side. The console showed one face per view; a depth buffer with
-    // both faces drawn picks a different winner per pixel on a warped quad, which flickers. Cull
-    // each side instead. Only exact vertex-set twins with opposite normals are affected.
-    std::vector<bool> cullFace(lod.polygons.size(), false);
+    // The console's car renderer culls a polygon whose winding faces away from the camera (NCLIP), so
+    // the outer skin hides the inner panels that a depth buffer would otherwise let through where the
+    // low-poly surfaces cross (the Lister's black hood liner). Cull every body face. Exact vertex-set
+    // twins with opposite normals are the two sides of a zero-thickness panel; same-winding coincident
+    // layers (reflection and decal duplicates) keep both faces, as they are not a two-sided panel.
+    std::vector<bool> cullFace(lod.polygons.size(), true);
     {
         std::unordered_map<uint64_t, std::vector<size_t>> coincident;
         for (size_t i = 0; i < lod.polygons.size(); i++) {
@@ -418,8 +419,8 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             (void)key;
             if (group.size() != 2) continue;
             const auto a = faceNormal(lod.polygons[group[0]]), b = faceNormal(lod.polygons[group[1]]);
-            if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0)
-                cullFace[group[0]] = cullFace[group[1]] = true;
+            if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] >= 0)
+                cullFace[group[0]] = cullFace[group[1]] = false;
         }
     }
 
