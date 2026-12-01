@@ -18,7 +18,7 @@ struct CarMeshVertex {
     bool textured;
     bool rawTexture; // texture is not modulated by `color`
     bool rim = false; // the rim of a generated wheel (its CLUT is the wheel's own: VRAM (slot * 64, 224), 0x80061308 / 0x800678E8)
-    bool cullBack = false; // drawn only when front-facing (the wheel strips' two coloured faces, WheelQuadGrey)
+    bool cullBack = false; // drawn only when front-facing (body faces: the console's NCLIP cull; wheel strips: WheelQuadGrey)
 };
 
 // ---------------------------------------------------------------- wheels
