@@ -88,6 +88,7 @@ uint cachedPage() {
     return 0u;
 }
 #ifndef GT2_WEBGL
+#define GT2_MONO_NATIVE
 #include "native_model_vertex.glsl"
 #endif
 void main() {
@@ -116,6 +117,12 @@ void main() {
         vec3 right=normalize(vec3(basis[0].x,basis[1].x,basis[2].x));
         vec3 down=normalize(vec3(basis[0].y,basis[1].y,basis[2].y));
         vec3 forward=normalize(cross(right,down));
+#ifndef GT2_WEBGL
+        if(pc.space==0u) {
+            outColor=nativeModelBasis()*inColor;
+            outPaintView=nativeModelBasis()*transpose(nativeProjectedBasis(pc.mvp))*nativeProjectedRay(inPos,pc.mvp);
+        } else
+#endif
         outColor=vec3(dot(right,inColor),-dot(down,inColor),-dot(forward,inColor));
     }
     outPage = inPage;

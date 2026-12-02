@@ -46,7 +46,11 @@ void nativeVertex(vec3 normal,vec3 incident,vec3 reflectionIncident,mat3 sphereB
     // Studio softboxes point down from above the camera. Race light is in
     // world space; only the mono path transforms it into its drawing camera.
     vec3 L=course?nativeViews.lightDirection.xyz:vec3(-.35,.85,.4);
+#ifdef GT2_MONO_NATIVE
+    if(course)L=nativeProjectedNormal(transpose(nativeModelBasis())*L,pc.mvp);
+#else
     if(course && pc.space!=0u)L=nativeProjectedNormal(transpose(nativeModelBasis())*L,pc.mvp);
+#endif
     L=nativeUnit(L,vec3(0,1,0));
     vec3 A=course?nativeViews.lightAmbient.rgb:vec3(.58);
     vec3 D=course?nativeViews.lightDiffuse.rgb:vec3(.65);

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Lift low-detail lamp lenses out along their normal so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
+- Correct PC camera-space lighting and world-space paint reflections for GT4 cars; preserve sky reflection brightness and separate opaque body clearcoat from glazing.
+
+- Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
 - Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
 
 - Keep a distant-copy scenery wall that surrounds the camera (Apricot Hill's forest backdrop) out of the main view when a Draw Distance or Scenery Detail: Max reaches a scenery list the PS1 did not author for that camera, so it no longer covers the track. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))

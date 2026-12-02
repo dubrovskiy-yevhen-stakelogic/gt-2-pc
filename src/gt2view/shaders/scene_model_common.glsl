@@ -65,7 +65,7 @@ void shadeModel() {
 #else
     if ((inFlags & 268435456u)!=0u) {
         if (!gl_FrontFacing && ((pc.options >> 6u) & 3u) == 0u) discard;
-        outColor=vec4(paintClearcoat(c.rgb,inColor,inPaintView,pc.space==0u),1);
+        outColor=vec4(paintClearcoat(c.rgb,inColor,inPaintView,pc.space==0u,(inFlags & 32u)!=0u),1);
     } else outColor=vec4(cabinColor(c.rgb*inColor),(inFlags & 32u)!=0u?c.a:1.0);
 #endif
 }

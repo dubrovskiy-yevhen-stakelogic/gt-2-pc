@@ -30,7 +30,7 @@ vec3 nativeCourseEnvironment(vec3 direction) {
     // uncovered directions with the course sky; opaque roofs remain dark.
     vec3 skyColor=nativeViews.stockSky.rgb;
     float luminance=dot(skyColor,vec3(.2126,.7152,.0722));
-    vec3 sky=mix(vec3(luminance),skyColor,.12)*.28*nativeViews.stockSky.a*
+    vec3 sky=mix(vec3(luminance),skyColor,.12)*nativeViews.stockSky.a*
         mix(.12,1.0,smoothstep(-.1,.25,direction.y));
     return mirrorSafeEnvironment(local.rgb+sky*(1.0-local.a));
 }
@@ -65,13 +65,17 @@ vec3 stockPaintClearcoat(vec3 normal,vec3 incident,bool course) {
     float grazing=1.0-clamp(abs(dot(n,v)),0.0,1.0);
     return radiance*(.38+.22*grazing*grazing);
 }
-vec3 paintClearcoat(vec3 base,vec3 normal,vec3 incident,bool course) {
+vec3 paintClearcoat(vec3 base,vec3 normal,vec3 incident,bool course,bool glazing) {
     vec3 n=normalize(normal),v=normalize(incident);
     vec3 r=reflect(v,n);
     // A small, filtered probe gives continuous highlights instead of polygon bands.
     vec3 sampleColor=course?nativeCourseEnvironment(r):textureLod(paintStudio,r,.85).rgb;
     vec3 radiance=course?sampleColor:sampleColor*sampleColor*3.0;
-    return .125*radiance*(1.0+.75*min(dot(n,v),0.0));
+    if(glazing)return .125*radiance*(1.0+.75*min(dot(n,v),0.0));
+    // Opaque paint has a separate additive coat; the glazing attenuation would
+    // suppress it twice and leave authored body panels nearly matte.
+    float grazing=1.0-clamp(abs(dot(n,v)),0.0,1.0);
+    return radiance*(.38+.22*grazing*grazing);
 }
 
 #endif

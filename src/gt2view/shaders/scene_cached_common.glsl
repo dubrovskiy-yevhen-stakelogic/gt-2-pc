@@ -35,7 +35,7 @@ vec3 cabinColor(vec3 color) {
 vec3 modelColor(vec3 base,vec3 color) {
     if ((inFlags & 268435456u)==0u) return cabinColor(base*color);
     if (!gl_FrontFacing) discard;
-    return paintClearcoat(base,color,inPaintView,pc.space==0u);
+    return paintClearcoat(base,color,inPaintView,pc.space==0u,(inFlags & 32u)!=0u);
 }
 
 #include "authored_glass.glsl"

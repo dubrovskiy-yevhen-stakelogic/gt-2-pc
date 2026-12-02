@@ -342,7 +342,7 @@ vec3 modelColor(vec3 base,vec3 color) {
     float fresnel=.075+.78*pow(1.0-abs(n.z),5.0);
     return max(sqrt(base*base+radiance*fresnel)-base,vec3(0));
 #else
-    return paintClearcoat(base,color,inPaintView,pc.space==0u);
+    return paintClearcoat(base,color,inPaintView,pc.space==0u,(inFlags & 32u)!=0u);
 #endif
 }
 
