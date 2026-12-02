@@ -12,11 +12,11 @@
     }
   ],
   "start": {
-    "program": ["tools/gt2game.exe"],
+    "program": ["tools/gt2game.exe", "bin/gt2game", "GT2.app"],
     "args": ["--player", "--data-root", "{data}"]
   },
   "prepare": {
-    "program": ["tools/gt2install.exe"],
+    "program": ["tools/gt2install.exe", "bin/gt2install", "GT2.app/Contents/MacOS/gt2install"],
     "args": ["prepare", "--game={input:game}", "--data-root={data}"],
     "label": "Extracting your disc",
     "done": ["{data}/.recomplauncher-prepared"],
@@ -29,6 +29,8 @@
     "logs": [{ "path": "{data}/logs" }]
   },
   "system": {
-    "windows": { "version": "10", "graphics": { "vulkan": "1.1" } }
+    "windows": { "version": "10", "graphics": { "vulkan": "1.1" } },
+    "linux": { "glibc": "2.39", "graphics": { "vulkan": "1.1" } },
+    "macos": { "version": "14" }
   }
 }

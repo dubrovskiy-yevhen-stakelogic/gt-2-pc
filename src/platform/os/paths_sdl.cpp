@@ -15,6 +15,8 @@ std::filesystem::path TakePath(char* raw) {
 }
 std::filesystem::path ExecutableDir() { return TakePath(SDL_GetBasePath()); }
 std::filesystem::path DataRoot() {
+    // RecompLauncher's managed data folder wins over portable mode (GT2_DATA_ROOT).
+    if (const char* path = std::getenv("RECOMPLAUNCHER_DATA"); path && *path) return std::filesystem::absolute(path);
     if (const char* path = std::getenv("GT2_DATA_ROOT"); path && *path) return std::filesystem::absolute(path);
     return TakePath(SDL_GetPrefPath("", "GT2"));
 }

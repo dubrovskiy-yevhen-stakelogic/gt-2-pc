@@ -290,6 +290,7 @@ def main():
         wrapper = Path(stage) / archive.stem
         wrapper.mkdir()
         run("ditto", app, wrapper / "GT2.app")
+        shutil.copy2(root / "recomplauncher.json", wrapper / "recomplauncher.json")
         (wrapper / "READ-ME.txt").write_text(
             "Open GT2.app. Drag it to Applications if you want to keep it.\n"
             "No build tools or Vulkan SDK are needed. On first launch, select your own GT2 BIN/CUE images.\n"

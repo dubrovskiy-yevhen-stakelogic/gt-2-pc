@@ -4,14 +4,14 @@
 
 | Job | Release assets |
 |---|---|
-| macOS arm64 / x86_64 | `GT2-<version>-macos-<arch>.zip`, `.dmg`, release manifest |
+| macOS arm64 / x86_64 | `GT2-<version>-macos-<arch>.zip` (app and `recomplauncher.json`), `.dmg`, release manifest |
 | Windows x64 | `GT2-<version>-windows-x64.msi` (installer) and `.zip` (portable game, tools, OpenXR loader and `recomplauncher.json`) |
-| Linux x86_64 / arm64 | `GT2-<version>-linux-<arch>.zip` (game, disc importer and media tools) |
+| Linux x86_64 / arm64 | `GT2-<version>-linux-<arch>.zip` (game, disc importer, media tools and `recomplauncher.json`) |
 | Quest / Android arm64 | `GT2-VR-<version>.apk` |
 | Browser / WebAssembly | `GT2-Web-<version>.zip` |
 | Linux / Steam Deck | `GT2-<version>-linux-x86_64.flatpak` |
 
-The Windows MSI installs the program files; the first run asks where to keep discs, saves and media. The portable ZIP starts the same flow from `INSTALL-PC.bat`. One x86_64 Flatpak serves both Steam Deck and desktop Linux. The Linux ZIPs are the raw binary option for launchers and users outside Flatpak; they expect the distribution's SDL2, GTK 3 and Vulkan loader.
+The Windows MSI installs the program files; the first run asks where to keep discs, saves and media. The portable ZIP starts the same flow from `INSTALL-PC.bat`. All three platform ZIPs carry `recomplauncher.json` at the top, so RecompLauncher can run the same setup in the game's folder. One x86_64 Flatpak serves both Steam Deck and desktop Linux. The Linux ZIPs are the raw binary option for launchers and users outside Flatpak; they expect the distribution's SDL2, GTK 3 and Vulkan loader.
 
 ## Launcher compatibility
 
@@ -21,6 +21,10 @@ Quiver Launcher (quiverlauncher.com) picks one release file per platform:
 - It prefers a ZIP over an MSI on Windows. The catalog entry needs `preferredExecutables.windows: ["GT2.bat", "gt2game.exe"]`; without it a launcher picks another tool from `tools/`. The MSI stays for users who want a system installer; its first Play still needs the GT2 shortcut once to import a disc.
 - The Linux ZIP extracts a `bin/` folder whose entry point is `gt2launcher`; it runs the game beside it with no install step. The catalog entry may add `preferredExecutables.linux: ["gt2launcher"]`.
 - The Flatpak stays the desktop and Steam Deck download; check the launcher's Linux file preference after adding the ZIPs to a release.
+
+RecompLauncher reads `recomplauncher.json` from the top of each platform ZIP. It runs
+the program for the player's OS from `start.program`, and `prepare.program` sets up
+the disc's `.cue` before Play; keep that file at the top of every platform ZIP.
 
 Do not replace assets on an already-published release: Quiver pins their SHA-256 and refuses changed files. Publish a new tag instead.
 

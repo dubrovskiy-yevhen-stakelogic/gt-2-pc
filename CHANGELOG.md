@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add RecompLauncher support: the Windows package carries `recomplauncher.json`, and `gt2install prepare` extracts the player's BIN/CUE into the game's managed `recompdata` folder with progress output, so RecompLauncher can set the game up in place and start it. ([#180](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/180))
+- Add RecompLauncher support: the Windows, Linux and macOS packages carry `recomplauncher.json`, and `gt2install prepare` extracts the player's BIN/CUE into the game's managed `recompdata` folder with progress output, so RecompLauncher can set the game up in place and start it. ([#180](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/180))
 
 - Count GT event starts, including map Demo/Test Run sessions, in Total Races and preserve the completed-race count in older saves.
 
