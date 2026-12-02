@@ -14,6 +14,7 @@ try {
     $env:LOCALAPPDATA = Join-Path $testRoot 'local'
     $legacy = Join-Path $env:LOCALAPPDATA 'GT2-VR/runtime'
     New-Item -ItemType Directory -Force "$package/tools", "$package/scripts" | Out-Null
+    Set-Content "$package/recomplauncher.json" '{}'
     Prepare $legacy
     Assert ((Find-Gt2ExistingData $package) -eq $legacy) 'Fresh MSI must find legacy data'
     $before = @{}
@@ -39,6 +40,7 @@ try {
     $files = @(Get-ChildItem $package/tools,$package/scripts -File | ForEach-Object {
         @{ path=$_.FullName.Substring($package.Length+1).Replace('\','/'); sha256=(Get-FileHash $_.FullName).Hash }
     })
+    $files += @{ path='recomplauncher.json'; sha256=(Get-FileHash "$package/recomplauncher.json").Hash }
     @{version='0.9.2';files=$files} | ConvertTo-Json -Depth 4 | Set-Content "$package/release-manifest.json"
     $custom = Join-Path $testRoot 'custom data'
     Prepare $custom

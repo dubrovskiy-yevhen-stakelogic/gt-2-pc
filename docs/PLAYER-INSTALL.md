@@ -9,6 +9,8 @@ supply your own supported BIN/CUE images.
 |---|---|---|
 | Windows monitor / PCVR | `GT2-<version>-windows-x64.msi` | `GT2` shortcut |
 | Windows portable | `GT2-<version>-windows-x64.zip` | `INSTALL-PC.bat` |
+| Windows via RecompLauncher | `GT2-<version>-windows-x64.zip` | Install the game from RecompLauncher and pick your `.cue` |
+| Linux / macOS via RecompLauncher | `GT2-<version>-linux-<arch>.zip` / `GT2-<version>-macos-<arch>.zip` | Install the game from RecompLauncher and pick your `.cue` |
 | Quest standalone | `GT2-VR-<version>.apk` | Headset installer or ADB |
 | macOS | `GT2-<version>-macos-<arch>.dmg` | Drag GT2 to Applications |
 | Linux desktop / Steam Deck | `GT2-<version>-linux-x86_64.flatpak` | `flatpak install --user <file>` |
@@ -42,6 +44,12 @@ data and creates launchers in the data folder. Use `GT2.bat` or `PLAY.bat` for
 monitor play, or the META, STEAMVR or VD launcher for your OpenXR runtime.
 See [PCVR setup](PCVR.md). The headset software must be installed separately.
 Settings open with F10; in the browser use Shift+Q.
+
+RecompLauncher installs the Windows, Linux or macOS ZIP and runs its `prepare`
+step in the game's folder: pick the `.cue` of your complete BIN/CUE dump there,
+and the disc data is extracted into `recompdata`. Updates keep that folder, so
+the setup reuses it without asking for the disc again. Saves stay in
+`recompdata/saves`.
 
 ### Moving the data folder later
 

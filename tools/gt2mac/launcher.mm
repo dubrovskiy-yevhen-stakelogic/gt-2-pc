@@ -147,8 +147,11 @@ int main(int argc, char** argv) {
             NSString* contents = [bundle.bundlePath stringByAppendingPathComponent:@"Contents"];
             NSString* bin = [contents stringByAppendingPathComponent:@"MacOS"];
             NSString* resources = [contents stringByAppendingPathComponent:@"Resources"];
-            const auto support = std::filesystem::path(Text(NSHomeDirectory())) / "Library/Application Support/GT2";
-            const char* custom = std::getenv("GT2_DATA_ROOT");
+            const char* launcherData = std::getenv("RECOMPLAUNCHER_DATA");
+            const auto support = launcherData && *launcherData
+                ? std::filesystem::absolute(launcherData)
+                : std::filesystem::path(Text(NSHomeDirectory())) / "Library/Application Support/GT2";
+            const char* custom = launcherData && *launcherData ? launcherData : std::getenv("GT2_DATA_ROOT");
             const auto root = custom && *custom ? std::filesystem::absolute(custom) : support;
             std::filesystem::create_directories(root);
             // Keep one lock across game runs and imports. The spawned game gets

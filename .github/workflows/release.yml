@@ -338,6 +338,7 @@ jobs:
           version="$(sed -n 's/^project(gt2pc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           stage="dist/GT2-${version}-linux-${ARCH}"
           cmake --install build_linux --prefix "$stage"
+          cp recomplauncher.json "$stage/recomplauncher.json"
           for binary in "$stage"/bin/*; do
             if ldd "$binary" 2>/dev/null | grep -q 'not found'; then
               echo "Unresolved runtime library in $binary"; ldd "$binary"; exit 1
