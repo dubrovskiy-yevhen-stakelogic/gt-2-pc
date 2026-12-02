@@ -1,5 +1,5 @@
 // Actual GPU capture coverage: empty sky and opaque black scenery must differ
-// for GT2, while GT4 retains its original black environment background.
+// for both GT2 and GT4: only uncovered directions receive the course sky.
 #include "offscreen_car_audit.h"
 #include "gt2view/scene_assets.h"
 #include "gt2export/png_writer.h"
@@ -49,11 +49,11 @@ int main(int argc,char** argv){try{
             changed+=difference>8;
         }
         csv<<id<<','<<(gt4?"gt4":"gt2")<<','<<changed<<','<<wallDelta<<'\n';csv.flush();
-        if(gt4 ? changed!=0 : changed<50)throw std::runtime_error("sky coverage does not distinguish GT2 from native GT4");
+        if(changed<50)throw std::runtime_error("sky reflection remains absent or leaks through opaque scenery");
         // The capture covers directions inside its three native frusta; the
         // far sky outside those frusta is intentionally still available.
         gt2::WritePngRgba((out/(std::string(id)+(gt4?"-gt4":"-gt2")+"-sky.png")).string(),192,384,sky);
         gt2::WritePngRgba((out/(std::string(id)+(gt4?"-gt4":"-gt2")+"-wall.png")).string(),192,384,wallImage);
     }
-    std::cout<<"PASS: native capture coverage, visible GT2 sky, unchanged GT4 background\n";return 0;
+    std::cout<<"PASS: native capture coverage, visible GT2/GT4 sky and opaque scenery occlusion\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

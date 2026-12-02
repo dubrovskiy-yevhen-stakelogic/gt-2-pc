@@ -100,7 +100,7 @@ inline AuthoredCar ReadAuthoredCar(const std::filesystem::path& manifest,const s
     }
     return car;
 }
-struct AuthoredRange { uint32_t first=0,count=0;int control=-1;bool alpha=false;uint32_t lampStates=0;int mirror=-1;uint32_t fallbackFirst=0; bool glazing=false; uint32_t exteriorFirst=0; };
+struct AuthoredRange { uint32_t first=0,count=0;int control=-1;bool alpha=false;uint32_t lampStates=0;int mirror=-1;uint32_t fallbackFirst=0; bool glazing=false; uint32_t exteriorFirst=0; bool clearcoat=false; uint32_t clearcoatFirst=0; };
 struct AuthoredGeometry { std::vector<SceneVertex> vertices;std::vector<AuthoredRange> ranges;uint32_t opaqueCount=0; };
 inline float AuthoredDisplayColour(float linear) {
     linear=std::clamp(linear,0.f,1.f);
@@ -115,6 +115,11 @@ inline AuthoredGeometry BuildAuthoredGeometry(const AuthoredCar& car,const std::
         if(bool(alpha)!=(m && m->alphaBlend))continue;
         AuthoredRange range{uint32_t(result.vertices.size()),0,car.primitiveControls.at(pi),bool(alpha)};
         range.lampStates=m?m->lampStates:0;
+        // Preserve the donor material's explicit specular response on painted
+        // exterior panels. Upholstery, wheels, lamps and glazing stay separate.
+        range.clearcoat=m && !alpha && p.hasNormals && m->nativeGt4Type==1 &&
+            m->wheelAttachment<0 && !m->lampStates && !m->interiorOnly &&
+            (m->nativeGt4Values[8]>0 || m->nativeGt4Values[9]>0 || m->nativeGt4Values[10]>0);
         // Explicit restored glass materials only; never lamps, mirrors or trim.
         range.glazing=m && m->alphaBlend && p.hasNormals && m->name.starts_with("R32_glass_source_");
         if(car.mirrors.contains(p.nodeName))range.mirror=p.nodeName=="LiveMirror_center"?0:1;
@@ -144,7 +149,7 @@ inline AuthoredGeometry BuildAuthoredGeometry(const AuthoredCar& car,const std::
         // Textures/material flags are vertex attributes. Adjacent fixed parts
         // can share a draw without losing their alpha or lamp-state semantics.
         if(!result.ranges.empty() && result.ranges.back().control==range.control &&
-           range.mirror<0 && result.ranges.back().mirror<0 && result.ranges.back().glazing==range.glazing && result.ranges.back().alpha==range.alpha && result.ranges.back().lampStates==range.lampStates)
+           range.mirror<0 && result.ranges.back().mirror<0 && result.ranges.back().glazing==range.glazing && result.ranges.back().clearcoat==range.clearcoat && result.ranges.back().alpha==range.alpha && result.ranges.back().lampStates==range.lampStates)
             result.ranges.back().count+=range.count;
         else result.ranges.push_back(range);
     }
@@ -152,6 +157,17 @@ inline AuthoredGeometry BuildAuthoredGeometry(const AuthoredCar& car,const std::
     // The cockpit continues to use the original transparent material unchanged.
     for(auto& range:result.ranges)if(range.glazing) {
         range.exteriorFirst=uint32_t(result.vertices.size());
+        for(uint32_t i=0;i<range.count;++i) {
+            auto v=result.vertices.at(range.first+i);
+            std::copy_n(normals.at(range.first+i).data(),3,v.color);
+            v.flags|=kModelReflection;
+            result.vertices.push_back(v);
+        }
+    }
+    // The coat reuses the exact surface and alpha mask; only its attributes
+    // differ. It is submitted from the exterior path, never into the cabin.
+    for(auto& range:result.ranges)if(range.clearcoat) {
+        range.clearcoatFirst=uint32_t(result.vertices.size());
         for(uint32_t i=0;i<range.count;++i) {
             auto v=result.vertices.at(range.first+i);
             std::copy_n(normals.at(range.first+i).data(),3,v.color);

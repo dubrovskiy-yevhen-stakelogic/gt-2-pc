@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
+
 - Keep a distant-copy scenery wall that surrounds the camera (Apricot Hill's forest backdrop) out of the main view when a Draw Distance or Scenery Detail: Max reaches a scenery list the PS1 did not author for that camera, so it no longer covers the track. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
 - Use the non-affected Apricot grandstand's `tpage 29` concrete wall tile for the near grandstand wall instead of the terrain page it was sampling, which flickered against the far model. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
 - Count GT event starts, including map Demo/Test Run sessions, in Total Races and preserve the completed-race count in older saves.

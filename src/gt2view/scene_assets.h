@@ -1112,7 +1112,13 @@ public:
                 if(range.lampStates && !(range.lampStates & (1u<<state)))continue;
                 DrawItem item;item.firstVertex=SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride+(range.mirror>=0?range.fallbackFirst:range.glazing?range.exteriorFirst:range.first);
                 item.vertexCount=range.count;item.blend=range.alpha?kBlendAlpha:kBlendOpaque;item.stpPass=range.alpha?3u:0u;
+                item.nativeModelRotation=s.nativeModelRotation;
                 std::copy_n(mvp,16,item.mvp);items.push_back(item);
+            }
+            if(gt2::carReflections)for(const auto& range:car.authoredRanges)if(range.clearcoat) {
+                DrawItem coat;coat.firstVertex=SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride+range.clearcoatFirst;
+                coat.vertexCount=range.count;coat.blend=1;coat.nativeModelRotation=s.nativeModelRotation;
+                std::copy_n(mvp,16,coat.mvp);items.push_back(coat);
             }
             AppendCarWheels(items,slot,mvp,paint,wheelModels,brakeLit);
             body=false;

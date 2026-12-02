@@ -23,8 +23,16 @@ vec3 nativeCourseEnvironment(vec3 direction) {
         vec4 p=nativeViews.camera[i]*vec4(direction,0);
         if(p.w>best){best=p.w;uv=.5+.5*p.xy/max(p.w,1e-12);face=i;}
     }
-    if(best<=0.0 || any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1))))return vec3(0);
-    return mirrorSafeEnvironment(textureLod(nativeEnvironment,vec3(uv,float(face)),0).rgb);
+    vec4 local=vec4(0);
+    if(best>0.0 && all(greaterThanEqual(uv,vec2(0))) && all(lessThanEqual(uv,vec2(1))))
+        local=textureLod(nativeEnvironment,vec3(uv,float(face)),0);
+    // The local capture contains scenery on transparent black. Fill only its
+    // uncovered directions with the course sky; opaque roofs remain dark.
+    vec3 skyColor=nativeViews.stockSky.rgb;
+    float luminance=dot(skyColor,vec3(.2126,.7152,.0722));
+    vec3 sky=mix(vec3(luminance),skyColor,.12)*.28*nativeViews.stockSky.a*
+        mix(.12,1.0,smoothstep(-.1,.25,direction.y));
+    return mirrorSafeEnvironment(local.rgb+sky*(1.0-local.a));
 }
 // GT4 captures nearby scenery on black. GT2's baked diffuse body needs the
 // distant sky too. Coverage alpha distinguishes a real black roof/wall from
