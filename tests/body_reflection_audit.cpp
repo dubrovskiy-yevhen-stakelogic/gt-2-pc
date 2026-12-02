@@ -38,6 +38,8 @@ int main(int argc,char** argv){try{
    std::array<std::vector<uint8_t>,2> frames;
    const std::string name=std::string(argv[a])+(player?"-player-":"-opponent-")+std::to_string(chunk);
    for(int on=0;on<2;++on){gt2::carReflections=on!=0;std::vector<DrawItem> draws;assets.AppendCarItems(draws,slot,stereo?relative.data():vp.data(),0,0);
+    if(std::getenv("GT2_AUDIT_HIDE_DONOR_WHEELS"))
+     std::erase_if(draws,[](const auto& d){return d.blend==kBlendOpaque && d.firstVertex>=SceneAssets::kCarVertexBase && d.firstVertex<SceneRenderer::kModelSetVertexBase;});
     for(auto& d:draws)d.space=kSpaceWorld;SortModelTransparency(draws);std::fill_n(renderer.clearColor,3,.1f);
     const auto path=(out/(name+(on?"-on.png":"-off.png"))).string();
     if(stereo){frames[on]=renderer.CaptureStereoForAudit(draws,draws.size());gt2::WritePngRgba(path,640,960,frames[on]);}

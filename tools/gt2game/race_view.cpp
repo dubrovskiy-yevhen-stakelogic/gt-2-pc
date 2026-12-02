@@ -766,7 +766,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     struct ClearEmoteContext { GameWindow& w;~ClearEmoteContext(){w.SetOnlineEmotes(false);} } clearEmoteContext{window};
     Phase loggedPhase = Phase(-1);
     bool finishLogged = false;
-    bool skipReplayLeaves = false; // ours: the skip option sends an event finish to the post-race views without the replay
+    bool postRaceLeaves = false; // The caller owns the next post-race screen.
     Phase autoPhase = phase;
     int phaseFrames = 0;
 
@@ -1569,7 +1569,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                                 resetRace();
                                 backToPreRaceMenu();
                             } else { // the event race: the post-race views follow (as the replay's end)
-                                skipReplayLeaves = true;
+                                postRaceLeaves = true;
                                 result.exit = RaceExit::kFinished;
                             }
                         } else {
@@ -1579,11 +1579,14 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     break;
                 }
                 resultLines = flow->finished ? flow->finished(result) : std::vector<std::string>{};
-                phase = Phase::kResult;
+                if(flow->callerHandlesResults) {
+                    result.exit = RaceExit::kFinished;
+                    postRaceLeaves = true;
+                } else phase = Phase::kResult;
                 break;
             }
         }
-        if (skipReplayLeaves) break; // the event's post-race views follow (as after the replay)
+        if (postRaceLeaves) break; // the event's post-race views follow (as after the replay)
         if (steps != stepsAtField) stepAnchor = fieldTime;
 
         // The frame's draw items (the lambda's body keeps the former loop's indentation). `alpha` = how far between the

@@ -144,6 +144,7 @@ struct RaceFlow {
     std::optional<LicenceBonus> licenceBonus; // out: set by `finished` (cleared when there is none)
     // The licence BONUS's "Save Game?" bar: "Save" (0x8005B588, the card manager), then the licence menu.
     std::function<void()> saveGame;
+    bool callerHandlesResults = false; // Return directly to the caller's native post-race screens.
     std::string continueLabel = "Continue"; // the result panel's item (e.g. "Next race")
     // The race-end display over the race (gt2view/race_overlay_screens.h, 0x8002B170): the shell's sub-mode
     // 0x801D5866 (1 event, 2 championship race, 3 licence), the series' race count, the car names of the grid, and

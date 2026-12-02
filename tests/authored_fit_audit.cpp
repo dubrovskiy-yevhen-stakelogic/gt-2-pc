@@ -111,7 +111,7 @@ int main(int argc,char** argv){try{
  std::vector<uint32_t> pages;uint32_t cursor=SceneRenderer::kModelSetTexelBase;
  for(const auto& im:car.mesh.images){std::vector<uint32_t> texels(size_t(im.width)*size_t(im.height));for(size_t i=0;i<texels.size();++i){const auto* p=im.rgba.data()+i*4;texels[i]=uint32_t(p[0])|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;}pages.push_back(cursor);renderer.UploadExternalTexture(cursor,uint32_t(texels.size()),texels.data());cursor+=uint32_t(texels.size());}
  const auto geometry=BuildAuthoredGeometry(car,pages);const uint32_t base=SceneRenderer::kModelSetVertexBase;renderer.SetVertices(base,geometry.vertices);
- std::vector<DrawItem> draws;for(const auto& range:geometry.ranges){if(range.alpha || (range.lampStates && !(range.lampStates&1u)))continue;DrawItem d;d.firstVertex=base+range.first;d.vertexCount=range.count;d.mvp[0]=d.mvp[5]=d.mvp[10]=d.mvp[15]=1;d.space=kSpaceWorld;draws.push_back(d);}
+ std::vector<DrawItem> draws;for(const auto& range:geometry.ranges){if(range.wheelAttachment>=0 || range.alpha || (range.lampStates && !(range.lampStates&1u)))continue;DrawItem d;d.firstVertex=base+range.first;d.vertexCount=range.count;d.mvp[0]=d.mvp[5]=d.mvp[10]=d.mvp[15]=1;d.space=kSpaceWorld;draws.push_back(d);}
  renderer.clearColor[0]=renderer.clearColor[2]=1;renderer.clearColor[1]=0;
  J renderRows=J::Array();size_t checked=0,leaks=0;
  const auto& cameras=contract.Require("views");

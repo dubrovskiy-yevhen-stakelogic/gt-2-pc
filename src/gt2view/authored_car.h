@@ -100,7 +100,7 @@ inline AuthoredCar ReadAuthoredCar(const std::filesystem::path& manifest,const s
     }
     return car;
 }
-struct AuthoredRange { uint32_t first=0,count=0;int control=-1;bool alpha=false;uint32_t lampStates=0;int mirror=-1;uint32_t fallbackFirst=0; bool glazing=false; uint32_t exteriorFirst=0; bool interiorLining=false; bool clearcoat=false; uint32_t clearcoatFirst=0; };
+struct AuthoredRange { uint32_t first=0,count=0;int control=-1;bool alpha=false;uint32_t lampStates=0;int mirror=-1;uint32_t fallbackFirst=0; bool glazing=false; uint32_t exteriorFirst=0; bool interiorLining=false; bool clearcoat=false; uint32_t clearcoatFirst=0; int wheelAttachment=-1; bool wheelSpinning=false; };
 struct AuthoredGeometry { std::vector<SceneVertex> vertices;std::vector<AuthoredRange> ranges;uint32_t opaqueCount=0; };
 inline float AuthoredDisplayColour(float linear) {
     linear=std::clamp(linear,0.f,1.f);
@@ -115,6 +115,7 @@ inline AuthoredGeometry BuildAuthoredGeometry(const AuthoredCar& car,const std::
         if(bool(alpha)!=(m && m->alphaBlend))continue;
         AuthoredRange range{uint32_t(result.vertices.size()),0,car.primitiveControls.at(pi),bool(alpha)};
         range.lampStates=m?m->lampStates:0;
+        range.wheelAttachment=m?m->wheelAttachment:-1;range.wheelSpinning=m && m->wheelSpinning;
         range.interiorLining=m && m->name=="R32_smooth_window_seals";
         // Preserve the donor material's explicit specular response on painted
         // exterior panels. Upholstery, wheels, lamps and glazing stay separate.
@@ -150,6 +151,7 @@ inline AuthoredGeometry BuildAuthoredGeometry(const AuthoredCar& car,const std::
         // Textures/material flags are vertex attributes. Adjacent fixed parts
         // can share a draw without losing their alpha or lamp-state semantics.
         if(!result.ranges.empty() && result.ranges.back().control==range.control &&
+           result.ranges.back().wheelAttachment==range.wheelAttachment && result.ranges.back().wheelSpinning==range.wheelSpinning &&
            range.mirror<0 && result.ranges.back().mirror<0 && result.ranges.back().glazing==range.glazing && result.ranges.back().interiorLining==range.interiorLining && result.ranges.back().clearcoat==range.clearcoat && result.ranges.back().alpha==range.alpha && result.ranges.back().lampStates==range.lampStates)
             result.ranges.back().count+=range.count;
         else result.ranges.push_back(range);

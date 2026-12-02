@@ -98,6 +98,36 @@ assets.SetGt4Enabled(true);const int slot=assets.UseCar(carId);
             Require(expected.contains({v.pos[0],v.pos[1],v.pos[2]}),"glass geometry moved or was generated");
         }
     Require(glazed>0,"exterior glazing was not submitted");
+    const auto geometry=BuildAuthoredGeometry(source,std::vector<uint32_t>(source.mesh.images.size(),0));
+    size_t attachmentChecks=0;
+    for(bool moving:{false,true})for(bool seated:{false,true}) {
+        std::array<std::array<float,16>,4> wheels{};
+        for(size_t w=0;w<4;++w) {
+            assets.CarWheelMatrix(slot,w,nullptr,wheels[w].data());
+            if(moving) {
+                const float angle=.3f+float(w)*.1f;
+                wheels[w][0]=std::cos(angle);wheels[w][2]=-std::sin(angle);
+                wheels[w][8]=std::sin(angle);wheels[w][10]=std::cos(angle);
+                wheels[w][13]+=.03f*float(w+1);
+            }
+        }
+        std::vector<DrawItem> attached;
+        if(seated)assets.AppendCockpitBodyItems(attached,slot,identity,0,moving?&wheels:nullptr);
+        else assets.AppendCarItems(attached,slot,identity,0,0,true,moving?&wheels:nullptr);
+        for(const auto& range:geometry.ranges)if(range.wheelAttachment>=0) {
+            size_t copies=0;const uint32_t first=base+range.first;
+            for(const auto& draw:attached)if(draw.firstVertex<first+range.count && first<draw.firstVertex+draw.vertexCount) {
+                Require(draw.firstVertex==first && draw.vertexCount==range.count,"wheel attachment merged into body geometry");
+                const auto& wheel=wheels.at(size_t(range.wheelAttachment));
+                for(size_t k=0;k<3;++k)Require(std::abs(draw.mvp[12+k]-wheel[12+k])<1e-5f,"wheel attachment left at model origin");
+                ++copies;
+            }
+            Require(copies==1,"wheel attachment missing or duplicated");++attachmentChecks;
+        }
+    }
+    Require(attachmentChecks>0,"wheel attachment regression has no source geometry");
+    std::ofstream(out/"wheel-attachments.json")<<"{\"pass\":true,\"checks\":"<<attachmentChecks<<",\"restAndMoving\":true,\"exteriorAndCabin\":true}\n";
+
 
     for(const auto& control:source.controls)for(float angle:{-.7f,0.f,1.2f}) {
         const auto m=AuthoredControlMatrix(control,angle);

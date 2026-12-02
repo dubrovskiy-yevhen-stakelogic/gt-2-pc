@@ -258,10 +258,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         flow.raceEndMode = 4;
         flow.pauseExitEnds = true;
         flow.carNames = ArcadeRaceSlotNames(raceBlock, data.carIds.size());
-        flow.finished = [&](const RaceViewResult&) {
-            window.AddScript(std::to_string(window.Field() + 1) + ":enter");
-            return std::vector<std::string>{};
-        };
+        flow.callerHandlesResults = true;
         window.AddScript(std::to_string(window.Field() + 1) + ":enter"); // the pre-race panel (ours): the race starts at once
         const RaceViewResult r = RunRaceView(window, panels.get(), disc, vol, data, count, raceOptions, cfg, &flow);
         std::printf("arcade %s ended (exit %d, laps %d, best lap %s, new record %u)\n", kind, int(r.exit), r.lapNumber, FormatMs(r.bestLap).c_str(),
@@ -542,10 +539,7 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
                 flow.carNames.push_back(info ? info->rawName : data.carIds[i]);
             }
         }
-        flow.finished = [&](const RaceViewResult&) { // the result panel (ours) is passed at once: the arcade loop goes on
-            window.AddScript(std::to_string(window.Field() + 1) + ":enter");
-            return std::vector<std::string>{};
-        };
+        flow.callerHandlesResults = true;
         window.AddScript(std::to_string(window.Field() + 1) + ":enter"); // the pre-race panel (ours): the arcade race starts at once
         const RaceViewResult r = RunRaceView(window, panels.get(), disc, vol, data, count, raceOptions, cfg, &flow);
         std::printf("arcade race ended (exit %d, finished %d, position %d, time %s)\n", int(r.exit), int(r.finished), r.position, FormatMs(r.finishTime).c_str());

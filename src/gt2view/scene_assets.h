@@ -1113,6 +1113,7 @@ public:
             const auto& car=gt4Cars_[size_t(slot)];
             const uint32_t state=(brakeLit?1u:0u)+(courseNight_?2u:0u);
             for(const auto& range:car.authoredRanges) {
+                if(range.wheelAttachment>=0)continue;
                 if(range.lampStates && !(range.lampStates & (1u<<state)))continue;
                 DrawItem item;item.firstVertex=SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride+(range.mirror>=0?range.fallbackFirst:(range.glazing||range.interiorLining)?range.exteriorFirst:range.first);
                 item.vertexCount=range.count;item.blend=range.alpha?kBlendAlpha:kBlendOpaque;item.stpPass=range.alpha?3u:0u;
@@ -1351,7 +1352,7 @@ public:
                             for(size_t k=0;k<3;++k){attachment[4+k]=up[k];attachment[8+k]=forward[k];}
                         }
                         const auto& well=gt4Cars_[size_t(slot)].cockpit.wheelWells[w];
-                        const float edge=std::copysign(well[4]*.5f,well[0]);
+                        const float edge=HasAuthoredCar(slot)?0.f:std::copysign(well[4]*.5f,well[0]);
                         for(size_t k=0;k<3;++k)attachment[12+k]+=attachment[k]*edge;
                         DrawItem attached;attached.nativeModelRotation=ComposeRotation(s.nativeModelRotation,RotationQuaternion(attachment));attached.firstVertex=SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride+part.first;
                         attached.vertexCount=part.count;attached.blend=part.blend;attached.stpPass=part.blend==kBlendAlpha?3:0;
@@ -1814,6 +1815,11 @@ private:
         state.glass=state.cockpitGlass=geometry.opaqueCount<geometry.vertices.size();
         state.nativeInterior=true;state.cockpit=car.fit;state.authoredControls=car.controls;state.authoredRanges=geometry.ranges;
         for(const auto& range:geometry.ranges)if(range.control<0) {
+            if(range.wheelAttachment>=0) {
+                state.attachments.push_back({range.first,range.count,range.alpha?kBlendAlpha:kBlendOpaque,
+                    range.wheelAttachment,range.wheelSpinning,range.lampStates});
+                continue;
+            }
             if(range.lampStates)state.cabinLamps.push_back({range.first,range.count,range.lampStates,range.alpha?kBlendAlpha:kBlendOpaque});
             else state.cabinRanges.push_back({range.mirror>=0?range.fallbackFirst:range.first,range.count,range.alpha,false});
         }
