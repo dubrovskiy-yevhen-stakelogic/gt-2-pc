@@ -219,8 +219,10 @@ void Fixtures() {
         covered.lods[0].polygons = {panel, decal};
         // The decal is 7.8 mm inside the panel: the depth buffer would hide all of it.
         const auto outsets = gt2::CarDecalOutsets(covered.lods[0]);
-        Require(outsets.size() == 2 && outsets[0][0] == 0 && outsets[0][2] == 0 &&
-                outsets[1][2] > 0.008f && outsets[1][2] < 0.010f,
+        bool panelZero = true, decalLifted = true;
+        for (const auto& corner : outsets[0]) panelZero = panelZero && corner[0] == 0 && corner[2] == 0;
+        for (const auto& corner : outsets[1]) decalLifted = decalLifted && corner[2] > 0.008f && corner[2] < 0.010f;
+        Require(outsets.size() == 2 && panelZero && decalLifted,
             "a covered livery decal is lifted just clear of the panel it lies on");
         gt2::CarMeshOptions options;
         options.wheels = false;
@@ -230,8 +232,9 @@ void Fixtures() {
             "the renderer moves the decal while the body panel keeps its source surface");
         covered.lods[0].polygons[1].renderOrder = 20; // authored farther: meant to stay behind
         const auto behind = gt2::CarDecalOutsets(covered.lods[0]);
-        Require(behind[1][0] == 0 && behind[1][1] == 0 && behind[1][2] == 0,
-            "a layer authored behind its panel is not lifted over it");
+        bool behindZero = true;
+        for (const auto& corner : behind[1]) behindZero = behindZero && corner[0] == 0 && corner[1] == 0 && corner[2] == 0;
+        Require(behindZero, "a layer authored behind its panel is not lifted over it");
     }
     // 30-degree bank; a shadow stored 0.4 m below the body must land 4 cm
     // above the ground, independent of the suspension's body-space height.
