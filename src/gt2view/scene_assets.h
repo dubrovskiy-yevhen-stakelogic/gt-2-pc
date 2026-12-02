@@ -662,6 +662,7 @@ public:
         const bool night = courseNight_ && vol_.Has("carobj/" + id + ".cno") && vol_.Has("carobj/" + id + ".cnp");
         CarModel model = ParseCarModel(vol_.Read("carobj/" + id + (night ? ".cno" : ".cdo")));
         CarTexture texture = ParseCarTexture(vol_.Read("carobj/" + id + (night ? ".cnp" : ".cdp")));
+        if (id == "m2w5r") MirrorUnusedWinfieldLivery(model);
 
         std::vector<SceneVertex> vertices;
         CarMeshOptions meshOptions;

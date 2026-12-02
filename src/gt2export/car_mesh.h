@@ -103,6 +103,11 @@ struct CarMeshOptions {
 
 std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOptions& options);
 
+// The unused Winfield Evo V (m2w5r) points its right-side "Wurm!!!" polygons at the clipped upper texture copy
+// while the left side uses the complete lower copy. Copy the left side's mirrored UVs onto the right so the
+// livery is complete on both sides.
+void MirrorUnusedWinfieldLivery(CarModel& model);
+
 // ---------------------------------------------------------------- the wheel transform of 0x800670F0
 // 0x800140A4 fills per wheel w (0 FL, 1 FR, 2 RL, 3 RR) the record the wheel drawer 0x800670F0 turns into the wheel matrix
 // T(x, y, z) * 0x80081374(yaw, pitch, roll) * mirror-z (odd wheels): x, y, z = car + 0x7C4 + w * 0x10 (0x800133F0: -/+ half

@@ -201,6 +201,29 @@ void Fixtures() {
                 gt2::CarNearTier(10) > gt2::CarNearTier(17),
             "a coplanar decal keeps its nearer authored ordering-table bucket above its panel");
     }
+    {
+        gt2::CarModel livery;
+        livery.lods.resize(1);
+        livery.lods[0].vertices = {{-2,0,0,0}, {-1,0,0,0}, {-1,1,0,0}, {-2,1,0,0},
+                                   {2,0,0,0}, {1,0,0,0}, {1,1,0,0}, {2,1,0,0}};
+        gt2::CarPolygon left, right, other;
+        left.primCode = right.primCode = other.primCode = 0x2d;
+        left.palette = right.palette = 13;
+        other.palette = 2;
+        left.vertex = {0,1,2,3};
+        right.vertex = {7,6,5,4}; // mirrored corner order
+        other.vertex = {4,5,6,7};
+        left.u = {10,30,50,70}; left.v = {20,40,60,80};
+        right.u = {1,3,5,7}; right.v = {2,4,6,8};
+        other.u = {9,9,9,9}; other.v = {9,9,9,9};
+        livery.lods[0].polygons = {left, right, other};
+        gt2::MirrorUnusedWinfieldLivery(livery);
+        const auto& mirrored = livery.lods[0].polygons[1];
+        const auto& untouched = livery.lods[0].polygons[2];
+        Require(mirrored.u == std::array<uint8_t,4>{70,50,30,10} && mirrored.v == std::array<uint8_t,4>{80,60,40,20},
+            "the unused Winfield livery mirrors the complete left-side decal onto the right");
+        Require(untouched.u[0] == 9 && untouched.v[0] == 9, "the livery mirror leaves other palettes alone");
+    }
     // 30-degree bank; a shadow stored 0.4 m below the body must land 4 cm
     // above the ground, independent of the suspension's body-space height.
     float ground[16] = {0.8660254f,0.5f,0,0, -0.5f,0.8660254f,0,0, 0,0,1,0, 10,20,30,1};
