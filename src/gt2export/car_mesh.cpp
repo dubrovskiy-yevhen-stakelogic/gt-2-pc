@@ -424,13 +424,36 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
         }
     }
 
-    // The console's ordering table draws the lamp lens over the body regardless of depth, but a
-    // depth-tested renderer hides the few low-LOD lenses modelled a couple of centimetres behind a
-    // panel (the Shelby Series 1 taillights). CLUT 14 is the car lamp palette (raw-textured polygons
-    // only): lift those faces out along their normal so they stay visible in front of it.
-    // shortcut: a fixed outset instead of measuring the covering panel; deepen it for a deeper lens.
-    constexpr double kLampOutset = 0.05; // metres
+    // A few lamp lenses sit behind the body (Shelby Series 1). Move only covered lenses,
+    // just beyond the nearby opaque panel, preserving already exposed lamps.
     const double carCentreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
+    auto lampFace = [](const CarPolygon& p) {
+        return p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14;
+    };
+    using Vec = std::array<double, 3>;
+    auto sub = [](const Vec& a, const Vec& b) { return Vec{a[0]-b[0], a[1]-b[1], a[2]-b[2]}; };
+    auto dot = [](const Vec& a, const Vec& b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; };
+    auto cross = [](const Vec& a, const Vec& b) { return Vec{a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]}; };
+    auto position = [&](uint8_t index) { const auto& v = lod.vertices[index]; return Vec{v.x*s, v.y*s, v.z*s}; };
+    auto coveredDistance = [&](const Vec& origin, const Vec& direction, const CarPolygon& panel) {
+        double result = 0;
+        static constexpr size_t triangles[2][3] = {{0,1,3},{1,2,3}};
+        for (size_t tri = 0; tri < (panel.IsQuad() ? 2u : 1u); ++tri) {
+            const auto* indices = triangles[tri];
+            const auto a = position(panel.vertex[panel.IsQuad() ? indices[0] : 0]);
+            const auto b = position(panel.vertex[panel.IsQuad() ? indices[1] : 1]);
+            const auto c = position(panel.vertex[panel.IsQuad() ? indices[2] : 2]);
+            const auto e1 = sub(b,a), e2 = sub(c,a), h = cross(direction,e2);
+            const double det = dot(e1,h);
+            if (std::abs(det) < 1e-10) continue;
+            const auto delta = sub(origin,a), q = cross(delta,e1);
+            const double u = dot(delta,h)/det, v = dot(direction,q)/det;
+            const double distance = dot(e2,q)/det;
+            if (u >= -1e-6 && v >= -1e-6 && u+v <= 1.000001 && distance > 0 && distance <= .05)
+                result = std::max(result, distance);
+        }
+        return result;
+    };
     for (size_t index = 0; index < lod.polygons.size(); index++) {
         const size_t source = opt.reverseDrawOrder ? lod.polygons.size() - 1 - index : index;
         const CarPolygon& p = lod.polygons[source];
@@ -439,7 +462,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
         static constexpr int kQuadStrip[6] = {0, 1, 2, 1, 3, 2};
         const int* order = !p.IsQuad() ? kTri : (opt.quadStripOrder ? kQuadStrip : kQuadRing);
         double offset[3] = {0, 0, 0};
-        if (p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14) {
+        if (lampFace(p)) {
             const auto normal = faceNormal(p);
             const double length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
             if (length > 1e-9) {
@@ -451,8 +474,16 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
                 }
                 cx /= corners; cy /= corners; cz /= corners;
                 const double outward = normal[0] * cx + normal[1] * (cy - carCentreY) + normal[2] * cz;
-                const double sign = outward < 0 ? -kLampOutset / length : kLampOutset / length;
-                for (size_t axis = 0; axis < 3; axis++) offset[axis] = normal[axis] * sign;
+                const double sign = outward < 0 ? -1 / length : 1 / length;
+                const Vec direction{normal[0]*sign, normal[1]*sign, normal[2]*sign};
+                const Vec centre{cx*s, cy*s, cz*s};
+                double distance = 0;
+                for (const auto& panel : lod.polygons) {
+                    if (&panel == &p || lampFace(panel) || (panel.primCode & 2) != 0) continue;
+                    distance = std::max(distance, coveredDistance(centre, direction, panel));
+                }
+                if (distance > 0)
+                    for (size_t axis = 0; axis < 3; axis++) offset[axis] = direction[axis] * (distance + .001);
             }
         }
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {

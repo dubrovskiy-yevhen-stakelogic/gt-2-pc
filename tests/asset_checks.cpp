@@ -133,22 +133,26 @@ void Fixtures() {
     {
         gt2::CarModel lens;
         lens.lods.resize(1);
-        lens.lods[0].scale = 28; // 1 metre per unit
-        lens.lods[0].vertices = {{0,0,0,0}, {1,0,0,0}, {1,1,0,0}, {0,1,0,0},
-                                 {0,0,2,0}, {1,0,2,0}, {1,1,2,0}, {0,1,2,0},
-                                 {0,0,1,0}, {1,0,1,0}, {1,1,1,0}, {0,1,1,0}};
-        gt2::CarPolygon panel, lamp, decal;
-        panel.primCode = lamp.primCode = decal.primCode = 0x2d; // textured quad with raw texels
+        lens.lods[0].scale = 18; // 1/1024 metre per unit
+        lens.lods[0].vertices = {{0,0,2080,0}, {1024,0,2080,0}, {1024,1024,2080,0}, {0,1024,2080,0},
+                                 {0,0,2048,0}, {1024,0,2048,0}, {1024,1024,2048,0}, {0,1024,2048,0},
+                                 {0,0,1024,0}, {1024,0,1024,0}, {1024,1024,1024,0}, {0,1024,1024,0}};
+        gt2::CarPolygon panel, lensFace, decal;
+        panel.primCode = lensFace.primCode = decal.primCode = 0x2d; // textured quad with raw texels
         panel.vertex = {0,1,2,3};
-        lamp.vertex = {4,5,6,7}; lamp.palette = 14;
+        lensFace.vertex = {4,5,6,7}; lensFace.palette = 14;
         decal.vertex = {8,9,10,11}; decal.palette = 13;
-        lens.lods[0].polygons = {panel, lamp, decal};
-        const auto mesh = gt2::BuildCarMesh(lens, plain);
+        lens.lods[0].polygons = {panel, lensFace, decal};
+        const auto lensMesh = gt2::BuildCarMesh(lens, plain);
         bool lifted = true, otherKept = true;
-        for (size_t i = 6; i < 12; i++) lifted = lifted && std::abs(mesh[i].pos[2] - 2.05f) < 1e-5f;
-        for (size_t i = 12; i < 18; i++) otherKept = otherKept && mesh[i].pos[2] == 1;
+        for (size_t i = 6; i < 12; i++) lifted = lifted && std::abs(lensMesh[i].pos[2] - (2080.f/1024.f + .001f)) < 1e-5f;
+        for (size_t i = 12; i < 18; i++) otherKept = otherKept && lensMesh[i].pos[2] == 1;
         Require(lifted && otherKept,
-            "a raw-texture lamp lens is lifted clear of the body panel behind it, without moving other texels");
+            "a raw-texture lamp lens is lifted clear of the body panel in front of it, without moving other texels");
+        for (size_t i = 0; i < 4; ++i) lens.lods[0].vertices[i].z = 0;
+        const auto exposed = gt2::BuildCarMesh(lens, plain);
+        for (size_t i = 6; i < 12; ++i)
+            Require(exposed[i].pos[2] == 2, "an exposed lamp must keep its original position");
     }
     {
         gt2::CarModel panel;
@@ -328,6 +332,29 @@ void CheckCar(const std::vector<uint8_t>& bytes, const std::string& path, size_t
     auto u16 = [&](size_t p) { return uint16_t(bytes.at(p) | unsigned(bytes.at(p+1)) << 8); };
     auto u32 = [&](size_t p) { return uint32_t(u16(p)) | uint32_t(u16(p+2)) << 16; };
     const auto car = gt2::ParseCarModel(bytes);
+    gt2::CarMeshOptions bodyOptions;bodyOptions.wheels=false;
+    const auto body=gt2::BuildCarMesh(car,bodyOptions);
+    const auto& bodyLod=car.lods.at(0);
+    const double bodyScale=gt2::CarBodyMetresPerUnit(bodyLod);
+    size_t emitted=0,liftedLamps=0;
+    for(const auto& face:bodyLod.polygons) {
+        const size_t tri[]{0,1,2},quad[]{0,1,3,1,2,3};
+        const auto* indices=face.IsQuad()?quad:tri;
+        bool moved=false;
+        for(size_t k=0;k<(face.IsQuad()?6u:3u);++k) {
+            const auto& source=bodyLod.vertices[face.vertex[indices[k]]];
+            const auto& actual=body.at(emitted++);
+            const double dx=actual.pos[0]-source.x*bodyScale,dy=actual.pos[1]-source.y*bodyScale,dz=actual.pos[2]-source.z*bodyScale;
+            const double distance=std::sqrt(dx*dx+dy*dy+dz*dz);
+            Require(distance<=.05101,path+": body displacement is bounded");moved|=distance>1e-5;
+        }
+        if(moved){Require(face.IsTextured() && (face.primCode & gt2::CarPolygon::kCodeRawTexture) && face.palette==14,path+": only lamp lenses move");++liftedLamps;}
+    }
+    if(path.find("uss1n.cdo")!=std::string::npos) {
+        Require(liftedLamps>0,"Shelby Series 1 covered lenses are corrected");
+        std::cout<<"SHELBY_LAMPS "<<liftedLamps<<'\n';
+    }
+
     if (car.shadow.polygons.empty()) return;
     size_t header = 0x884;
     for (uint32_t lod = 0; lod < u32(0x868); ++lod) {
@@ -358,7 +385,7 @@ void CheckCar(const std::vector<uint8_t>& bytes, const std::string& path, size_t
     }
 }
 
-void Scan(const char* path) {
+void Scan(const char* path, bool carsOnly=false) {
     gt2::DiscImage disc(path);
     std::vector<uint8_t> block(32*gt2::DiscImage::kRawSectorSize), single(gt2::DiscImage::kRawSectorSize);
     disc.ReadRawSectors(0,32,block.data());
@@ -378,7 +405,7 @@ void Scan(const char* path) {
         if (p.ends_with(".cdo.gz") || p.ends_with(".cno.gz") || p.ends_with(".cdo") || p.ends_with(".cno")) {
             CheckCar(vol.Read(file), p, affected); ++cars;
         }
-        if (!p.ends_with(".tro.gz") && !p.ends_with(".tro")) continue;
+        if (carsOnly || (!p.ends_with(".tro.gz") && !p.ends_with(".tro"))) continue;
         const auto track = gt2::ParseTrack(vol.Read(file));
         ++tracks;
         gt2::PsxVram texture;
@@ -477,7 +504,7 @@ void Scan(const char* path) {
                 Require(polygon.sortFarthest,"Midfield distant road carries the original scenery depth bias");
         }
     }
-    Require(cars>0 && tracks>0, "disc scan must visit cars and tracks");
+    Require(cars>0 && (carsOnly || tracks>0), "disc scan must visit requested assets");
     std::cout << "CORPUS cars=" << cars << " scale_mismatches=" << affected << " tracks=" << tracks
         << " full_range_instances=" << fullRangeInstances << " replacement_polygons=" << replacements << " camera_samples=" << cameraSamples << '\n';
 }
@@ -511,6 +538,7 @@ int main(int argc, char** argv) {
         Fixtures();
         if (argc==4 && std::string(argv[1])=="--music") Music(argv[2],argv[3]);
         else if (argc==4 && std::string(argv[1])=="--cockpits") CockpitCorpus(argv[2],argv[3],Require);
+        else if (argc==3 && std::string(argv[1])=="--cars") Scan(argv[2],true);
         else for (int i=1; i<argc; ++i) Scan(argv[i]);
         std::cout << "PASS " << checks << " checks\n";
         return 0;
