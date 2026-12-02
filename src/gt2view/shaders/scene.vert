@@ -94,9 +94,12 @@ uint cachedPage() {
 void main() {
     outCache = cachedPage();
     gl_Position = pc.mvp * vec4(inPos, 1.0);
-    // Ordering-table tier (flags bits 12-13, 0 = none): reversed Z, so a larger clip z is nearer. 2e-5 of the
-    // distance per tier (0.6 mm at 30 m) keeps coplanar decals above their surface and nothing else.
-    gl_Position.z *= 1.0 + float((inFlags >> 12) & 3u) * 2e-5;
+    // Ordering-table tier (flags bits 12-13, 0 = none): reversed Z, so a larger clip z is nearer. 2e-3 of the
+    // distance per tier (7 mm at 3.5 m): the console has no depth buffer and draws a decal after the panel it is
+    // on, so a nearer authored bucket must win even where the decal follows a curved surface and lies behind the
+    // flatter panel it overlays (the Lancer Evo V Rally's rear-quarter "Wurm!!!" panels, issue #182). 2e-5 still
+    // cut those decals off.
+    gl_Position.z *= 1.0 + float((inFlags >> 12) & 3u) * 2e-3;
     // Flat course decals (kCourseDecal, model-only bit 31) get a fixed extra offset over the asphalt. External
     // textures reuse that bit for their mirror mask, so they keep their normal depth.
     if ((inFlags & 2147483648u) != 0u && (inFlags & 16u) == 0u) gl_Position.z *= 1.0005;

@@ -6,6 +6,7 @@
 
 - Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
 - Bias stock-car body depth by each polygon's authored ordering-table bucket, so the Renault Espace F1's lower-side decals stay above the door panels they lie on instead of flickering against them. ([#171](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/171))
+- Raise the ordering-table depth step, so decals on a curved panel stay above the flatter side panel they overlay; the Lancer Evo V Rally's rear-quarter "Wurm!!!" livery is complete again instead of cut off. ([#182](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/182))
 - Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
 
 - Keep a distant-copy scenery wall that surrounds the camera (Apricot Hill's forest backdrop) out of the main view when a Draw Distance or Scenery Detail: Max reaches a scenery list the PS1 did not author for that camera, so it no longer covers the track. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
