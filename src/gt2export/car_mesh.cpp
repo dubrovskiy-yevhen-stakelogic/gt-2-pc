@@ -486,6 +486,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
                     for (size_t axis = 0; axis < 3; axis++) offset[axis] = direction[axis] * (distance + .001);
             }
         }
+        const uint8_t nearTier = CarNearTier(p.renderOrder);
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
@@ -495,7 +496,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
                            p.palette,
                            p.IsTextured(),
                            (p.primCode & CarPolygon::kCodeRawTexture) != 0,
-                           false, cullFace[source]});
+                           false, cullFace[source], nearTier});
         }
     }
 
