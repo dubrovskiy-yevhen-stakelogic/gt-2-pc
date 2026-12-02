@@ -47,6 +47,9 @@ void Fixtures() {
         const auto clipped=gt2view::SceneryRoadCut(t).Cut(inst,m,0);
         Require(clipped.chunks==std::vector<uint16_t>{0},"road overlap has an explicit detailed-chunk dependency");
         Require(std::abs(area(clipped.vertices)-500)<.001,"clipping removes only road overlap and preserves surrounding hills");
+        auto hillside=m;hillside.vertices[0].y=hillside.vertices[1].y=1200;
+        Require(gt2view::SceneryRoadCut(t).Cut(inst,hillside,0).chunks.empty(),
+            "a steep hillside that only crosses the road in plan is retained");
         // Even a millimetre-scale raised copy wins a floating-point depth test.
         // Exercise a fixed-point instance offset instead of rounding to model units.
         auto close=m;for(auto& v:close.vertices)v.y=0;

@@ -63,7 +63,9 @@ public:
         for(size_t t=0;t<order.size();t+=3){const std::array<Vertex,3> tri{corners[order[t]],corners[order[t+1]],corners[order[t+2]]};std::vector<std::vector<Vertex>> pieces{{tri.begin(),tri.end()}};
             const auto& a=tri[0].position;const auto& b=tri[1].position;const auto& c=tri[2].position;
             const double nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]),ny=Area(a,b,c),nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-            if(result.roadMaterial && ny*ny>.49*(nx*nx+ny*ny+nz*nz) && std::abs(ny)>.001){
+            // Only near-horizontal road/terrain decks are cut. A steeper hillside can merely touch the road; cutting
+            // its projection leaves a hole against the sky where the detailed course has no surface.
+            if(result.roadMaterial && ny*ny>.9*(nx*nx+ny*ny+nz*nz) && std::abs(ny)>.001){
                 auto lo=a,hi=a;for(const auto& v:tri)for(size_t k:{size_t(0),size_t(2)}){lo[k]=std::min(lo[k],v.position[k]);hi[k]=std::max(hi[k],v.position[k]);}
                 std::vector<size_t> candidates;for(int x=int(std::floor(lo[0]/32));x<=int(std::floor(hi[0]/32));++x)for(int z=int(std::floor(lo[2]/32));z<=int(std::floor(hi[2]/32));++z){const auto found=cells_.find({x,z});if(found!=cells_.end())candidates.insert(candidates.end(),found->second.begin(),found->second.end());}
                 std::sort(candidates.begin(),candidates.end());candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());

@@ -3660,7 +3660,7 @@ private:
                 if(p.IsQuad())paintCoverage_.Add(corners[1],corners[2],corners[3]);
             }
             std::vector<std::array<float,3>> joined;
-            const auto matches=detailIndex.Match(inst,model,&joined);
+            detailIndex.Match(inst,model,&joined);
             replacement.source=modelRanges_[replacement.model];
             bool needsJoin=false;
             for(size_t vi=0;vi<joined.size();++vi) {
@@ -3695,12 +3695,9 @@ private:
                     }
                 }
             }
-            for(size_t pi=0;pi<matches.size();++pi) if(!matches[pi].empty()) {
-                const auto range=ranges[pi];
-                if(range.first+range.count<=replacement.source.opaque.first+replacement.source.opaque.count)
-                    replacement.polygons.push_back({range,matches[pi]});
-            }
-            for(size_t pi=0;pi<model.polygons.size();++pi)if(matches[pi].empty()){
+            // Cut every coarse polygon against the road deck, not only the unmatched ones: a matched hillside face
+            // that merely touches the detailed road must keep its slope instead of disappearing.
+            for(size_t pi=0;pi<model.polygons.size();++pi){
                 const auto cut=roadCut.Cut(inst,model,pi);if(cut.chunks.empty())continue;
                 const auto range=ranges[pi];const auto& p=model.polygons[pi];
                 if(range.first+range.count>replacement.source.opaque.first+replacement.source.opaque.count)continue;
