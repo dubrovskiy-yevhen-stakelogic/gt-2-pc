@@ -610,7 +610,8 @@ std::optional<ReplayFile> ReadDirtGhostFile(const GtfsVolume& vol, char region, 
 }
 
 char DirtGhostRegion(const DiscImage& disc) {
-    const ExeProfile& profile = ProfileOf(LoadExeImage(disc));
+    const GuestImage image = LoadExeImage(disc);
+    const ExeProfile& profile = ProfileOf(image);
     // A European disc's dirt recordings are 25 fps (PAL); the port steps every build at 30 Hz, so they cannot be
     // played back (the car leaves its recorded line). 0 = no ghost playback on this build.
     return profile.build == ExeBuild::kSimEu || profile.build == ExeBuild::kArcadeEu ? 0 : 'a';
