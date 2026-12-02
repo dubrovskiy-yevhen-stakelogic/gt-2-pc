@@ -431,6 +431,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
         static constexpr int kQuadRing[6] = {0, 1, 3, 1, 2, 3}; // the PS1's split: GPU slots (v0 v1 v3 v2) -> (v0 v1 v3) + (v1 v2 v3)
         static constexpr int kQuadStrip[6] = {0, 1, 2, 1, 3, 2};
         const int* order = !p.IsQuad() ? kTri : (opt.quadStripOrder ? kQuadStrip : kQuadRing);
+        const uint8_t nearTier = CarNearTier(p.renderOrder);
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
@@ -440,7 +441,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
                            p.palette,
                            p.IsTextured(),
                            (p.primCode & CarPolygon::kCodeRawTexture) != 0,
-                           false, cullFace[source]});
+                           false, cullFace[source], nearTier});
         }
     }
 

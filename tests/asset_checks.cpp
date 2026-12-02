@@ -161,6 +161,22 @@ void Fixtures() {
         for (const auto& v : triangles) trianglesCulled = trianglesCulled && v.cullBack;
         Require(trianglesCulled, "padded triangle keys identify opposite panel faces");
     }
+    {
+        gt2::CarModel overlay;
+        overlay.lods.resize(1);
+        overlay.lods[0].scale = 28; // 1 metre per unit
+        overlay.lods[0].vertices = {{0,0,0,0}, {1,0,0,0}, {1,1,0,0}, {0,1,0,0}};
+        gt2::CarPolygon panel, decal;
+        panel.primCode = decal.primCode = 0x2d;
+        panel.vertex = decal.vertex = {0,1,2,3};
+        panel.renderOrder = 17; // the Espace F1 door panel
+        decal.renderOrder = 10; // its lower rocker decal, coplanar with the door
+        overlay.lods[0].polygons = {panel, decal};
+        const auto mesh = gt2::BuildCarMesh(overlay, plain);
+        Require(mesh[0].nearTier == gt2::CarNearTier(17) && mesh[6].nearTier == gt2::CarNearTier(10) &&
+                gt2::CarNearTier(10) > gt2::CarNearTier(17),
+            "a coplanar decal keeps its nearer authored ordering-table bucket above its panel");
+    }
     // 30-degree bank; a shadow stored 0.4 m below the body must land 4 cm
     // above the ground, independent of the suspension's body-space height.
     float ground[16] = {0.8660254f,0.5f,0,0, -0.5f,0.8660254f,0,0, 0,0,1,0, 10,20,30,1};
