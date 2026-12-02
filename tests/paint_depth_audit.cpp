@@ -26,6 +26,41 @@ int main(int argc,char** argv){
         bool active=false;
         for(int y=124;y<=132;++y)for(int x=124;x<=132;++x)for(size_t c=0;c<3;++c){const size_t at=size_t(y*256+x)*4+c;if(plain.rgba[at]!=covered.rgba[at])throw std::runtime_error("hidden paint leaked through opaque surface");active|=plain.rgba[at]!=exposed.rgba[at];}
         if(!active)throw std::runtime_error("visible paint bypassed the clearcoat shader");
-        std::cout<<"Hidden clearcoat occluded; visible clearcoat active: passed\n";return 0;
+        // Mixed native alpha ranges must retain each material's depth state.
+        // The last panel has an alpha-test hole: it must not acquire depth.
+        using namespace gt2view;
+        std::vector<SceneVertex> panels;
+        std::vector<NativeModelVertex> native;
+        for(int panel=0;panel<3;++panel) {
+            auto quad=surface(-3,false);
+            for(auto& v:quad) {
+                v.pos[0]=v.pos[0]*.5f+float(panel)-1.f;
+                v.flags=kModelNative|kModelBlend|(panel!=1?kNativeBlendDepthWrite:0);
+                panels.push_back(v);
+                NativeModelVertex n;n.normal={0,0,1};n.materialAlpha=panel==2?0u:16384u<<16;native.push_back(n);
+            }
+        }
+        auto marker=surface(-3.5f,false);
+        for(auto& v:marker){v.pos[0]*=2;v.flags=kModelNative|kModelReflection|kAuditWheelColor;panels.push_back(v);
+            NativeModelVertex n;n.normal={0,0,1};n.materialAlpha=32768u<<16;native.push_back(n);}
+        const auto first=SceneRenderer::kModelSetVertexBase;
+        renderer.SetVertices(first,panels);renderer.SetNativeModelVertices(0,native);
+        NativeModelMaterial material;material.values[18]=6;renderer.SetNativeModelMaterials(0,{material});
+        DrawItem glass;glass.firstVertex=first;glass.vertexCount=18;glass.blend=kBlendAlpha;glass.stpPass=3;glass.space=kSpaceWorld;
+        std::copy(camera.begin(),camera.end(),glass.mvp);
+        auto late=glass;late.firstVertex+=18;late.vertexCount=6;late.blend=kBlendNativeEnvironment;late.stpPass=0;
+        for(unsigned samples:{1u,4u}) {
+            RenderOptions options;options.msaa=samples;renderer.SetOptions(options);
+            const auto prefix=output/("native-"+std::to_string(samples));
+            renderer.Draw({glass},prefix.string()+"-base.png",1);
+            renderer.Draw({glass,late},prefix.string()+"-late.png",2);
+            const auto before=gt2::ReadPngFile(prefix.string()+"-base.png"),after=gt2::ReadPngFile(prefix.string()+"-late.png");
+            for(int panel=0;panel<3;++panel) {
+                const size_t at=size_t(128*256+92+36*panel)*4;
+                bool changed=false;for(size_t c=0;c<3;++c)changed|=before.rgba[at+c]!=after.rgba[at+c];
+                if(changed!=(panel!=0))throw std::runtime_error("native blended depth/alpha-mask regression");
+            }
+        }
+        std::cout<<"Hidden clearcoat, mixed native blend depth and alpha-test holes: passed\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

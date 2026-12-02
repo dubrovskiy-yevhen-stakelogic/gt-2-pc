@@ -390,7 +390,7 @@ private:
     VkPipeline stereoWorldPipelines_[9] = {};
     VkPipeline stereoModelPipelines_[9] = {};
     VkPipeline modelCullPipelines_[9] = {},stereoModelCullPipelines_[9] = {};
-    struct ModelRasterRun {uint32_t first,count;bool cull;};
+    struct ModelRasterRun {uint32_t first,count;bool cull,depthWrite;};
     std::unordered_map<uint64_t,std::vector<ModelRasterRun>> modelRasterRuns_;
     std::unordered_map<uint64_t,bool> modelRanges_;
     std::unordered_map<uint64_t,bool> generatedWorldRanges_;

@@ -10,7 +10,7 @@ int main(int argc,char** argv){try{
  gt2::DiscImage disc(argv[1]);gt2::GtfsVolume vol(disc);gt2::gt4ModelSetRoot=argv[2];
  const std::filesystem::path out=argv[3];std::filesystem::create_directories(out);
  Device device;VkContext ctx(device.existing);VkSceneRenderer renderer(ctx,{640,480},VK_FORMAT_R8G8B8A8_UNORM);
- RenderOptions options;options.msaa=1;options.smoothTextures=true;renderer.SetOptions(options);renderer.EnableDecodedTextures(true);
+ RenderOptions options;options.msaa=std::getenv("GT2_AUDIT_MSAA")?unsigned(std::stoul(std::getenv("GT2_AUDIT_MSAA"))):1;options.smoothTextures=true;renderer.SetOptions(options);renderer.EnableDecodedTextures(true);
  const bool stereo=std::getenv("GT2_AUDIT_STEREO")!=nullptr;
  if(stereo)renderer.CreateStereoTarget({640,480},VK_FORMAT_R8G8B8A8_UNORM,true);
  const auto track=gt2::ParseTrack(vol.Read("crsobj/seatt_s.tro"));
@@ -23,8 +23,14 @@ int main(int argc,char** argv){try{
    const float identity[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
    const std::array<std::array<float,3>,3> axes{{{1,0,0},{0,-1,0},{0,0,-1}}};assets.UpdateCarReflection(slot,identity,axes);
    const bool rear=std::getenv("GT2_AUDIT_REAR")!=nullptr;
-   const std::array<float,3> eye=rear?std::array<float,3>{0,2.0f,3.5f}:std::array<float,3>{-3.0f,1.7f,4.2f};
-   const float yaw=rear?0.f:35.f,pitch=rear?-15.f:-12.f;
+   std::array<float,3> eye=rear?std::array<float,3>{0,2.0f,3.5f}:std::array<float,3>{-3.0f,1.7f,4.2f};
+   float yaw=rear?0.f:35.f,pitch=rear?-15.f:-12.f;
+   if(const char* angle=std::getenv("GT2_AUDIT_YAW")) {
+    yaw=std::stof(angle);const float radians=yaw*3.14159265f/180.f;
+    eye={-4.2f*std::sin(radians),1.7f,4.2f*std::cos(radians)};pitch=-12.f;
+   }
+   if(const char* height=std::getenv("GT2_AUDIT_HEIGHT"))eye[1]=std::stof(height);
+   if(const char* tilt=std::getenv("GT2_AUDIT_PITCH"))pitch=std::stof(tilt);
    auto vp=View(eye,yaw,pitch);for(size_t col=0;col<4;++col){vp[col*4]*=1.8f;vp[col*4+1]*=1.8f;}StereoViews views;auto stereoVp=View({0,0,0},yaw,pitch);
    for(size_t col=0;col<4;++col){stereoVp[col*4]*=1.8f;stereoVp[col*4+1]*=1.8f;}
    for(int e=0;e<2;++e)std::copy(stereoVp.begin(),stereoVp.end(),views.worldVP[e]);renderer.SetStereoViews(views);

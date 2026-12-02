@@ -51,6 +51,12 @@ constexpr uint32_t kModelClampU = 1u << 23;
 constexpr uint32_t kNearestUi = 1u << 23; // UI: force nearest texels even with smooth filtering (native models reuse the bit)
 constexpr uint32_t kModelClampV = 1u << 24;
 constexpr uint32_t kModelOpaque = 1u << 25;
+// Native blended materials use this bit for the authored GS depth-write state.
+constexpr uint32_t kNativeBlendDepthWrite = kModelOpaque;
+inline bool NativeBlendWritesDepth(uint32_t flags) {
+    constexpr uint32_t mask=kModelNative|kModelBlend|kNativeBlendDepthWrite;
+    return (flags & mask)==mask;
+}
 constexpr uint32_t kDebugBackfaces = 1u << 26; // Diagnostic only; preserve texture alpha masks.
 constexpr uint32_t kCabinSolid = 1u << 29; // Inner sill/arch surface, including inward folded front faces.
 constexpr uint32_t kModelAlphaNonzero = 1u << 30; // PS2 GREATER 0: alpha also carries paint reflectivity.

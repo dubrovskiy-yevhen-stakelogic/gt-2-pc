@@ -1728,7 +1728,9 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
                     const uint32_t flags=vertexFlags_.at(item.firstVertex+v);native|=(flags & kModelNative)!=0;
                     if((flags & kTextured) && !(flags & kModelAtlasTexture))supported=false;
                     const bool cull=(flags & (kModelNative|kCullBack))==(kModelNative|kCullBack);
-                    if(found->second.empty() || found->second.back().cull!=cull)found->second.push_back({item.firstVertex+v,3,cull});
+                    const bool depthWrite=NativeBlendWritesDepth(flags);
+                    if(found->second.empty() || found->second.back().cull!=cull || found->second.back().depthWrite!=depthWrite)
+                        found->second.push_back({item.firstVertex+v,3,cull,depthWrite});
                     else found->second.back().count+=3;
                 }
                 if(!native || !supported)found->second.clear();
@@ -1825,6 +1827,9 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // body coverage. Menu placement must not turn an opaque model into
         // an alpha-composited UI quad. Glass has its own explicit blend pass.
         if(modelOnly && item.blend==kBlendOpaque)which=4u;
+        // GS glass/body coats can blend colour while still writing depth.
+        // Preserve that coverage before later environment layers are drawn.
+        if(!mirrorCar && item.blend==kBlendAlpha && NativeBlendWritesDepth(vertexFlags_.at(item.firstVertex)))which=5u;
         // Palette-indexed HD UI uses the same equations in a small shader.
         // Mixing its contour path with the general model shader can hang Adreno.
         // Restrict this pipeline to mono UI ranges and compatible vertex flags.

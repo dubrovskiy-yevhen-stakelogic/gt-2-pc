@@ -3329,7 +3329,13 @@ private:
                                 }
                             }
                         }
-                        if(alphaBlend) {out.flags|=kModelBlend;if(!mat->lampStates) {if(seated)state.cockpitGlass=true;else state.glass=true;}}
+                        if(alphaBlend) {
+                            out.flags|=kModelBlend;
+                            if(mat->nativeGt4Type>=0) {
+                                out.flags &= ~kNativeBlendDepthWrite;
+                                if(mat->nativeDepthWrite)out.flags|=kNativeBlendDepthWrite;
+                            }
+                            if(!mat->lampStates) {if(seated)state.cockpitGlass=true;else state.glass=true;}}
                         vertices.push_back(out);
                         nativeVertices.push_back(attribute);
                         if (textured && p.hasNormals && !blackInterior && mat &&
