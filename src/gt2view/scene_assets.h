@@ -328,6 +328,17 @@ public:
         const int camera = view.cameraChunk >= 0 && size_t(view.cameraChunk) < track.chunks.size() ? view.cameraChunk : NearestChunk(view.eye);
         stats_.cameraChunk = camera;
         std::vector<uint16_t> entries = track.chunks[size_t(camera)].renderList;
+        // The scenery lists the original draws from this camera chunk, before a Draw Distance extends the list. A broad
+        // proxy that wraps the eye but is not authored here is a distant-copy wall (e.g. Apricot's forest backdrop) and
+        // would otherwise be depth-drawn over the road.
+        uint32_t authoredMask = track.chunks[size_t(camera)].sceneryMask;
+        if (!entries.empty()) {
+            authoredMask = 0;
+            for (uint16_t e : entries) {
+                const size_t index = e & 0x3fff;
+                if (index < track.chunks.size()) authoredMask |= track.chunks[index].sceneryMask;
+            }
+        }
         if (entries.empty())
             for (size_t i = 0; i < track.chunks.size(); i++) entries.push_back(uint16_t(i));
         std::vector<bool> authoredVisible(track.chunks.size(),false);
@@ -434,9 +445,13 @@ public:
                                                   inst.position[2] / 65536.0 - view.eye[2]};
             const double distanceSquared = offset[0]*offset[0] + offset[1]*offset[1] + offset[2]*offset[2];
             // A positive Draw Distance caps scenery too; the model radius keeps an instance whose near edge is still
-            // inside the radius. "Scenery Detail: Max" explicitly keeps every instance.
+            // inside the radius. "Scenery Detail: Max" explicitly keeps every instance except the unauthored proxies below.
             const double radius = SceneryInstanceRadius(track, inst);
             if (!view.maxDetail && BeyondDrawDistance(distanceSquared, view.extendedDistance, radius)) continue;
+            // A Draw Distance may reach a distant-copy scenery list; if such a broad proxy surrounds the camera and the
+            // PS1 did not author it for this view, keep the authored visibility: its wall otherwise covers the course.
+            const bool authored = inst.list >= 32 || ((authoredMask >> (inst.list & 31)) & 1u);
+            if (!authored && distanceSquared < radius * radius) continue;
             // Level of detail as the original picks it (0x8001F7F8 -> 0x8007AE38 / 0x8007AEF4, track.h): the camera-space
             // translation squared in quarter metres, scaled by k(h, lodDivisor), against the list's thresholds; beyond the
             // last threshold the instance is not drawn. gt2play --prims checks this rule against the original's own calls.
