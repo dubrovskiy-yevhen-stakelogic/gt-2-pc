@@ -6,6 +6,7 @@
 - Check draw-distance coverage against road geometry instead of sorting centres, avoiding a false Pikes Peak audit failure.
 
 - Correct PC camera-space lighting and world-space paint reflections for GT4 cars; preserve sky reflection brightness and separate opaque body clearcoat from glazing.
+- Draw the stock car's additive environment reflection over the opaque pane when the authored reflection layer is texture-transparent, so the Honda S2000's rear glass shows the environment reflection instead of the painted interior. ([#197](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/197))
 
 - Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
 - Bias stock-car body depth by each polygon's authored ordering-table bucket, so the Renault Espace F1's lower-side decals stay above the door panels they lie on instead of flickering against them. ([#171](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/171))

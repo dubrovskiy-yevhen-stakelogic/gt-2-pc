@@ -7,6 +7,42 @@
 #include <fstream>
 #include <iostream>
 using namespace gt2view;
+namespace {
+// Screen box of the reflection-only polygons: bit-15 faces whose whole texture
+// region is the transparent index 0. They write no depth in the body pass, so
+// the additive pass has to land on the opaque surface behind them (S2000 rear
+// glass, issue #197).
+std::array<float,4> ReflectionOnlyScreenBox(const gt2::CarModel& model,const gt2::CarTexture& texture,
+                                            const std::array<float,16>& vp,uint32_t size) {
+    std::array<float,4> best{0,0,-1,-1};float bestArea=0;
+    const auto& lod=model.lods.front();
+    const float scale=float(gt2::CarBodyMetresPerUnit(lod));
+    for(const auto& p:lod.polygons){
+        if(!(p.renderFlags&0x8000)||!p.IsTextured())continue;
+        const size_t corners=p.IsQuad()?4:3;
+        int u0=255,u1=0,v0=255,v1=0;
+        for(size_t k=0;k<corners;k++){u0=std::min(u0,int(p.u[k]));u1=std::max(u1,int(p.u[k]));
+            v0=std::min(v0,int(p.v[k]));v1=std::max(v1,int(p.v[k]));}
+        bool clear=true;
+        for(int v=v0;v<=v1&&clear;v++)for(int u=u0;u<=u1;u++)
+            if(texture.indices[size_t(v)*gt2::CarTexture::kWidth+size_t(u)]){clear=false;break;}
+        if(!clear)continue;
+        float x0=1e9f,y0=1e9f,x1=-1e9f,y1=-1e9f;
+        for(size_t k=0;k<corners;k++){
+            const auto& v=lod.vertices[p.vertex[k]];
+            const float pos[3]={v.x*scale,v.y*scale,v.z*scale};
+            float clip[4];for(int r=0;r<4;r++)clip[r]=vp[r]*pos[0]+vp[4+r]*pos[1]+vp[8+r]*pos[2]+vp[12+r];
+            if(clip[3]<=0)continue;
+            const float sx=(clip[0]/clip[3]*.5f+.5f)*float(size);
+            const float sy=(.5f-clip[1]/clip[3]*.5f)*float(size);
+            x0=std::min(x0,sx);x1=std::max(x1,sx);y0=std::min(y0,sy);y1=std::max(y1,sy);
+        }
+        const float area=(x1-x0)*(y1-y0);
+        if(area>bestArea){bestArea=area;best={x0,y0,x1,y1};}
+    }
+    return best;
+}
+} // namespace
 int main(int argc,char** argv){try{
     if(argc<4)throw std::runtime_error("disc pack output-under-work [ids...]");
     const auto out=std::filesystem::absolute(argv[3]).lexically_normal();
@@ -84,6 +120,10 @@ int main(int argc,char** argv){try{
             auto vp=View({2,1.4f,4},-25,0);
             if(cockpit){gt2game::CockpitSettings settings;settings.seatBackCm=-20;gt2::camera::CameraProjection camera{};
                 gt2game::PlaceCockpitEye(camera,identity,fit,settings);vp=View({camera.eye[0],camera.eye[1],camera.eye[2]},0,-8);}
+            std::array<float,4> glassBox{0,0,-1,-1};
+            if(!cockpit && id=="h2s2n" && vol.Has("carobj/h2s2n.cdo") && vol.Has("carobj/h2s2n.cdp"))
+                glassBox=ReflectionOnlyScreenBox(gt2::ParseCarModel(vol.Read("carobj/h2s2n.cdo")),
+                                                 gt2::ParseCarTexture(vol.Read("carobj/h2s2n.cdp")),vp,size);
             const auto paletteCount=std::min(size_t(16),gt2::ParseCarTexture(vol.Read("carobj/"+id+".cdp")).paints.size());
             for(uint32_t index=0;index<32;++index) {
                 std::vector<DrawItem> submitted;
@@ -122,6 +162,18 @@ int main(int argc,char** argv){try{
                     const auto stem=id+(cockpit?"-cockpit":"-exterior")+(modern?"-modern":"-classic");
                     gt2::WritePngRgba((out/(stem+"-body.png")).string(),size,size*2,after);
                     gt2::WritePngRgba((out/(stem+"-full.png")).string(),size,size*2,full);
+                }
+                if(!modern && glassBox[2]>=glassBox[0]+4 && glassBox[3]>=glassBox[1]+4) {
+                    size_t glassLit=0;
+                    const int bx0=std::max(0,int(glassBox[0])+2),bx1=std::min(int(size)-1,int(glassBox[2])-2);
+                    const int by0=std::max(0,int(glassBox[1])+2),by1=std::min(int(size)-1,int(glassBox[3])-2);
+                    for(int y=by0;y<=by1;y++)for(int x=bx0;x<=bx1;x++){
+                        // The audit readback keeps the GPU's bottom-up rows.
+                        const size_t at=(size_t(int(size)-1-y)*size+size_t(x))*4;
+                        int added=0;for(int c=0;c<3;c++)added+=int(full[at+c])-int(before[at+c]);
+                        if(added>12)++glassLit;
+                    }
+                    if(glassLit<10)throw std::runtime_error("S2000 rear-glass reflection missing: "+id);
                 }
             }
             if (!cockpit) {
@@ -191,7 +243,9 @@ int main(int argc,char** argv){try{
                                         (int(mirrorTinted[pixel]) - int(mirrorBody[pixel]));
                 }
                 if (mirrorLit < 16) throw std::runtime_error("VR mirror check found no reflection pixels: " + id);
-                if (!(mirrorUntintedBlue > 0 && mirrorTintedBlue * 2 < mirrorUntintedBlue))
+                // Additive reflections clip at bright env-map texels; the extra
+                // glass layer can then keep more than half its blue excess.
+                if (!(mirrorUntintedBlue > 0 && mirrorTintedBlue * 5 < mirrorUntintedBlue * 3))
                     throw std::runtime_error("VR mirror stock reflection keeps its blue hue: " + id);
                 ++cases;
             }

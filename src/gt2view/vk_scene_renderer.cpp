@@ -990,10 +990,12 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
             cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
         }
         if(i==8) {
-            // The reflection geometry repeats the stock body exactly. Depth
-            // equality retains texture-cut wheel arches and prevents decal
-            // slope bias from lifting hidden panels through wheels/bodywork.
-            ds.depthCompareOp=VK_COMPARE_OP_EQUAL;ds.depthWriteEnable=VK_FALSE;
+            // The reflection geometry repeats the stock body exactly, or a
+            // transparent reflection-only layer in front of the surface it
+            // decorates (the S2000's rear glass). Keep the additive pass in
+            // front of the depth buffer's opaque surface, but behind nearer
+            // wheels and bodywork.
+            ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;ds.depthWriteEnable=VK_FALSE;
             rs.depthBiasEnable=VK_FALSE;cba.blendEnable=VK_TRUE;
             cba.srcColorBlendFactor=cba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
             cba.colorBlendOp=VK_BLEND_OP_ADD;

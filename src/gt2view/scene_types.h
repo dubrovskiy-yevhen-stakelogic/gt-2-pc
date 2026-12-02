@@ -95,7 +95,7 @@ constexpr uint32_t kClampTextureRect = 1u << 15; // Sprite atlas edges must not 
 // PS1 semi-transparency modes (GPU tpage bits 5-6): 0 = B/2 + F/2, 1 = B + F, 2 = B - F, 3 = B + F/4.
 constexpr uint32_t kBlendOpaque = 0xFF, kBlendAlpha = 4, kBlendNativeEnvironment = 5;
 constexpr uint32_t kBlendNativeSurfaceEnvironment = 6;
-// Additive stock paint must cover only the depth written by its opaque body.
+// Additive stock paint covers its opaque body, or a texture-transparent reflection-only glass layer in front of the pane behind it.
 constexpr uint32_t kBlendStockSurfaceEnvironment = 7;
 inline bool NativeEnvironmentBlend(uint32_t blend) {return blend==kBlendNativeEnvironment || blend==kBlendNativeSurfaceEnvironment;}
 
