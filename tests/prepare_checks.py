@@ -36,17 +36,18 @@ class PrepareChecks(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn('game.bin', result.stdout)
 
-    def test_existing_build_finishes_without_copy(self):
+    def test_incomplete_build_does_not_finish_without_copy(self):
         with tempfile.TemporaryDirectory() as temp:
             data = Path(temp)
             (data / 'simulation').mkdir()
             (data / 'simulation' / 'disc.raw2352').write_bytes(b'')
             (data / 'simulation' / 'disc.json').write_text('{}')
             (data / '.recomplauncher-prepare-tmp' / 'junk').mkdir(parents=True)
+            (data / '.recomplauncher-prepared').write_text('format=1\n')
             result = self.run_prepare(f'--data-root={data}')
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('Already built', result.stdout)
-            self.assertTrue((data / '.recomplauncher-prepared').is_file())
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn('wrong-input game', result.stdout)
+            self.assertFalse((data / '.recomplauncher-prepared').exists())
             self.assertFalse((data / '.recomplauncher-prepare-tmp').exists())
 
 

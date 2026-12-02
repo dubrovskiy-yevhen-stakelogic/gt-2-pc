@@ -99,7 +99,7 @@ DiscInfo InspectDisc(const std::string& source) {
     const gt2::GuestImage exe = gt2::LoadExeImage(disc);
     const auto& profile = gt2::ProfileOf(exe); // rejects unsupported executables by SHA-1
     const auto saveIds = gt2::ReadSaveFileIds(exe);
-    gt2::GtfsVolume volume(disc);
+    gt2::GtfsVolume volume(disc, gt2::GtfsVolume::Source::DiscOnly);
     const gt2::DiscDataset dataset = gt2::IdentifyDataset(volume);
     const bool combined = gt2::IsCombinedDisc(disc);
     DiscInfo info;
@@ -128,7 +128,7 @@ void Progress(int percent, const std::string& text) {
 
 void ExtractDisc(const std::string& source, const fs::path& target, const DiscInfo& info, bool progress) {
     gt2::DiscImage disc(source);
-    gt2::GtfsVolume volume(disc);
+    gt2::GtfsVolume volume(disc, gt2::GtfsVolume::Source::DiscOnly);
     // Preflight every archive name before creating any files.
     for (const auto& e : volume.Files()) (void)SafePath(target / "assets", e.path);
     fs::create_directories(target / "assets");
@@ -158,12 +158,26 @@ void ExtractDisc(const std::string& source, const fs::path& target, const DiscIn
              << ",\"suffix\":\"" << JsonString(info.suffix) << "\",\"folder\":\"" << JsonString(info.folder) << "\""
              << ",\"save\":\"" << JsonString(info.save) << "\",\"replay\":\"" << JsonString(info.replay) << "\""
              << ",\"label\":\"" << JsonString(info.label) << "\"}\n";
+    manifest.flush();
     if (!manifest) throw std::runtime_error("cannot write disc.json");
 }
 
 bool PreparedAt(const fs::path& folder) {
     std::error_code error;
-    return fs::is_regular_file(folder / "disc.raw2352", error) && fs::is_regular_file(folder / "disc.json", error);
+    if (!fs::is_regular_file(folder / "disc.raw2352", error) || !fs::is_regular_file(folder / "disc.json", error)) return false;
+    try {
+        const auto source = (folder / "disc.raw2352").string();
+        (void)InspectDisc(source);
+        gt2::DiscImage disc(source);
+        gt2::GtfsVolume volume(disc, gt2::GtfsVolume::Source::DiscOnly);
+        for (const auto& entry : volume.Files()) {
+            const fs::path asset(SafePath(folder / "assets", entry.path));
+            if (!fs::is_regular_file(asset) || (entry.size != 0 && fs::file_size(asset) == 0)) return false;
+        }
+        return !volume.Files().empty();
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 bool HasPreparedDisc(const fs::path& data) {
@@ -178,6 +192,7 @@ bool HasPreparedDisc(const fs::path& data) {
 void WriteDone(const fs::path& done) {
     std::ofstream out(done, std::ios::binary | std::ios::trunc);
     out << "format=1\n";
+    out.flush();
     if (!out) throw std::runtime_error("cannot write " + done.string());
 }
 
@@ -194,7 +209,9 @@ int Prepare(const std::string& gameArg, std::string dataRootArg) {
     const fs::path done = data / kDoneName;
     const fs::path temp = data / kTempName;
     fs::remove_all(temp, error);
-    error.clear();
+    if (error) throw std::runtime_error("cannot clean " + temp.string() + ": " + error.message());
+    fs::remove(done, error);
+    if (error) throw std::runtime_error("cannot reset " + done.string() + ": " + error.message());
 
     if (gameArg.empty()) {
         // A new release runs the step again without the copy (`keeps_copy`): the extracted folders are
