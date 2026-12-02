@@ -3639,7 +3639,15 @@ private:
                     o.pos[2] = v.z;
                     for (size_t c = 0; c < 3; c++) o.color[c] = p.color[i][c] / 255.0f;
                     if (p.IsTextured()) {
-                        SetTexture(o, p.tpage, p.clut, p.u[i], p.v[i]);
+                        uint16_t tpage = p.tpage, clut = p.clut;
+                        int tu = p.u[i], tv = p.v[i];
+                        // Apricot's near grandstand wall points at the terrain page; use the concrete wall tile the far model uses.
+                        if (p.tpage == 12 && p.clut == 32487) {
+                            tpage = 29; clut = 32487;
+                            tu = 144 + ((tu - 128) & 15);
+                            tv = 160 + ((tv - 6) & 15);
+                        }
+                        SetTexture(o, tpage, clut, uint8_t(tu), uint8_t(tv));
                         if (p.primCode & 0x01) o.flags |= kRawTexture;
                     }
                     if (p.cullBackface) o.flags |= kCullBack;
