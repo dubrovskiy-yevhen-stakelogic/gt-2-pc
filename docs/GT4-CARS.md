@@ -127,7 +127,9 @@ see [save transfer](SAVE-TRANSFER.md).
 
 ## Limits
 
-Cars use adapted specifications within GT2's simulation. GT4 handling, sounds and
+Cars use adapted specifications within GT2's simulation. This release uses GT2 physics
+for all cars, including imported GT4 cars. The GT4/Hybrid physics selector is
+not available; old saved selections are ignored. GT4 handling, sounds and
 every source-car feature are not reproduced. Generated cabins can have fitting
 or clipping errors; the full catalogue has not been checked manually. Saved cars
 from the expansion require its catalogue and mandatory models to remain installed.

@@ -182,9 +182,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     SceneRenderer& renderer = window.Renderer();
     const std::string& trackName = data.trackName;
     OnlineRace* online = config.online;
-    const auto simulationMode=online || data.simulationEvent || !data.trackName.starts_with("gt4_") ? sim::SimulationMode::Gt2 : sim::ParseSimulationMode(RaceSimulationMode());
-    if(simulationMode!=sim::SimulationMode::Gt2 && (config.replay || config.ghostReplay || !config.replayOut.empty()))
-        throw std::runtime_error("Legacy replay files use GT2 physics. Select GT2 to load or export them.");
+    constexpr auto simulationMode = sim::SimulationMode::Gt2;
     const size_t localCar = online ? online->LocalCar() : 0;
     if (localCar >= carCount || (online && (flow || config.replay || config.ghostReplay || !config.replayOut.empty())))
         throw std::invalid_argument("invalid online race presentation configuration");
