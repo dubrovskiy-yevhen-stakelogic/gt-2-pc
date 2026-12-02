@@ -199,6 +199,11 @@ void Fixtures() {
     Require(gt2view::SceneryEntry(track,instance,1,0,0,0,false)==0,
         "original drawing still respects the empty near LOD");
 
+    Require(gt2view::SceneryEntry(track,instance,1,0,0,-1,true)==0,
+        "maximum detail preserves the empty near LOD of distant-only scenery");
+    Require(gt2view::SceneryEntry(track,instance,1,100u*65536u,10000,-1,true)==1,
+        "maximum detail still draws distant-only scenery at its authored far distance");
+
     gt2::Track surface;
     surface.chunks.resize(1);
     surface.chunks[0].road.vertices={{0,0,0},{640,0,0},{0,640,0}};
