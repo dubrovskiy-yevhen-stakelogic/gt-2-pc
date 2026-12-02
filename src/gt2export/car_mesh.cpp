@@ -20,6 +20,34 @@ double CarBodyMetresPerUnit(const CarLod& lod) {
     return std::ldexp(1.0, lod.scale - 16) / 4096.0;
 }
 
+std::array<double, 3> CarPolygonOutset(const CarLod& lod, size_t polygonIndex, double maxMetres) {
+    if (polygonIndex >= lod.polygons.size()) return {0, 0, 0};
+    const CarPolygon& p = lod.polygons[polygonIndex];
+    const CarVertex& a = lod.vertices[p.vertex[0]];
+    const CarVertex& b = lod.vertices[p.vertex[1]];
+    const CarVertex& c = lod.vertices[p.vertex[2]];
+    const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+    const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+    double n[3] = {uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
+    const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (length < 1e-9) return {0, 0, 0};
+    const size_t corners = p.IsQuad() ? 4 : 3;
+    double cx = 0, cy = 0, cz = 0;
+    for (size_t i = 0; i < corners; i++) {
+        const CarVertex& v = lod.vertices[p.vertex[i]];
+        cx += v.x; cy += v.y; cz += v.z;
+    }
+    cx /= double(corners); cy /= double(corners); cz /= double(corners);
+    const double centreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
+    if (n[0] * cx + n[1] * (cy - centreY) + n[2] * cz < 0)
+        for (double& v : n) v = -v;
+    // Order dominates; the file rank only breaks ties inside one bucket (0..1 each).
+    const double orderRank = (15.0 - double((p.renderOrder >> 1) & 0xFu)) / 15.0;
+    const double fileRank = double(lod.polygons.size() - 1 - polygonIndex) / double(lod.polygons.size());
+    const double scale = (orderRank + fileRank) * maxMetres / length;
+    return {n[0] * scale, n[1] * scale, n[2] * scale};
+}
+
 std::array<WheelAxleDims, 2> DefaultWheelDims(const CarModel& model) { // 0x80061504
     std::array<WheelAxleDims, 2> d;
     d[0].radius = model.wheelRadiusFront;
@@ -427,6 +455,9 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
     // A few lamp lenses sit behind the body (Shelby Series 1). Move only covered lenses,
     // just beyond the nearby opaque panel, preserving already exposed lamps.
     const double carCentreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
+    // A sub-millimetre outward rank for every body layer: the console's bucket and file order decide coplanar
+    // layers, and a depth-only tie can still flip them while the car turns. The reflection pass uses the same
+    // function so its EQUAL depth test still lands on the body.
     auto lampFace = [](const CarPolygon& p) {
         return p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14;
     };
@@ -487,10 +518,12 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             }
         }
         const uint8_t nearTier = CarNearTier(p.renderOrder);
+        const std::array<double, 3> surface = CarPolygonOutset(lod, source, kCarSurfaceOutset);
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
-            out.push_back({{float(v.x * s + offset[0]), float(v.y * s + offset[1]), float(v.z * s + offset[2])},
+            out.push_back({{float(v.x * s + offset[0] + surface[0]), float(v.y * s + offset[1] + surface[1]),
+                            float(v.z * s + offset[2] + surface[2])},
                            {p.u[c] + 0.5f, p.v[c] + 0.5f},
                            {p.r / 255.0f, p.g / 255.0f, p.b / 255.0f},
                            p.palette,
