@@ -402,7 +402,7 @@ uint32_t MenuWheelIdOfName(const GuestImage& exe, const std::string& name) { // 
     auto c = [&](size_t i) { return int32_t(int8_t(name[i])); };
     const int32_t pairOfName = (c(0) | c(1) << 8) & 0xFFFF; // lb + lb << 8, compared with an lhu
     uint32_t maker = 0;
-    for (uint32_t a = 0x80033DD0u;; a += 2) { // u16 pairs, 0-terminated (EXE data, read at boot)
+    for (uint32_t a = exe.Sim(0x80033DD0u);; a += 2) { // u16 pairs, 0-terminated (EXE data, read at boot; the build's address)
         const uint32_t pair = exe.Get<uint16_t>(a);
         if (pair == 0 || int32_t(pair) == pairOfName) break;
         if (++maker > 64) throw std::runtime_error("wheel maker list (EXE 0x80033DD0) not terminated");
@@ -445,7 +445,7 @@ int MenuWheelFile(const MenuWheelFiles& files, uint32_t word) { // 0x800615E8 + 
     return 0; // not found: the base file number = the directory's first file
 }
 
-int16_t MenuWheelDish(const GuestImage& exe, int index) { return exe.Get<int16_t>(0x80091A70u + uint32_t(index) * 2u); }
+int16_t MenuWheelDish(const GuestImage& exe, int index) { return exe.Get<int16_t>(exe.Sim(0x80091A70u) + uint32_t(index) * 2u); }
 
 MenuWheelTexture LoadMenuWheelTexture(const GtfsVolume& vol, const std::string& path) {
     const MenuCarLogo tim = ParseMenuCarLogo(vol.Read(path)); // the same 4-bit TIM layout (CLUT block, image block)
