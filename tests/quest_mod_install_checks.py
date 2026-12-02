@@ -59,6 +59,7 @@ class QuestModInstallChecks(unittest.TestCase):
             for name in ('gt2game.exe','openxr_loader.dll','gt2install.exe','gt2checks.exe'):
                 (package/'tools'/name).write_bytes(b'fixture')
             apk=package/'GT2-VR-0.9.2.apk'; apk.write_bytes(b'apk')
+            (package/'recomplauncher.json').write_text('{}')
             files=[{'path':p.relative_to(package).as_posix(),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in package.rglob('*') if p.is_file()]
             (package/'release-manifest.json').write_text(json.dumps({'version':'0.9.2','files':files}))
             (base/'adb.py').write_text(ADB)

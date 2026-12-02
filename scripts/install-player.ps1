@@ -29,7 +29,7 @@ foreach ($entry in $manifest.files) {
     $path = Join-Path $root $entry.path
     if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.sha256) { throw "Release file failed verification: $($entry.path)" }
 }
-$required = @('tools/gt2game.exe','tools/openxr_loader.dll','tools/gt2install.exe','tools/gt2checks.exe','scripts/install-player.ps1','scripts/install.ps1','scripts/launch.ps1','scripts/existing-install.ps1','scripts/platform-tools.ps1','scripts/transfer-saves.ps1')
+$required = @('tools/gt2game.exe','tools/openxr_loader.dll','tools/gt2install.exe','tools/gt2checks.exe','recomplauncher.json','scripts/install-player.ps1','scripts/install.ps1','scripts/launch.ps1','scripts/existing-install.ps1','scripts/platform-tools.ps1','scripts/transfer-saves.ps1')
 if ($Target -eq 'Quest') { $required += @($apkName,'scripts/install-quest.ps1') }
 foreach ($requiredFile in $required) {
     if (!$seen.ContainsKey($requiredFile)) { throw "Required release file is missing from the manifest: $requiredFile" }
