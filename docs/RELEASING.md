@@ -5,7 +5,7 @@
 | Job | Release assets |
 |---|---|
 | macOS arm64 / x86_64 | `GT2-<version>-macos-<arch>.zip`, `.dmg`, release manifest |
-| Windows x64 | `GT2-<version>-windows-x64.msi` (installer) and `.zip` (portable game, tools and OpenXR loader) |
+| Windows x64 | `GT2-<version>-windows-x64.msi` (installer) and `.zip` (portable game, tools, OpenXR loader and `recomplauncher.json`) |
 | Linux x86_64 / arm64 | `GT2-<version>-linux-<arch>.zip` (game, disc importer and media tools) |
 | Quest / Android arm64 | `GT2-VR-<version>.apk` |
 | Browser / WebAssembly | `GT2-Web-<version>.zip` |

@@ -1,5 +1,6 @@
 [![Release binaries](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml/badge.svg)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml)
 [![Quiver Launcher](https://img.shields.io/badge/Quiver_Launcher-Get_it-00A0F8)](https://quiverlauncher.com/apps/gran-turismo-2-gran-turismo-2-pc-vr-browser)
+<a href="https://recomplauncher.com/game/gt-2-pc"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 # Gran Turismo 2 PC, VR & Browser
 
@@ -91,7 +92,11 @@ The technical gloves are from **VRMADA's UltimateXR**, under the **MIT License**
 | Linux x86_64 / arm64 binary | `GT2-<version>-linux-<arch>.zip` | Linux, flat screen |
 | Browser | `GT2-Web-<version>.zip`, or serve `web/` from a source kit | Browser, flat screen |
 
-The portable `GT2-<version>-windows-x64.zip` is an alternative to the MSI, and
+The portable `GT2-<version>-windows-x64.zip` is an alternative to the MSI. It
+also carries `recomplauncher.json`: RecompLauncher asks for your disc's `.cue`,
+extracts it into the game's `recompdata` folder and starts the game, and after an
+update it reuses that extract instead of asking for the disc again.
+
 `INSTALL-STEAMDECK.sh` adds the Steam Deck desktop shortcut. The Linux ZIP has no
 installer: extract it and run `bin/gt2launcher`; it uses the SDL2, GTK 3 and
 Vulkan libraries from your distribution, listed in the included `README.txt`.
