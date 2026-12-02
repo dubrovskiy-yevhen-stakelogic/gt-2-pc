@@ -100,13 +100,19 @@ inline int SceneryEntry(const gt2::Track& track, const gt2::TrackSceneryInstance
     if (!extended && instance.list < 32 && !(mask & (1u << instance.list))) return -1;
     const auto& lods = track.sceneryLods.at(instance.lodList);
     if (lods.empty()) return -1;
-    if (maxDetail) return HighestSceneryLod(track, lods);
+    const int authored = gt2::SceneryLodIndex(lods, lodMeasure);
+    if (maxDetail) {
+        // An empty first LOD is the authored "not drawn near" entry. Max detail must keep it instead of pulling the
+        // far-only replacement over the near model (e.g. Apricot's duplicate grandstand wall).
+        const auto& first = track.sceneryModels.at(lods[0].model);
+        if (authored == 0 && first.polygons.empty() && first.billboards.empty() && first.glows.empty()) return 0;
+        return HighestSceneryLod(track, lods);
+    }
     // The authored LOD ladder is the original culling behaviour. A Draw Distance only caps how far it may go; when it
     // reaches past the last threshold the instance keeps its farthest authored representation, never an upgraded one.
     // An empty first LOD is intentional: that instance supplies distant course geometry, already represented by the
     // road chunks. Skipping it resurrects lifted asphalt and simplified hills through barriers in stereo.
     if (extendedDistance < 0) return 0;
-    const int authored = gt2::SceneryLodIndex(lods, lodMeasure);
     if (authored >= 0) return authored;
     return extended ? FarthestSceneryLod(track, lods) : -1;
 }
