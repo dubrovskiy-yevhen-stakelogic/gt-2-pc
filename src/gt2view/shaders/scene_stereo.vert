@@ -96,9 +96,13 @@ void main() {
         float w = abs(p.w) > 1e-7 ? p.w : (p.w < 0.0 ? -1e-7 : 1e-7);
         gl_Position.z = (p.z / w) * gl_Position.w;
     }
-    // Ordering-table tier (flags bits 12-13, 0 = none): reversed Z, so a larger clip z is nearer. 2e-5 of the
-    // distance per tier (0.6 mm at 30 m) keeps coplanar decals above their surface and nothing else.
-    gl_Position.z *= 1.0 + float((inFlags >> 12) & 3u) * 2e-5;
+    // Ordering-table tier (flags bits 12-13, 0 = none): reversed Z, so a larger clip z is nearer. The course's 2e-5
+    // of the distance per tier (0.6 mm at 30 m) keeps coplanar decals above their surface and nothing else. A stock
+    // car's menu/showroom depth (z ~ 0.005) needs a larger step to beat interpolation between its separate quads
+    // (kCarNear, the HUD map bit, is set on the body and its reflection pass together).
+    const uint tier = (inFlags >> 12) & 3u;
+    const float tierStep = (inFlags & 524288u) != 0u ? 1e-4 : 2e-5;
+    gl_Position.z *= 1.0 + float(tier) * tierStep;
     // Flat course decals (kCourseDecal, model-only bit 31) get a fixed extra offset over the asphalt. External
     // textures reuse that bit for their mirror mask, so they keep their normal depth.
     if ((inFlags & 2147483648u) != 0u && (inFlags & 16u) == 0u) gl_Position.z *= 1.0005;

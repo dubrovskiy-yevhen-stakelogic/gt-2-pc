@@ -682,7 +682,7 @@ public:
             o.page = (slot * 64) | (kOwnRowsBase << 16);
             o.clut = uint32_t(v.rim ? kRimPalette : v.palette) * 16 | ((kCarClutRow + slot * 16) << 16);
             o.flags = (v.textured ? kTextured : 0u) | (v.rawTexture ? kRawTexture : 0u) | kCarPaint | (v.cullBack ? kCullBack : 0u) | // cullBack: wheel strips (car_mesh.h)
-                (uint32_t(v.nearTier) << kNearTierShift);
+                kCarNear | (uint32_t(v.nearTier) << kNearTierShift);
             if (std::getenv("GT2_DEBUG_CABIN") && wheelRanges[0][1] && vertices.size() >= wheelRanges[0][0]) {
                 o.flags=0;o.color[0]=0;o.color[1]=.45f;o.color[2]=1;
             }
@@ -1060,7 +1060,7 @@ public:
                 }
                 // The opaque pass biases this polygon by its authored bucket; the reflection must land at the same
                 // depth (its pipeline compares EQUAL) or it disappears behind the body it decorates.
-                if (!cockpit) o.flags |= uint32_t(gt2::CarNearTier(p.renderOrder)) << kNearTierShift;
+                if (!cockpit) o.flags |= kCarNear | (uint32_t(gt2::CarNearTier(p.renderOrder)) << kNearTierShift);
                 vertices.push_back(o);
             }
         }

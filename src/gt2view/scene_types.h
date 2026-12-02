@@ -68,6 +68,9 @@ constexpr uint32_t kHdUi = 1u << 17; // Offline enlarged indices; the palette st
 // "nearness" 0..3 (3 - ((word0 >> 27) & 3), the original's OT offset of 16 entries per step): coplanar decals are
 // drawn on top of the surface they lie on by a small relative depth offset (vertex shader).
 constexpr uint32_t kSemiTransparent = 1u << 10, kCullBack = 1u << 11, kNearTierShift = 12;
+// Stock car body and its reflection pass: the menu car's near depth scale needs a larger near-tier step than the
+// course (scene.vert). Shares the HUD map bit; the map has no near tier, and no other car path reads this bit.
+constexpr uint32_t kCarNear = 1u << 19;
 // A flat road decal (start/finish line, kerb, painted strip) lying on the asphalt. It gets a fixed extra depth
 // offset so a subpixel camera step cannot flip it against the road it is painted on.
 // Every flags bit already has an owner, so course draws use the two model-only bits (kModelMirrorMask,
