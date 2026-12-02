@@ -22,10 +22,13 @@ int main(int argc,char** argv){try{
    std::array<float,3> probe{};for(size_t k=0;k<3;++k)probe[k]=float(track.chunks.at(chunk).centre[k]/65536.);probe[1]+=.8f;assets.UpdatePaintProbe(probe);
    const float identity[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
    const std::array<std::array<float,3>,3> axes{{{1,0,0},{0,-1,0},{0,0,-1}}};assets.UpdateCarReflection(slot,identity,axes);
-   auto vp=View({-3.0f,1.7f,4.2f},35,-12);for(size_t col=0;col<4;++col){vp[col*4]*=1.8f;vp[col*4+1]*=1.8f;}StereoViews views;auto stereoVp=View({0,0,0},35,-12);
+   const bool rear=std::getenv("GT2_AUDIT_REAR")!=nullptr;
+   const std::array<float,3> eye=rear?std::array<float,3>{0,2.0f,3.5f}:std::array<float,3>{-3.0f,1.7f,4.2f};
+   const float yaw=rear?0.f:35.f,pitch=rear?-15.f:-12.f;
+   auto vp=View(eye,yaw,pitch);for(size_t col=0;col<4;++col){vp[col*4]*=1.8f;vp[col*4+1]*=1.8f;}StereoViews views;auto stereoVp=View({0,0,0},yaw,pitch);
    for(size_t col=0;col<4;++col){stereoVp[col*4]*=1.8f;stereoVp[col*4+1]*=1.8f;}
    for(int e=0;e<2;++e)std::copy(stereoVp.begin(),stereoVp.end(),views.worldVP[e]);renderer.SetStereoViews(views);
-   std::array<float,16> relative;std::copy_n(identity,16,relative.begin());relative[12]=3;relative[13]=-1.7f;relative[14]=-4.2f;
+   std::array<float,16> relative;std::copy_n(identity,16,relative.begin());for(size_t k=0;k<3;++k)relative[12+k]=-eye[k];
    std::array<std::vector<uint8_t>,2> frames;
    const std::string name=std::string(argv[a])+(player?"-player-":"-opponent-")+std::to_string(chunk);
    for(int on=0;on<2;++on){gt2::carReflections=on!=0;std::vector<DrawItem> draws;assets.AppendCarItems(draws,slot,stereo?relative.data():vp.data(),0,0);

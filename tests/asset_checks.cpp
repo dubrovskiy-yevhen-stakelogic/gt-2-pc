@@ -319,6 +319,16 @@ void Fixtures() {
     Require(extended==retailEntries,"original range preserves original entry flags");
     gt2view::ExtendTrackEntries(extended,visibility,{0,0,0},-1);
     Require(extended==std::vector<uint16_t>({0,1,2}),"entire course promotes all geometry without duplicates");
+    gt2::Track bounded;bounded.chunks.resize(2);
+    for(size_t i=0;i<2;++i) {
+        bounded.chunks[i].centre[0]=int32_t(i?600:100)*65536;
+        auto& box=bounded.chunks[i].bounds[0];const int32_t left=int32_t(i?400:600)*65536;
+        box.x={left,left+50*65536,left+50*65536,left};box.z={0,0,65536,65536};box.yHigh=65536;
+    }
+    std::vector<uint16_t> boundedEntries={0xc000};
+    gt2view::ExtendTrackEntries(boundedEntries,bounded,{0,0,0},500);
+    Require(boundedEntries==std::vector<uint16_t>({0xc000,1}),
+        "draw radius follows geometry bounds even when sorting centres lie outside them");
     Require(!gt2view::BeyondDrawDistance(400.0*400,500) && gt2view::BeyondDrawDistance(600.0*600,500),
         "a positive draw distance caps chunks and scenery beyond it");
     Require(!gt2view::BeyondDrawDistance(1e10,0) && !gt2view::BeyondDrawDistance(1e10,-1),
@@ -451,9 +461,14 @@ void Scan(const char* path, bool carsOnly=false) {
             std::vector<bool> drawn(track.chunks.size(),false);
             for(auto entry:entries) if((entry&0x3fff)<drawn.size() && (entry>>14)<=2) drawn[entry&0x3fff]=true;
             for(size_t ci=0;ci<track.chunks.size();++ci) {
-                double squared=0;
-                for(size_t axis=0;axis<3;++axis) {const double d=track.chunks[ci].centre[axis]/65536.0-eye[axis];squared+=d*d;}
-                if(squared<=500*500) Require(drawn[ci],p+": every in-range chunk draws geometry, including former lights-only entries");
+                if(drawn[ci]) continue;
+                // A chunk centre is a sorting anchor, not necessarily inside its
+                // geometry. Check actual road vertices against the draw radius.
+                for(const auto& vertex:track.chunks[ci].road.vertices) {
+                    const auto world=gt2::TrackVertexToWorld(track.chunks[ci],vertex);double squared=0;
+                    for(size_t axis=0;axis<3;++axis){const double d=world[axis]-eye[axis];squared+=d*d;}
+                    Require(squared>500*500,p+": in-range road geometry omitted in chunk "+std::to_string(ci));
+                }
             }
         }
         size_t replacedHere=0;

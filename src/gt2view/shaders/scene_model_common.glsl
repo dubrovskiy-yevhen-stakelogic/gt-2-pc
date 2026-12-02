@@ -24,6 +24,11 @@ vec3 cabinColor(vec3 color) {
 }
 #include "native_model_fragment.glsl"
 void shadeModel() {
+    if ((inFlags & 2048u)!=0u) {
+        uint mirror=(pc.options >> 6u) & 3u;
+        if (mirror==1u || mirror==3u) { if (gl_FrontFacing) discard; }
+        else if (mirror==0u && !gl_FrontFacing) discard;
+    }
     // Draw Distance: imported cars obey the same far clip as the course.
     if (pc.farClip > 0.0 && inScreen.z > pc.farClip) discard;
     // Mirror-mask car glass samples the rear-view target. The mirror source pass

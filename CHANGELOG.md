@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Cull the inward roof lining in exterior views of authored R32 cars, removing dark roof triangles while preserving the cockpit and paint reflections.
+- Check draw-distance coverage against road geometry instead of sorting centres, avoiding a false Pikes Peak audit failure.
+
 - Correct PC camera-space lighting and world-space paint reflections for GT4 cars; preserve sky reflection brightness and separate opaque body clearcoat from glazing.
 
 - Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
