@@ -392,6 +392,14 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
     // low-poly surfaces cross (the Lister's black hood liner). Cull every body face. Exact vertex-set
     // twins with opposite normals are the two sides of a zero-thickness panel; same-winding coincident
     // layers (reflection and decal duplicates) keep both faces, as they are not a two-sided panel.
+    auto faceNormal = [&](const CarPolygon& p) {
+        const CarVertex& a = lod.vertices[p.vertex[0]];
+        const CarVertex& b = lod.vertices[p.vertex[1]];
+        const CarVertex& c = lod.vertices[p.vertex[2]];
+        const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+        const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+        return std::array<double, 3>{uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
+    };
     std::vector<bool> cullFace(lod.polygons.size(), true);
     {
         std::unordered_map<uint64_t, std::vector<size_t>> coincident;
@@ -407,14 +415,6 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             for (uint8_t index : v) key = (key << 8) | index;
             coincident[key].push_back(i);
         }
-        auto faceNormal = [&](const CarPolygon& p) {
-            const CarVertex& a = lod.vertices[p.vertex[0]];
-            const CarVertex& b = lod.vertices[p.vertex[1]];
-            const CarVertex& c = lod.vertices[p.vertex[2]];
-            const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
-            const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-            return std::array<double, 3>{uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
-        };
         for (const auto& [key, group] : coincident) {
             (void)key;
             if (group.size() != 2) continue;
@@ -424,6 +424,13 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
         }
     }
 
+    // The console's ordering table draws the lamp lens over the body regardless of depth, but a
+    // depth-tested renderer hides the few low-LOD lenses modelled a couple of centimetres behind a
+    // panel (the Shelby Series 1 taillights). CLUT 14 is the car lamp palette (raw-textured polygons
+    // only): lift those faces out along their normal so they stay visible in front of it.
+    // shortcut: a fixed outset instead of measuring the covering panel; deepen it for a deeper lens.
+    constexpr double kLampOutset = 0.05; // metres
+    const double carCentreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
     for (size_t index = 0; index < lod.polygons.size(); index++) {
         const size_t source = opt.reverseDrawOrder ? lod.polygons.size() - 1 - index : index;
         const CarPolygon& p = lod.polygons[source];
@@ -431,10 +438,27 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
         static constexpr int kQuadRing[6] = {0, 1, 3, 1, 2, 3}; // the PS1's split: GPU slots (v0 v1 v3 v2) -> (v0 v1 v3) + (v1 v2 v3)
         static constexpr int kQuadStrip[6] = {0, 1, 2, 1, 3, 2};
         const int* order = !p.IsQuad() ? kTri : (opt.quadStripOrder ? kQuadStrip : kQuadRing);
+        double offset[3] = {0, 0, 0};
+        if (p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14) {
+            const auto normal = faceNormal(p);
+            const double length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+            if (length > 1e-9) {
+                const size_t corners = p.IsQuad() ? 4 : 3;
+                double cx = 0, cy = 0, cz = 0;
+                for (size_t i = 0; i < corners; i++) {
+                    const CarVertex& v = lod.vertices[p.vertex[i]];
+                    cx += v.x; cy += v.y; cz += v.z;
+                }
+                cx /= corners; cy /= corners; cz /= corners;
+                const double outward = normal[0] * cx + normal[1] * (cy - carCentreY) + normal[2] * cz;
+                const double sign = outward < 0 ? -kLampOutset / length : kLampOutset / length;
+                for (size_t axis = 0; axis < 3; axis++) offset[axis] = normal[axis] * sign;
+            }
+        }
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
-            out.push_back({{v.x * s, v.y * s, v.z * s},
+            out.push_back({{float(v.x * s + offset[0]), float(v.y * s + offset[1]), float(v.z * s + offset[2])},
                            {p.u[c] + 0.5f, p.v[c] + 0.5f},
                            {p.r / 255.0f, p.g / 255.0f, p.b / 255.0f},
                            p.palette,

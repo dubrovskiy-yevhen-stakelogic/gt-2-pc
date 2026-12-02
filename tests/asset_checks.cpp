@@ -131,6 +131,26 @@ void Fixtures() {
     Require(gt2::BuildCarMesh(lights, plain)[0].pos[0] == 0 && gt2::BuildCarMesh(lights, reversed)[0].pos[0] == 2,
         "reverse draw order puts the later lamp face under its earlier housing");
     {
+        gt2::CarModel lens;
+        lens.lods.resize(1);
+        lens.lods[0].scale = 28; // 1 metre per unit
+        lens.lods[0].vertices = {{0,0,0,0}, {1,0,0,0}, {1,1,0,0}, {0,1,0,0},
+                                 {0,0,2,0}, {1,0,2,0}, {1,1,2,0}, {0,1,2,0},
+                                 {0,0,1,0}, {1,0,1,0}, {1,1,1,0}, {0,1,1,0}};
+        gt2::CarPolygon panel, lamp, decal;
+        panel.primCode = lamp.primCode = decal.primCode = 0x2d; // textured quad with raw texels
+        panel.vertex = {0,1,2,3};
+        lamp.vertex = {4,5,6,7}; lamp.palette = 14;
+        decal.vertex = {8,9,10,11}; decal.palette = 13;
+        lens.lods[0].polygons = {panel, lamp, decal};
+        const auto mesh = gt2::BuildCarMesh(lens, plain);
+        bool lifted = true, otherKept = true;
+        for (size_t i = 6; i < 12; i++) lifted = lifted && std::abs(mesh[i].pos[2] - 2.05f) < 1e-5f;
+        for (size_t i = 12; i < 18; i++) otherKept = otherKept && mesh[i].pos[2] == 1;
+        Require(lifted && otherKept,
+            "a raw-texture lamp lens is lifted clear of the body panel behind it, without moving other texels");
+    }
+    {
         gt2::CarModel panel;
         panel.lods.resize(1);
         panel.lods[0].scale = 28; // 1 metre per unit
