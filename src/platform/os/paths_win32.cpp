@@ -2,6 +2,7 @@
 #include "platform/os/paths.h"
 
 #include <windows.h>
+#include <cstdlib>
 
 namespace gt2::os {
 
@@ -11,7 +12,11 @@ std::filesystem::path ExecutableDir() {
     return std::filesystem::path(path).parent_path();
 }
 
-std::filesystem::path DataRoot() { return ExecutableDir(); }
+std::filesystem::path DataRoot() {
+    // RecompLauncher: everything the game writes stays in its managed data folder.
+    if (const char* path = std::getenv("RECOMPLAUNCHER_DATA"); path && *path) return std::filesystem::absolute(path);
+    return ExecutableDir();
+}
 
 std::filesystem::path SavesDir() { return DataRoot() / "saves"; }
 
