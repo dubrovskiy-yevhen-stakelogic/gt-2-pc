@@ -62,7 +62,7 @@ bool ParseEngn(const std::vector<uint8_t>& d, Container* c, std::string* error) 
         const size_t end = start + AdpcmSampleEnd(d.data() + start, limit - start);
         if (end != limit) return Fail(error, "ENGN entry " + std::to_string(i) + " end flag before next sample");
         SampleRef s;
-        char name[8];
+        char name[16];
         std::snprintf(name, sizeof name, "%02u", i);
         s.name = name;
         s.offset = start;

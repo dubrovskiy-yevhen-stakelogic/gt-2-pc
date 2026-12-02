@@ -6,6 +6,7 @@
 #include "gt2formats/png_reader.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -94,6 +95,17 @@ int main() {
     } catch (const std::exception& e) {
         std::fprintf(stderr, "msaa_2d_audit skipped: %s\n", e.what());
         return 0; // no Vulkan 1.3 device on this machine
+    }
+    // The GitHub macOS runner's paravirtual GPU rejects scene-target views when a 1.3 device is forced onto the
+    // render-pass path (VK_ERROR_FEATURE_NOT_PRESENT from vkCreateImageView). The Vulkan 1.1/1.2 runs cover the same
+    // fallback path on that GPU; this forced mode is a developer override, so skip it there.
+    if (ForceRenderPassPath()) {
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(device->existing.physical, &properties);
+        if (std::strstr(properties.deviceName, "Paravirtual")) {
+            std::printf("msaa_2d_audit skipped: forced render passes on a 1.3 device are not supported by this paravirtual GPU\n");
+            return 0;
+        }
     }
     try {
         VkContext context(device->existing);

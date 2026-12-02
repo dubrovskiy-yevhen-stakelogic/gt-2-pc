@@ -23,7 +23,7 @@ inline uint32_t Abs(uint32_t a) { return FpuLt(a, 0) ? FpuNeg(a) : a; }
 constexpr uint32_t kOne = 0x3f800000u, kHalf = 0x3f000000u;
 constexpr uint32_t kLocked = 0x47bf67ffu, kOpen = 0xc7bf67ffu;   // +-99999.99
 
-uint32_t Rpm(const uint8_t* car) {
+[[maybe_unused]] uint32_t Rpm(const uint8_t* car) {
     return FpuCvtSW(static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(raw::Ld16(car, 0x5fe)))));
 }
 } // namespace
