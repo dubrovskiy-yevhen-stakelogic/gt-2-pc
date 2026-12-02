@@ -1,5 +1,5 @@
 [![Release binaries](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml/badge.svg)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml)
-[![Quiver Launcher](https://img.shields.io/badge/Quiver_Launcher-Get_it-00A0F8)](https://quiverlauncher.com/apps/gran-turismo-2-gran-turismo-2-pc-vr-browser)
+[![Quiver Launcher](https://img.shields.io/badge/Quiver_Launcher-Get_it-00A0F8)](https://quiverlauncher.com/apps/gran-turismo-2-gran-turismo-2-pc-vr-browser) [![RecompLauncher](https://img.shields.io/badge/RecompLauncher-Get_it-00A0F8)](https://recomplauncher.com/game/gt-2-pc)
 <a href="https://recomplauncher.com/game/gt-2-pc"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 # Gran Turismo 2 PC, VR & Browser
