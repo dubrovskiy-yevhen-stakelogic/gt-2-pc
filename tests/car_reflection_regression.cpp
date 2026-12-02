@@ -70,7 +70,7 @@ int main(int argc,char** argv){try{
         size_t badMirrors=0,mirrorTriangles=0;
         std::vector<DrawItem> disabled;assets.AppendSideMirrorItems(disabled,slot,identity,false);
         if(!disabled.empty())throw std::runtime_error("side mirror OFF submitted geometry: "+id);
-        if(gt4 && pack.HasNativeInterior(id)!=fit.nativeInterior)throw std::runtime_error("shop cockpit badge disagrees with loaded model: "+id);
+        if(gt4 && (pack.HasNativeInterior(id)||assets.HasAuthoredCar(slot))!=fit.nativeInterior)throw std::runtime_error("shop cockpit badge disagrees with loaded model: "+id);
         for(const auto& item:mirrors){const auto vertices=renderer.VerticesForAudit(item);mirrorTriangles+=vertices.size()/3;
             for(size_t i=0;i+2<vertices.size();i+=3){
                 std::array<std::array<float,3>,3> p;for(size_t j=0;j<3;++j)std::copy_n(vertices[i+j].pos,3,p[j].begin());
