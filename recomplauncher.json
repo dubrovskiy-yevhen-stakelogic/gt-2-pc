@@ -1,0 +1,34 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "dubrovskiy-yevhen-stakelogic/gt-2-pc",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your GT2 disc: pick the .cue file, with its .bin track beside it. USA or Europe, Arcade or Simulation.",
+      "help": "A complete 2352-byte/sector BIN/CUE dump. A 2048-byte ISO loses the music and video, so it is refused.",
+      "formats": [{ "type": "file", "extensions": ["cue"] }],
+      "check": { "ids": ["SCUS94455", "SCUS94488", "SCES02380", "SCES12380"] }
+    }
+  ],
+  "start": {
+    "program": ["tools/gt2game.exe"],
+    "args": ["--player", "--data-root", "{data}"]
+  },
+  "prepare": {
+    "program": ["tools/gt2install.exe"],
+    "args": ["prepare", "--game={input:game}", "--data-root={data}"],
+    "label": "Extracting your disc",
+    "done": ["{data}/.recomplauncher-prepared"],
+    "keeps_copy": true
+  },
+  "saves": ["{data}/saves"],
+  "folders": {
+    "game": [{ "path": "{data}" }],
+    "saves": [{ "path": "{data}/saves" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.1" } }
+  }
+}
