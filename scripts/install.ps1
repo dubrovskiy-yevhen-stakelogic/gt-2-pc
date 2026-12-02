@@ -82,7 +82,7 @@ if (!$NoBuild) {
 }
 $tool = Join-Path $build 'gt2install.exe'
 $game = Join-Path $build 'gt2game.exe'
-if (!(Test-Path $tool) -or !(Test-Path $game)) { throw 'Build outputs gt2game.exe and gt2install.exe are required.' }
+if (!(Test-Path -LiteralPath $tool) -or !(Test-Path -LiteralPath $game)) { throw 'Build outputs gt2game.exe and gt2install.exe are required.' }
 
 if (!$DiscImage -or $DiscImage.Count -eq 0) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -154,12 +154,12 @@ $backup = Join-Path $InstallDir ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'
 New-Item -ItemType Directory -Path $backup | Out-Null
 foreach ($item in $prepared) {
     $destination = Join-Path $InstallDir $item.Folder
-    if (Test-Path $destination) { Move-Item -LiteralPath $destination -Destination (Join-Path $backup $item.Folder) }
+    if (Test-Path -LiteralPath $destination) { Move-Item -LiteralPath $destination -Destination (Join-Path $backup $item.Folder) }
     Move-Item -LiteralPath $item.Data -Destination $destination
 }
-foreach ($name in @('gt2game.exe','gt2install.exe') + @(if (Test-Path (Join-Path $build 'openxr_loader.dll')) { 'openxr_loader.dll' })) {
+foreach ($name in @('gt2game.exe','gt2install.exe') + @(if (Test-Path -LiteralPath (Join-Path $build 'openxr_loader.dll')) { 'openxr_loader.dll' })) {
     $destination = Join-Path $InstallDir $name
-    if (Test-Path $destination) { Copy-Item -LiteralPath $destination -Destination (Join-Path $backup $name) }
+    if (Test-Path -LiteralPath $destination) { Copy-Item -LiteralPath $destination -Destination (Join-Path $backup $name) }
     Copy-Item -LiteralPath (Join-Path $build $name) -Destination $destination -Force
 }
 $launcher = @'
@@ -191,7 +191,7 @@ foreach ($mode in 'arcade','simulation','combined') {
             Move-Item -LiteralPath $path -Destination (Join-Path $backup $legacy)
         }
     }
-    if (Test-Path (Join-Path $InstallDir $mode)) {
+    if (Test-Path -LiteralPath (Join-Path $InstallDir $mode)) {
         New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir "saves\$mode") | Out-Null
     }
 }
