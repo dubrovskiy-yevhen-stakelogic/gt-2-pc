@@ -8,6 +8,7 @@
 - Use the non-affected Apricot grandstand's `tpage 29` concrete wall tile for the near grandstand wall instead of the terrain page it was sampling, which flickered against the far model. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
 - Add RecompLauncher support: the Windows, Linux and macOS packages carry `recomplauncher.json`, and `gt2install prepare` extracts the player's BIN/CUE into the game's managed `recompdata` folder with progress output, so RecompLauncher can set the game up in place and start it. ([#180](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/180))
 
+- Read the wheel shop's maker list and rim-dish table at the disc build's addresses, so European discs preview the selected wheel instead of the first wheel file. ([#165](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/165))
 - Count GT event starts, including map Demo/Test Run sessions, in Total Races and preserve the completed-race count in older saves.
 
 - Keep the `[R]` racing-modification marker in the post-race results and replay car names instead of stripping it from the car's catalogue name. ([#154](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/154))

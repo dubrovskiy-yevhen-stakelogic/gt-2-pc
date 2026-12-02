@@ -75,7 +75,7 @@ MenuWheelFiles LoadMenuWheelFiles(const GtfsVolume& vol, const GuestImage& exe);
 // not found; below -> lo = mid + 1, else hi = mid); not found -> base, i.e. the directory's FIRST file.
 // Returns the index into `files` (-1 = no wheel file: the car's own wheels).
 int MenuWheelFile(const MenuWheelFiles& files, uint32_t word);
-// The 0x80091A70 s16 entry `index` (the rim's dish; 0x8001AEF8 indexes it with the wheel row's colour byte unmasked).
+// The build's 0x80091A70 s16 entry `index` (the rim's dish; 0x8001AEF8 indexes it with the wheel row's colour byte unmasked).
 int16_t MenuWheelDish(const GuestImage& exe, int index);
 // A wheel TIM (4-bit, 48 x 48, CLUT 16 x 1): 0x800678E8(buffer, slot, 1) puts the image at ((slot & 15) * 64, (slot &
 // 16) * 16) = over the top-left 48 x 48 texels of the car's texture and the CLUT at (slot * 64, 224 + ...) = the rims'
