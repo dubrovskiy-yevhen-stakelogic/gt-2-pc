@@ -518,7 +518,8 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             }
         }
         const uint8_t nearTier = CarNearTier(p.renderOrder);
-        const std::array<double, 3> surface = CarPolygonOutset(lod, source, kCarSurfaceOutset);
+        const std::array<double, 3> surface = opt.surfaceOutset ? CarPolygonOutset(lod, source, kCarSurfaceOutset)
+                                                               : std::array<double, 3>{0, 0, 0};
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];

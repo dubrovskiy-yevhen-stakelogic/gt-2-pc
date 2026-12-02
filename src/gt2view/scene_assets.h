@@ -672,6 +672,7 @@ public:
         std::array<std::array<uint32_t, 2>, 4> wheelRanges{};
         meshOptions.wheelsAtOrigin = true;
         meshOptions.reverseDrawOrder = true; // lamps over their housings (car_mesh.h)
+        meshOptions.surfaceOutset = true;    // separate coplanar body layers in the renderer
         meshOptions.wheelCentres = &wheelCentres;
         meshOptions.wheelRanges = &wheelRanges;
         for (const CarMeshVertex& v : BuildCarMesh(model, meshOptions)) {
