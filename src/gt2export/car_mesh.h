@@ -30,6 +30,15 @@ inline uint8_t CarNearTier(uint8_t renderOrder) {
     return static_cast<uint8_t>(3u - (((renderOrder >> 1) & 0xFu) >> 2));
 }
 
+// A livery decal is a flat layer over a curved body panel. On the console the ordering table drew it after the panel
+// even where it dips a few millimetres inside; a depth buffer hides those parts. Returns one outward offset per LOD
+// polygon (car metres, zero for polygons that need none) that lifts a covered decal just clear of the panel.
+// Only textured layers authored nearer than a larger opaque polygon are moved; layers more than `maxCoverDepth`
+// inside are treated as intentionally hidden, and 1-2 texel strips are seams rather than livery. Render-only:
+// exports and cockpit fitting keep the source surfaces.
+// shortcut: 2 cm keeps buried interior geometry in place; widen it if a car's livery is authored farther inside.
+std::vector<std::array<float, 3>> CarDecalOutsets(const CarLod& lod, double maxCoverDepth = 0.02);
+
 // ---------------------------------------------------------------- wheels
 // The .cdo carries no wheel geometry: the game writes it into the model's runtime area (file + 0x40..0x867) at car
 // setup. US Simulation v1.2 (EXE SHA-1 3030aa27...), from our disassembly of the race overlay and the executable,
@@ -99,6 +108,8 @@ struct CarMeshOptions {
     // first, so of two coplanar faces (each lamp over its unlit housing) the earlier one in the file ends on top; a
     // depth-tested renderer where the last draw wins a tie needs the reverse order to keep the lamps visible.
     bool reverseDrawOrder = false;
+    // Renderer only: per-polygon outward offsets of the selected LOD (CarDecalOutsets). Null: source geometry.
+    const std::vector<std::array<float, 3>>* polygonOffsets = nullptr;
 };
 
 std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOptions& options);

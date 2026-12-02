@@ -20,6 +20,107 @@ double CarBodyMetresPerUnit(const CarLod& lod) {
     return std::ldexp(1.0, lod.scale - 16) / 4096.0;
 }
 
+std::vector<std::array<float, 3>> CarDecalOutsets(const CarLod& lod, double maxCoverDepth) {
+    using Vec = std::array<double, 3>;
+    std::vector<std::array<float, 3>> out(lod.polygons.size());
+    const double s = CarBodyMetresPerUnit(lod);
+    const double carCentreY = (lod.bbox[1] + lod.bbox[5]) * 0.5 * s; // frames are in metres
+    auto sub = [](const Vec& a, const Vec& b) { return Vec{a[0]-b[0], a[1]-b[1], a[2]-b[2]}; };
+    auto dot = [](const Vec& a, const Vec& b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; };
+    auto cross = [](const Vec& a, const Vec& b) { return Vec{a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]}; };
+    auto position = [&](uint8_t index) {
+        const auto& v = lod.vertices[index];
+        return Vec{v.x * s, v.y * s, v.z * s};
+    };
+    auto lampFace = [](const CarPolygon& p) {
+        return p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14;
+    };
+    struct Frame {
+        Vec centre, direction;
+        double area = 0;
+    };
+    std::vector<Frame> frames(lod.polygons.size());
+    for (size_t i = 0; i < lod.polygons.size(); i++) {
+        const CarPolygon& p = lod.polygons[i];
+        const size_t corners = p.IsQuad() ? 4 : 3;
+        std::array<Vec, 4> pt{};
+        for (size_t k = 0; k < corners; k++) pt[k] = position(p.vertex[k]);
+        Vec normal = cross(sub(pt[1], pt[0]), sub(pt[2], pt[0]));
+        double area = 0.5 * std::sqrt(dot(normal, normal));
+        if (p.IsQuad()) {
+            const Vec second = cross(sub(pt[2], pt[0]), sub(pt[3], pt[0]));
+            area += 0.5 * std::sqrt(dot(second, second));
+        }
+        for (size_t axis = 0; axis < 3; axis++) frames[i].centre[axis] = (pt[0][axis] + pt[1][axis] + pt[2][axis] + (p.IsQuad() ? pt[3][axis] : 0.0)) / double(corners);
+        const double length = std::sqrt(dot(normal, normal));
+        if (length > 1e-12) {
+            Vec direction{normal[0] / length, normal[1] / length, normal[2] / length};
+            const Vec relative{frames[i].centre[0], frames[i].centre[1] - carCentreY, frames[i].centre[2]};
+            if (dot(direction, relative) < -0.01) // a decal's own few millimetres do not flip its panel
+                for (double& v : direction) v = -v;
+            frames[i].direction = direction;
+        }
+        frames[i].area = area;
+    }
+    auto coveredDistance = [&](const Vec& origin, const Vec& direction, const CarPolygon& panel) {
+        double result = 0;
+        static constexpr size_t triangles[2][3] = {{0,1,3},{1,2,3}};
+        for (size_t tri = 0; tri < (panel.IsQuad() ? 2u : 1u); ++tri) {
+            const auto* indices = triangles[tri];
+            const auto a = position(panel.vertex[panel.IsQuad() ? indices[0] : 0]);
+            const auto b = position(panel.vertex[panel.IsQuad() ? indices[1] : 1]);
+            const auto c = position(panel.vertex[panel.IsQuad() ? indices[2] : 2]);
+            const auto e1 = sub(b,a), e2 = sub(c,a), h = cross(direction,e2);
+            const double det = dot(e1,h);
+            if (std::abs(det) < 1e-10) continue;
+            const auto delta = sub(origin,a), q = cross(delta,e1);
+            const double u = dot(delta,h)/det, v = dot(direction,q)/det;
+            const double distance = dot(e2,q)/det;
+            if (u >= -1e-6 && v >= -1e-6 && u+v <= 1.000001 && distance > 0 && distance <= maxCoverDepth)
+                result = std::max(result, distance);
+        }
+        return result;
+    };
+    for (size_t i = 0; i < lod.polygons.size(); i++) {
+        const CarPolygon& p = lod.polygons[i];
+        if (!p.IsTextured() || (p.primCode & CarPolygon::kCodeSemiTransparent) != 0 || lampFace(p)) continue;
+        const size_t corners = p.IsQuad() ? 4 : 3;
+        int u0 = 255, u1 = 0, v0 = 255, v1 = 0;
+        for (size_t k = 0; k < corners; k++) {
+            u0 = std::min(u0, int(p.u[k])); u1 = std::max(u1, int(p.u[k]));
+            v0 = std::min(v0, int(p.v[k])); v1 = std::max(v1, int(p.v[k]));
+        }
+        // A livery decal covers a real piece of the texture; 1-2 texel strips are seams and trim.
+        if (u1 - u0 < 2 || v1 - v0 < 2) continue;
+        std::array<Vec, 4> pt{};
+        for (size_t k = 0; k < corners; k++) pt[k] = position(p.vertex[k]);
+        std::array<Vec, 8> samples{};
+        size_t sampleCount = 0;
+        auto addTriangleSamples = [&](const Vec& a, const Vec& b, const Vec& c) {
+            const Vec centre{(a[0]+b[0]+c[0])/3.0, (a[1]+b[1]+c[1])/3.0, (a[2]+b[2]+c[2])/3.0};
+            samples[sampleCount++] = centre;
+            for (const Vec& v : {a, b, c})
+                samples[sampleCount++] = Vec{centre[0] + (v[0]-centre[0])*0.75, centre[1] + (v[1]-centre[1])*0.75, centre[2] + (v[2]-centre[2])*0.75};
+        };
+        addTriangleSamples(pt[0], pt[1], pt[2]);
+        if (p.IsQuad()) addTriangleSamples(pt[0], pt[2], pt[3]);
+        double cover = 0;
+        for (size_t j = 0; j < lod.polygons.size(); j++) {
+            const CarPolygon& panel = lod.polygons[j];
+            if (j == i || lampFace(panel) || (panel.primCode & CarPolygon::kCodeSemiTransparent) != 0) continue;
+            const bool authoredOnTop = panel.renderOrder > p.renderOrder || (panel.renderOrder == p.renderOrder && i < j);
+            if (!authoredOnTop || frames[j].area <= frames[i].area) continue;
+            for (size_t k = 0; k < sampleCount; k++) cover = std::max(cover, coveredDistance(samples[k], frames[i].direction, panel));
+            if (cover >= maxCoverDepth) break;
+        }
+        if (cover > 0) {
+            const double lift = cover + 0.001;
+            for (size_t axis = 0; axis < 3; axis++) out[i][axis] = float(frames[i].direction[axis] * lift);
+        }
+    }
+    return out;
+}
+
 std::array<WheelAxleDims, 2> DefaultWheelDims(const CarModel& model) { // 0x80061504
     std::array<WheelAxleDims, 2> d;
     d[0].radius = model.wheelRadiusFront;
@@ -486,6 +587,8 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
                     for (size_t axis = 0; axis < 3; axis++) offset[axis] = direction[axis] * (distance + .001);
             }
         }
+        if (opt.polygonOffsets && source < opt.polygonOffsets->size())
+            for (size_t axis = 0; axis < 3; axis++) offset[axis] += (*opt.polygonOffsets)[source][axis];
         const uint8_t nearTier = CarNearTier(p.renderOrder);
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];

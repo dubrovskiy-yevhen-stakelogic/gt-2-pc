@@ -201,6 +201,38 @@ void Fixtures() {
                 gt2::CarNearTier(10) > gt2::CarNearTier(17),
             "a coplanar decal keeps its nearer authored ordering-table bucket above its panel");
     }
+    {
+        gt2::CarModel covered;
+        covered.lods.resize(1);
+        covered.lods[0].scale = 17; // 2/4096 metre per unit
+        covered.lods[0].bbox = {-10, -10, -10, 0, 10, 1010, 10, 0};
+        covered.lods[0].vertices = {{0,0,0,0}, {2048,0,0,0}, {2048,2048,0,0}, {0,2048,0,0},
+                                    {512,512,-16,0}, {1536,512,-16,0}, {1536,1536,-16,0}, {512,1536,-16,0}};
+        gt2::CarPolygon panel, decal;
+        panel.primCode = decal.primCode = 0x2d;
+        panel.vertex = {0,1,2,3};
+        decal.vertex = {4,5,6,7};
+        panel.u = {0,8,8,0}; panel.v = {0,0,8,8};
+        decal.u = {16,24,24,16}; decal.v = {16,16,24,24};
+        panel.renderOrder = 16;
+        decal.renderOrder = 2;
+        covered.lods[0].polygons = {panel, decal};
+        // The decal is 7.8 mm inside the panel: the depth buffer would hide all of it.
+        const auto outsets = gt2::CarDecalOutsets(covered.lods[0]);
+        Require(outsets.size() == 2 && outsets[0][0] == 0 && outsets[0][2] == 0 &&
+                outsets[1][2] > 0.008f && outsets[1][2] < 0.010f,
+            "a covered livery decal is lifted just clear of the panel it lies on");
+        gt2::CarMeshOptions options;
+        options.wheels = false;
+        options.polygonOffsets = &outsets;
+        const auto mesh = gt2::BuildCarMesh(covered, options);
+        Require(mesh.size() == 12 && mesh[0].pos[2] == 0 && mesh[6].pos[2] > 0,
+            "the renderer moves the decal while the body panel keeps its source surface");
+        covered.lods[0].polygons[1].renderOrder = 20; // authored farther: meant to stay behind
+        const auto behind = gt2::CarDecalOutsets(covered.lods[0]);
+        Require(behind[1][0] == 0 && behind[1][1] == 0 && behind[1][2] == 0,
+            "a layer authored behind its panel is not lifted over it");
+    }
     // 30-degree bank; a shadow stored 0.4 m below the body must land 4 cm
     // above the ground, independent of the suspension's body-space height.
     float ground[16] = {0.8660254f,0.5f,0,0, -0.5f,0.8660254f,0,0, 0,0,1,0, 10,20,30,1};
