@@ -314,9 +314,7 @@ void VkSceneRenderer::UploadDecodedTextures() {
 namespace gt2view {
 void VkSceneRenderer::SetHandVertices(uint32_t offset, const std::vector<SceneVertex>& vertices) {
     if (uint64_t(offset) + vertices.size() > kVrDrivingVertexLimit) throw std::runtime_error("hand vertices exceed reserved range");
-    boundsCache_.Invalidate(kVrDrivingVertexBase+offset, uint32_t(vertices.size()));
-    WriteVertices(vertexBuffer_, kVrDrivingVertexBase + offset, uint32_t(vertices.size()), sizeof(SceneVertex),
-                  vertices.data());
+    SetVerticesRaw(kVrDrivingVertexBase + offset, vertices);
 }
 void VkSceneRenderer::UploadHandTexture(uint32_t width, uint32_t height, const uint32_t* rgba) {
     if (!width || !height || width > 2048 || height > 2048) throw std::runtime_error("invalid hand texture size");

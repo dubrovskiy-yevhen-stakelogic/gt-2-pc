@@ -14,6 +14,7 @@ void FrameProfilerLogChecks(Check check) {
     };
     gt2game::FrameProfilerLog log;
     gt2game::ProfilerFrame frame; frame.now = 10; frame.previousGpuMs = 7.5; frame.mirrorDraws = 43;
+    frame.previousEnvironmentGpuMs = 1.25; frame.previousMirrorGpuMs = 2.5; frame.foveationActive = 1; frame.dynamicRendering = 1;
     frame.cockpitMirror = 0; frame.cockpitMirrorScale = 25; frame.requestedMsaa = 8; frame.msaa = 4; frame.generatedMask = 65;
     gt2game::FrameProfiler stats;
     log.SetEnabled(false, root); log.Record(frame, stats);
@@ -26,8 +27,8 @@ void FrameProfilerLogChecks(Check check) {
     check(std::count(contents.begin(), contents.end(), '\n') == 3, "active log flushes within one second");
     check(contents.find("gpu_previous_ms") != std::string::npos && contents.find("7.500") != std::string::npos,
           "CSV identifies delayed GPU timing and records measured values");
-    check(contents.find("cockpit_mirror_enabled,cockpit_mirror_scale,msaa_requested,generated_mask\n") != std::string::npos &&
-          contents.find(",0,25,8,65\n") != std::string::npos,
+    check(contents.find("cockpit_mirror_enabled,cockpit_mirror_scale,msaa_requested,generated_mask,environment_gpu_previous_ms,mirror_gpu_previous_ms,foveation_active,dynamic_rendering\n") != std::string::npos &&
+          contents.find(",0,25,8,65,1.250,2.500,1,1\n") != std::string::npos,
           "CSV records cockpit mirror preferences separately from the HUD master setting");
     frame.now = 11.2; log.Record(frame, stats); log.SetEnabled(false);
     contents = read(first);

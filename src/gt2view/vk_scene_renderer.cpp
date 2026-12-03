@@ -4,6 +4,7 @@
 #include "gt2view/surface_format.h"
 #include "gt2view/paint_environment.h"
 #include "gt2view/title_view.h"
+#include "gt2view/menu_shader.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,9 @@ const uint32_t kModelDiffuseFragSpv[] =
     ;
 const uint32_t kModelGlassFragSpv[] =
 #include "scene_model_glass.frag.inc"
+    ;
+const uint32_t kControlsFragSpv[] =
+#include "scene_controls.frag.inc"
     ;
 const uint32_t kUiFragSpv[] =
 #include "scene_ui.frag.inc"
@@ -158,7 +162,7 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     timestampNs_ = properties.limits.timestampPeriod;
     if (timestampBits_) {
         VkQueryPoolCreateInfo query{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
-        query.queryType = VK_QUERY_TYPE_TIMESTAMP; query.queryCount = 4;
+        query.queryType = VK_QUERY_TYPE_TIMESTAMP; query.queryCount = 6;
         Check(vkCreateQueryPool(device_, &query, nullptr, &gpuQueries_), "vkCreateQueryPool");
     }
     VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -241,13 +245,16 @@ VkSceneRenderer::~VkSceneRenderer() {
     DestroyPipelineSet(stereoModelCullPipelines_);
     DestroyPipelineSet(cachedMenuPipelines_);
     DestroyPipelineSet(environmentPipelines_);
+    DestroyPipelineSet(stereoControlsPipelines_);
     DestroyPipelineSet(uiPipelines_);
+    DestroyPipelineSet(stereoUiPipelines_);
     DestroyPipelineSet(msaaPipelines_);
     DestroyPipelineSet(msaaModelPipelines_);DestroyPipelineSet(msaaModelCullPipelines_);
     DestroyPipelineSet(stereoPipelines_);
     DestroyPipelineSet(stereo2dPipelines_);
     DestroyPipelineSet(stereo2dCachedHudPipelines_);
     DestroyPipelineSet(cachedPipelines_);
+    DestroyPipelineSet(stereoCachedWorldPipelines_);
     DestroyPipelineSet(cachedHudPipelines_);
     DestroyStereoTarget();
     DestroyImage(mirrorColor_); DestroyImage(mirrorMsaa_); DestroyImage(mirrorMsaaDepth_); DestroyImage(mirrorDepth_);
@@ -554,11 +561,12 @@ void VkSceneRenderer::CreateOffscreen(VkExtent2D extent, VkFormat format) {
 void VkSceneRenderer::WaitFrame() {
     if (device_ && fence_) Check(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "vkWaitForFences");
     if (gpuQueryPending_) {
-        uint64_t ticks[4]{};
-        if (vkGetQueryPoolResults(device_, gpuQueries_, 0, 4, sizeof(ticks), ticks, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+        uint64_t ticks[6]{};
+        if (vkGetQueryPoolResults(device_, gpuQueries_, 0, 6, sizeof(ticks), ticks, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
             const uint64_t mask = timestampBits_ >= 64 ? ~uint64_t(0) : (uint64_t(1) << timestampBits_) - 1;
             gpuMs_ = double((ticks[1] - ticks[0]) & mask) * timestampNs_ / 1e6;
             environmentGpuMs_=double((ticks[3]-ticks[2]) & mask)*timestampNs_/1e6;
+            mirrorGpuMs_=double((ticks[5]-ticks[4]) & mask)*timestampNs_/1e6;
         }
         gpuQueryPending_ = false;
     }
@@ -819,11 +827,11 @@ void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[12]) {
     }
 }
 
-void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly) {
+void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly, bool controlsOnly) {
     const uint64_t key = uint64_t(stereo ? stereoFormat_ : colorFormat_) << 32 |
         uint64_t(samples) | uint64_t(stereo) << 8 | uint64_t(viewMask) << 9 |
         uint64_t(cachedOnly) << 13 | uint64_t(cachedHud) << 14 | uint64_t(modelOnly) << 15 |
-        uint64_t(uiOnly) << 16 | uint64_t(backCull) << 17 | uint64_t(environmentOnly) << 18 | uint64_t(worldOnly) << 19;
+        uint64_t(uiOnly) << 16 | uint64_t(backCull) << 17 | uint64_t(environmentOnly) << 18 | uint64_t(worldOnly) << 19 | uint64_t(controlsOnly) << 20;
     if (auto found = pipelineVariants_.find(key); found != pipelineVariants_.end()) {
         std::copy(found->second.begin(), found->second.end(), out); return;
     }
@@ -841,12 +849,12 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
     };
     VkShaderModule vs;
     if(environmentOnly)vs=makeModule(kEnvironmentVertSpv,sizeof(kEnvironmentVertSpv));
-    else if (cachedOnly && stereo) vs = viewMask ? makeModule(kCachedStereoMultiviewVertSpv, sizeof(kCachedStereoMultiviewVertSpv))
+    else if ((cachedOnly || controlsOnly) && stereo) vs = viewMask ? makeModule(kCachedStereoMultiviewVertSpv, sizeof(kCachedStereoMultiviewVertSpv))
                                  : makeModule(kCachedStereoVertSpv, sizeof(kCachedStereoVertSpv));
     else if (stereo) vs = viewMask ? makeModule(kStereoMultiviewVertSpv, sizeof(kStereoMultiviewVertSpv))
                                   : makeModule(kStereoVertSpv, sizeof(kStereoVertSpv));
     else vs = makeModule(kVertSpv, sizeof(kVertSpv));
-    VkShaderModule fs = uiOnly ? makeModule(kUiFragSpv, sizeof(kUiFragSpv)) : modelOnly ? makeModule(kModelFragSpv, sizeof(kModelFragSpv)) : cachedOnly ? makeModule(kCachedFragSpv, sizeof(kCachedFragSpv)) : makeModule(kFragSpv, sizeof(kFragSpv));
+    VkShaderModule fs = controlsOnly ? makeModule(kControlsFragSpv,sizeof(kControlsFragSpv)) : uiOnly ? makeModule(kUiFragSpv, sizeof(kUiFragSpv)) : modelOnly ? makeModule(kModelFragSpv, sizeof(kModelFragSpv)) : cachedOnly ? makeModule(kCachedFragSpv, sizeof(kCachedFragSpv)) : makeModule(kFragSpv, sizeof(kFragSpv));
     const VkShaderModule cachedBlendFs=cachedOnly ? makeModule(kCachedBlendFragSpv,sizeof(kCachedBlendFragSpv)) : VK_NULL_HANDLE;
     const VkShaderModule glassFs=modelOnly ? makeModule(kModelGlassFragSpv,sizeof(kModelGlassFragSpv)) : VK_NULL_HANDLE;
     const VkShaderModule diffuseFs=modelOnly ? makeModule(kModelDiffuseFragSpv,sizeof(kModelDiffuseFragSpv)) : VK_NULL_HANDLE;
@@ -860,9 +868,9 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = fs;
     stages[1].pName = "main";
-    const VkBool32 hudSpecialization = cachedHud;
-    const VkSpecializationMapEntry cacheEntry{0, 0, sizeof(VkBool32)};
-    const VkSpecializationInfo cacheInfo{1, &cacheEntry, sizeof(hudSpecialization), &hudSpecialization};
+    const VkBool32 cacheSpecialization[]{VkBool32(cachedHud), VkBool32(worldOnly)};
+    const VkSpecializationMapEntry cacheEntries[]{{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
+    const VkSpecializationInfo cacheInfo{2, cacheEntries, sizeof(cacheSpecialization), cacheSpecialization};
     const VkBool32 worldSpecialization = worldOnly;
     const VkSpecializationMapEntry worldEntry{1, 0, sizeof(VkBool32)};
     const VkSpecializationInfo worldInfo{1, &worldEntry, sizeof(worldSpecialization), &worldSpecialization};
@@ -1035,7 +1043,8 @@ void VkSceneRenderer::WriteBuffer(Buffer& buffer, size_t offset, const void* dat
     if (deferUploads_) {
         if (pendingWriteCount_ == pendingWrites_.size()) pendingWrites_.emplace_back();
         auto& write = pendingWrites_[pendingWriteCount_++];
-        write.buffer = &buffer; write.offset = offset; write.bytes.resize(bytes);
+        write.buffer = &buffer; write.offset = offset; write.elementSize = 0;
+        write.first = 0; write.count = 0; write.bytes.resize(bytes);
         std::memcpy(write.bytes.data(), data, bytes);
     } else {
         WaitFrame();
@@ -1216,6 +1225,8 @@ void VkSceneRenderer::FlushFrameUploads() {
         const auto& write = pendingWrites_[i];
         const size_t offset = write.elementSize ? size_t(ResolveVertex(write.first, write.count)) * write.elementSize
                                                 : write.offset;
+        if(offset>write.buffer->size || write.bytes.size()>write.buffer->size-offset)
+            throw std::runtime_error("deferred upload exceeds destination buffer");
         std::memcpy(static_cast<uint8_t*>(write.buffer->mapped) + offset, write.bytes.data(), write.bytes.size());
     }
     pendingWriteCount_ = 0;
@@ -1290,6 +1301,11 @@ void VkSceneRenderer::SetVerticesRaw(uint32_t first, const std::vector<SceneVert
     for(auto it=generatedWorldRanges_.begin();it!=generatedWorldRanges_.end();) {
         const uint32_t start=uint32_t(it->first>>32),count=uint32_t(it->first);
         if(uint64_t(first)<uint64_t(start)+count && uint64_t(start)<uint64_t(first)+vertices.size())it=generatedWorldRanges_.erase(it);
+        else ++it;
+    }
+    for(auto it=controlsRanges_.begin();it!=controlsRanges_.end();) {
+        const uint32_t start=uint32_t(it->first>>32),count=uint32_t(it->first);
+        if(uint64_t(first)<uint64_t(start)+count && uint64_t(start)<uint64_t(first)+vertices.size())it=controlsRanges_.erase(it);
         else ++it;
     }
     for(auto it=modelRanges_.begin();it!=modelRanges_.end();) {
@@ -1421,7 +1437,7 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     Check(vkBeginCommandBuffer(cmd_, &bi), "vkBeginCommandBuffer");
     if(gpuQueries_){
-        vkCmdResetQueryPool(cmd_,gpuQueries_,0,4);
+        vkCmdResetQueryPool(cmd_,gpuQueries_,0,6);
         vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,gpuQueries_,0);
     }
     UploadHandImage();
@@ -1432,7 +1448,9 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,gpuQueries_,2);
     RecordNativeEnvironment();
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,3);
+    if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,4);
     RecordMirrorPass(items, sceneItems);
+    if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,5);
     if (menuCarActive_) RecordMenuCarPass(items);
     sceneItems = std::min(sceneItems, items.size());
     if (sceneItems > 0 && sceneTargets_) {
@@ -1855,14 +1873,17 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         if(!mirrorCar && item.blend==kBlendAlpha && NativeBlendWritesDepth(vertexFlags_.at(item.firstVertex)))which=5u;
         // Palette-indexed HD UI uses the same equations in a small shader.
         // Mixing its contour path with the general model shader can hang Adreno.
-        // Restrict this pipeline to mono UI ranges and compatible vertex flags.
-        bool uiOnly=!recordStereo_ && !recordMirror_ && pipelines==pipelines_ && i>=sceneItems &&
+        // Restrict this pipeline to UI ranges and compatible vertex flags.
+        const bool monoUi=!recordStereo_ && !recordMirror_ && pipelines==pipelines_ && i>=sceneItems &&
             item.firstVertex>=TitleView::kVertexBase &&
-            uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(TitleView::kVertexBase)+TitleView::kVertexLimit &&
-            !std::getenv("GT2_AUDIT_GENERAL_UI_SHADER");
-        constexpr uint32_t uiFlags=kTextured|kRawTexture|kOverlay|kSemiTransparent|kCullBack|(3u<<kNearTierShift)|
-            kIntegerModulate|kClampTextureRect|kHdUi|kSmoothUi|kUiMap|kReconstructedUi|kNearestUi|(3u<<8);
-        if(uiOnly)for(uint32_t v=0;v<item.vertexCount;++v)if(vertexFlags_.at(size_t(item.firstVertex)+v) & ~uiFlags){uiOnly=false;break;}
+            uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(TitleView::kVertexBase)+TitleView::kVertexLimit;
+        const bool stereoUi=recordStereo_ && recordStereo2D_ && !recordMirror_ && i>=sceneItems &&
+            item.space==kSpaceScreen && uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices;
+        bool uiOnly=(monoUi || stereoUi) && !std::getenv("GT2_AUDIT_GENERAL_UI_SHADER");
+        if(uiOnly)for(uint32_t v=0;v<item.vertexCount;++v){
+            const auto flags=vertexFlags_.at(size_t(item.firstVertex)+v);
+            if(!SupportsMenuShader(flags) || (stereoUi && (flags & kNearestUi))){uiOnly=false;break;}
+        }
         // Generated world materials use the general shader, but must retain the
         // same peripheral shading rate as original track textures. Never apply
         // this to screen UI, mirrors, or mixed model ranges.
@@ -1876,16 +1897,38 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
                 constexpr uint32_t allowed=kTextured|kRawTexture|kCarPaint|kExternalTexture|
                     (3u<<8)|kSemiTransparent|kCullBack|(3u<<kNearTierShift)|
                     kGeneratedMipTexture|kClampTextureRect|kModelClampU|kModelClampV;
-                if((flags & ~allowed) || ((flags & kExternalTexture) && !(flags & kGeneratedMipTexture))) {
+                // Original course decal/filter markers share bits with native glass.
+                // They remain course-only when no external image is bound.
+                const uint32_t materialFlags=(flags & kExternalTexture)?flags:flags & ~(kCourseDecal|kCourseSoft);
+                if((materialFlags & ~allowed) || ((flags & kExternalTexture) && !(flags & kGeneratedMipTexture))) {
                     found->second=false;break;
                 }
             }
             generatedWorld=found->second;
         }
+        const bool controlsRange=item.firstVertex>=kVrDrivingVertexBase &&
+            uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(kVrDrivingVertexBase)+kVrDrivingVertexLimit;
+        const bool cabinRange=item.firstVertex>=kCockpitVertexBase &&
+            uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(kCockpitVertexBase)+kCockpitVertexLimit;
+        bool controlsOnly=false;
+        if(recordStereo_ && !recordStereo2D_ && !recordMirror_ && !hud &&
+           (controlsRange || cabinRange) &&
+           !std::getenv("GT2_AUDIT_GENERAL_CONTROLS")) {
+            const uint64_t range=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
+            auto [found,added]=controlsRanges_.try_emplace(range,true);
+            if(added)for(uint32_t v=0;v<item.vertexCount;++v){
+                const auto flags=vertexFlags_.at(size_t(item.firstVertex)+v);
+                constexpr uint32_t allowed=kTextured|kExternalTexture|kHandTexture|kModelClampU|kModelClampV;
+                if((flags&~allowed) || ((flags&kTextured) && !(flags&(kHandTexture|kExternalTexture)))){found->second=false;break;}
+            }
+            controlsOnly=found->second;
+        }
+        const bool cachedWorld = generatedWorld && cached && !std::getenv("GT2_AUDIT_GENERAL_CACHED_WORLD");
+        if (cachedWorld) ++cachedWorldDraws_;
         const bool hardwareCull=(item.brakeLit & 0x80000000u)!=0 && !(recordMirror_ && item.firstVertex >= kModelSetVertexBase);
-        const uint32_t pipelineKey = (modelCoverage?256u:0u)+(hardwareCull?128u:0u)+which + (generatedWorld && !cached ? 96 : uiOnly ? 80 : modelOnly ? 64 : cachedMenu ? 48 : cached ? (hud ? 32 : 16) : 0);
+        const uint32_t pipelineKey = (controlsOnly?1024u:0u)+(cachedWorld?512u:0u)+(modelCoverage?256u:0u)+(hardwareCull?128u:0u)+which + (generatedWorld && !cached ? 96 : uiOnly ? 80 : modelOnly ? 64 : cachedMenu ? 48 : cached ? (hud ? 32 : 16) : 0);
         if (pipelineKey != boundPipeline) {
-            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? uiPipelines_[which] : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, controlsOnly ? stereoControlsPipelines_[which] : cachedWorld ? stereoCachedWorldPipelines_[which] : generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? (recordStereo_ ? stereoUiPipelines_[which] : uiPipelines_[which]) : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);
             const float k = modelCoverage ? 0.f : which == 0 ? 0.5f : 0.25f;
             const float constants[4] = {k, k, k, 1.0f};
             vkCmdSetBlendConstants(cmd_, constants);
@@ -2445,15 +2488,21 @@ void VkSceneRenderer::CreateStereoTarget(VkExtent2D extent, VkFormat format, boo
     DestroyPipelineSet(cachedHudPipelines_);
     CreatePipelineSet(stereoSamples_, stereoPipelines_, true, multiview ? 0x3u : 0u);
     CreatePipelineSet(stereoSamples_, stereoWorldPipelines_, true, multiview ? 0x3u : 0u, false,false,false,false,false,false,true);
+    DestroyPipelineSet(stereoControlsPipelines_);
+    CreatePipelineSet(stereoSamples_,stereoControlsPipelines_,true,multiview?0x3u:0u,false,false,false,false,false,false,false,true);
     DestroyPipelineSet(stereo2dPipelines_);
     DestroyPipelineSet(stereo2dCachedHudPipelines_);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereo2dPipelines_, true, multiview ? 0x3u : 0u);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereo2dCachedHudPipelines_, true, multiview ? 0x3u : 0u, true, true);
+    DestroyPipelineSet(stereoUiPipelines_);
+    CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereoUiPipelines_, true, multiview ? 0x3u : 0u, false, false, false, true);
     DestroyPipelineSet(stereoModelPipelines_);
     DestroyPipelineSet(stereoModelCullPipelines_);
     CreatePipelineSet(stereoSamples_, stereoModelPipelines_, true, multiview ? 0x3u : 0u, false, false, true);
     CreatePipelineSet(stereoSamples_,stereoModelCullPipelines_,true,multiview?0x3u:0u,false,false,true,false,true);
     CreatePipelineSet(stereoSamples_, cachedPipelines_, true, multiview ? 0x3u : 0u, true);
+    DestroyPipelineSet(stereoCachedWorldPipelines_);
+    CreatePipelineSet(stereoSamples_, stereoCachedWorldPipelines_, true, multiview ? 0x3u : 0u, true,false,false,false,false,false,true);
     CreatePipelineSet(stereoSamples_, cachedHudPipelines_, true, multiview ? 0x3u : 0u, true, true);
     stereoReady_ = true;
 }
@@ -2570,13 +2619,15 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     UploadDecodedTextures();
     UploadRateImage();
     if (gpuQueries_) {
-        vkCmdResetQueryPool(cmd_, gpuQueries_, 0, 4);
+        vkCmdResetQueryPool(cmd_, gpuQueries_, 0, 6);
         vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, gpuQueries_, 0);
     }
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,gpuQueries_,2);
     RecordNativeEnvironment();
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,3);
+    if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,4);
     RecordMirrorPass(items, sceneItems);
+    if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,5);
     Transition(cmd_, colorTarget.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 2);
     if (stereoMsaa_.image)

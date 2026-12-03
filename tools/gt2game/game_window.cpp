@@ -307,6 +307,8 @@ void GameWindow::DrawFrame(const std::vector<gt2view::DrawItem>& items, size_t s
     // Copy paths may wait for this frame in EndRenderFrame. Capture the prior
     // submission's timestamp before that wait so the CSV column keeps one meaning.
     const double previousGpuMs = wasStereo ? backend_->Renderer().GpuMilliseconds() : -1;
+    const double previousEnvironmentGpuMs = wasStereo ? backend_->Renderer().EnvironmentGpuMilliseconds() : -1;
+    const double previousMirrorGpuMs = wasStereo ? backend_->Renderer().MirrorGpuMilliseconds() : -1;
     backend_->EndRenderFrame();
     const auto ended = Clock::now();
     if (!wasStereo && ended-start > std::chrono::milliseconds(100)) {
@@ -326,6 +328,10 @@ void GameWindow::DrawFrame(const std::vector<gt2view::DrawItem>& items, size_t s
         f.submitMs = std::chrono::duration<double,std::milli>(submitted-start).count();
         f.endMs = std::chrono::duration<double,std::milli>(ended-submitted).count();
         f.previousGpuMs = previousGpuMs;
+        f.previousEnvironmentGpuMs = previousEnvironmentGpuMs;
+        f.previousMirrorGpuMs = previousMirrorGpuMs;
+        f.foveationActive = wasStereo && renderer.FoveationActive();
+        f.dynamicRendering = renderer.UsesDynamicRendering();
         f.draws = unsigned(items.size()); f.sceneDraws = unsigned(sceneItems);
         for (const auto& item : items) {
             f.vertices += item.vertexCount;

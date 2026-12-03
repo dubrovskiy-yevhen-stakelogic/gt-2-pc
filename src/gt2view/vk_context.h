@@ -60,6 +60,15 @@ inline bool HasDeviceExtension(VkPhysicalDevice physical, const char* name) {
     return false;
 }
 
+inline bool DynamicRenderingExtensionAvailable(VkPhysicalDevice physical, uint32_t apiVersion) {
+    if(apiVersion<VK_API_VERSION_1_2 || !HasDeviceExtension(physical,VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME))return false;
+    VkPhysicalDeviceDynamicRenderingFeatures dynamic{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+    VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    features.pNext=&dynamic;
+    vkGetPhysicalDeviceFeatures2(physical,&features);
+    return dynamic.dynamicRendering==VK_TRUE;
+}
+
 // vkCreateRenderPass2 is core in 1.2 and VK_KHR_create_renderpass2 on 1.1: the foveation render pass needs it because
 // a fragment shading rate attachment can only be declared in VkSubpassDescription2.
 inline bool RenderPass2Available(uint32_t apiVersion, bool extension) {

@@ -53,12 +53,19 @@ struct Device {
         VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         queue.queueFamilyIndex = existing.queueFamily; queue.queueCount = 1; queue.pQueuePriorities = &priority;
         VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES}; v13.dynamicRendering = VK_TRUE;
+        const bool dynamicExtension=app.apiVersion==VK_API_VERSION_1_2 && std::getenv("GT2_TEST_VK_DYNAMIC_KHR");
+        if(dynamicExtension && !gt2view::DynamicRenderingExtensionAvailable(existing.physical,app.apiVersion))
+            throw std::runtime_error("dynamic rendering extension unavailable");
+        VkPhysicalDeviceDynamicRenderingFeatures dynamic{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+        dynamic.dynamicRendering=VK_TRUE;
         VkPhysicalDeviceMultiviewFeatures multiview{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES};
         multiview.multiview = VK_TRUE;
         if (app.apiVersion >= VK_API_VERSION_1_3) multiview.pNext = &v13;
+        else if(dynamicExtension)multiview.pNext=&dynamic;
         VkPhysicalDeviceFragmentShadingRateFeaturesKHR rate{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
-        existing.shadingRate = app.apiVersion >= VK_API_VERSION_1_3 && gt2view::ShadingRateFeatures(existing.physical, rate);
+        existing.shadingRate = (app.apiVersion >= VK_API_VERSION_1_3 || dynamicExtension) && gt2view::ShadingRateFeatures(existing.physical, rate);
         if (existing.shadingRate) v13.pNext = &rate;
+        if(existing.shadingRate && dynamicExtension)dynamic.pNext=&rate;
         VkPhysicalDeviceFeatures supported{},features{};
         vkGetPhysicalDeviceFeatures(existing.physical,&supported);
         features.textureCompressionASTC_LDR=supported.textureCompressionASTC_LDR;
@@ -67,6 +74,7 @@ struct Device {
         device.pEnabledFeatures=&features;
         device.pNext = &multiview; device.queueCreateInfoCount = 1; device.pQueueCreateInfos = &queue;
         std::vector<const char*> deviceExtensions;
+        if(dynamicExtension)deviceExtensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
         uint32_t deviceExtensionCount = 0;
         Check(vkEnumerateDeviceExtensionProperties(existing.physical, nullptr, &deviceExtensionCount, nullptr));
         std::vector<VkExtensionProperties> availableDeviceExtensions(deviceExtensionCount);
@@ -80,7 +88,7 @@ struct Device {
         if (existing.shadingRate) v13.pNext = &rate;
         Check(vkCreateDevice(existing.physical, &device, nullptr, &existing.device));
         vkGetDeviceQueue(existing.device, existing.queueFamily, 0, &existing.queue);
-        existing.dynamicRendering = app.apiVersion >= VK_API_VERSION_1_3;
+        existing.dynamicRendering = app.apiVersion >= VK_API_VERSION_1_3 || dynamicExtension;
         existing.multiview = true;
     }
     ~Device() {

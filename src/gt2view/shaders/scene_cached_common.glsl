@@ -1,5 +1,6 @@
 // Fully cached draws. External, overlay and uncached materials use scene.frag.
 layout(constant_id = 0) const bool cachedHud = false;
+layout(constant_id = 1) const bool cachedWorld = false;
 layout(push_constant) uniform Push {
     mat4 mvp; uint paint; uint brakeLit; uint stpPass; uint options;
     uint space; uint eye; int vertexBias; float farClip; vec4 hudClip;
@@ -43,6 +44,7 @@ vec3 modelColor(vec3 base,vec3 color) {
 void shadeScene() {
     // Draw Distance: the same far clip in the main views, split screen and the rear-view mirror.
     if (pc.farClip > 0.0 && inScreen.z > pc.farClip) discard;
+    if (!cachedWorld) {
     // Mirror-mask car glass samples the rear-view target. The mirror source pass
     // cannot sample itself, so draw those surfaces dark instead of the HUD image.
     if (((pc.options >> 6u) & 3u) >= 2u && (inFlags & 2097152u) != 0u) { outColor = vec4(.02, .025, .03, 1); return; }
@@ -88,6 +90,7 @@ void shadeScene() {
         outColor = vec4(texture(handAlbedo, inTexel).rgb * inColor, 1.0);
         return;
     }
+    }
     if (cachedHud && pc.hudClip.z > pc.hudClip.x && (any(lessThan(inScreen.xy / inScreen.z, pc.hudClip.xy)) || any(greaterThan(inScreen.xy / inScreen.z, pc.hudClip.zw)))) discard;
     if ((inFlags & 2048u) != 0u) {
         if (((pc.options >> 6u) & 3u) == 1u || ((pc.options >> 6u) & 3u) == 3u) { if (gl_FrontFacing) discard; }
@@ -98,7 +101,7 @@ void shadeScene() {
     vec3 color = affine ? inColorAffine : inColor;
     if ((inFlags & 1u) == 0u) {
         if (pc.stpPass == 1u) discard;
-        outColor = vec4(cabinColor(color), 1); return;
+        outColor = vec4(cachedWorld ? color : cabinColor(color), 1); return;
     }
     if ((pc.options & 1u) != 0u && sampleMip(uv, color, outColor)) return;
     int layer = int((inCache & 65535u) - 1u);

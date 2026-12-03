@@ -45,7 +45,19 @@ Frame Render(VkSceneRenderer& renderer, const std::vector<DrawItem>& items, size
     options.msaa = samples;
     renderer.SetOptions(options);
     renderer.CreateStereoTarget(extent, VK_FORMAT_R8G8B8A8_UNORM, multiview);
+#ifdef _WIN32
+    _putenv_s("GT2_AUDIT_GENERAL_UI_SHADER","1");
+#else
+    setenv("GT2_AUDIT_GENERAL_UI_SHADER","1",1);
+#endif
+    const auto baseline=renderer.CaptureStereoForAudit(items,sceneItems);
+#ifdef _WIN32
+    _putenv_s("GT2_AUDIT_GENERAL_UI_SHADER","");
+#else
+    unsetenv("GT2_AUDIT_GENERAL_UI_SHADER");
+#endif
     const auto both = renderer.CaptureStereoForAudit(items, sceneItems);
+    if(baseline!=both)throw std::runtime_error("compact stereo UI differs from general shader");
     Frame f;
     f.width = extent.width; f.height = extent.height;
     f.eye = both;
@@ -250,6 +262,21 @@ int main() {
         renderer.CreateStereoTarget(extent, VK_FORMAT_R8G8B8A8_UNORM, true);
         if (renderer.StereoImage() != target || renderer.CachedPipelineVariantsForAudit() != variants)
             throw std::runtime_error("unchanged target or texture filter recreated stereo resources");
+        std::vector<uint16_t> palette(1024);
+        palette[1]=0x7fff;palette[2]=0x801f;
+        renderer.UploadVram(1,1,palette.data());
+        std::vector<uint32_t> indexed(1024*1024/2,0x01020100u);
+        renderer.UploadExternalTexture(0,uint32_t(indexed.size()),indexed.data());
+        auto textured=vertices;
+        for(auto flags:{kTextured|kHdUi,kTextured|kHdUi|kSmoothUi,kTextured|kHdUi|kReconstructedUi}){
+            for(size_t v=9;v<12;++v){
+                textured[v].flags=flags;textured[v].page=0;textured[v].clut=1u<<16;
+                textured[v].texel[0]=v==9?0.f:7.f;textured[v].texel[1]=v==11?7.f:0.f;
+            }
+            renderer.SetVerticesForAudit(0,textured);
+            for(bool multiview:{false,true})Render(renderer,items,2,extent,2,multiview);
+        }
+        std::puts("PASS: indexed, smooth and contour HUD match the general shader in both eyes");
         std::puts("PASS: repeated MSAA switches reuse pipelines; texture filtering retains stereo targets");
         std::puts("PASS: menu-car clipping follows the HUD plane in both stereo modes at 1x/4x/8x");
         std::puts("PASS: MSAA affects the 3D scene and leaves the 2D HUD untouched");

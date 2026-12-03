@@ -5,7 +5,7 @@ find_program(GT2_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED NO_CMAKE_FIND
 set(GT2VK_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${GT2VK_SHADER_DIR}")
 set(GT2VK_SHADER_OUTPUTS)
-foreach(shader scene.vert scene_environment.vert scene.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag)
+foreach(shader scene.vert scene_environment.vert scene.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag scene_controls.frag)
   set(out "${GT2VK_SHADER_DIR}/${shader}.inc")
   add_custom_command(OUTPUT "${out}" COMMAND "${GT2_GLSLC}" -O -mfmt=c -o "${out}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_model_common.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/texture_mips.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_cached_common.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/paint_clearcoat.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/authored_glass.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_vertex.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/scene_vertex_layout.h" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_fragment.glsl" VERBATIM)
@@ -64,3 +64,6 @@ target_link_libraries(gt2paintdepthaudit PRIVATE gt2vk)
 add_executable(gt2gpuwaitaudit tests/gpu_wait_audit.cpp)
 target_link_libraries(gt2gpuwaitaudit PRIVATE gt2vk)
 target_link_options(gt2gpuwaitaudit PRIVATE "-Wl,--wrap=vkWaitForFences" "-Wl,--wrap=vkResetCommandBuffer")
+
+add_executable(gt2coursebench EXCLUDE_FROM_ALL tests/course_gpu_bench.cpp)
+target_link_libraries(gt2coursebench PRIVATE gt2vk gt2formats)
