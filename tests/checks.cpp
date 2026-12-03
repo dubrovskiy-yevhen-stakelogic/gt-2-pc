@@ -34,6 +34,7 @@
 #include "game/shell/title_options.h"
 #include "gt2formats/save_ids.h"
 #include "gt2formats/dataset.h"
+#include "gt2formats/generated_world.h"
 #include "gt2formats/units.h"
 #include "gt2formats/arcade_menu_data.h"
 #include "game/shell/title_screens.h"
@@ -737,6 +738,19 @@ int main(int argc, char** argv) {
             Check(gt2::DatasetSuffix("0123456789abcdef") == "01234567", "unknown tables get their own suffix");
             Check(gt2::InstallFolder("simulation", "") == "simulation" && gt2::InstallFolder("combined", "aspec") == "combined-aspec",
                   "install folders carry the suffix");
+        }
+        { // a modified dataset's install folder reuses its retail mode's HD texture pack
+            const auto folder = std::filesystem::temp_directory_path() / "gt2-texture-pack-test";
+            std::filesystem::remove_all(folder);
+            std::filesystem::create_directories(folder / "textures" / "simulation");
+            std::filesystem::create_directories(folder / "simulation-aspec");
+            gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
+            Check(gt2::generated::root == folder / "textures" / "simulation", "A-Spec uses the simulation HD pack");
+            std::filesystem::create_directories(folder / "textures" / "simulation-aspec");
+            gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
+            Check(gt2::generated::root == folder / "textures" / "simulation-aspec", "a dataset-specific HD pack wins");
+            gt2::generated::root.clear();
+            Check(std::filesystem::remove_all(folder) > 0, "texture pack test folders removed");
         }
         { // card file names come from the disc's executable (GT2+ appends 7C so both games coexist)
             gt2::GuestImage exe;
