@@ -178,6 +178,10 @@ int main() {
     Check(board.count[0] == 16 && board.car[0][15] == 15 && board.times[0][15] == 1015);
     Check(gt2::shell::ValidOpponentCount(16) == 5);
     Check(gt2::shell::StepOpponentCount(5, -1) == 15);
+    Check(gt2::shell::ValidLapsMultiplier(2) == 2 && gt2::shell::ValidLapsMultiplier(8) == 8 && gt2::shell::ValidLapsMultiplier(3) == 1);
+    Check(gt2::shell::StepLapsMultiplier(1, 1) == 2 && gt2::shell::StepLapsMultiplier(8, 1) == 1 && gt2::shell::StepLapsMultiplier(1, -1) == 8);
+    Check(gt2::shell::MultipliedLaps(2, 1) == 2 && gt2::shell::MultipliedLaps(2, 2) == 4 && gt2::shell::MultipliedLaps(9, 8) == 72);
+    Check(gt2::shell::MultipliedLaps(13, 8) == 98); // clamped: 99 and 0 are the race shell's sentinels
     for (int count : {6, 8, 12, 16}) {
         gt2::ReplayFile replay;
         replay.raceBlock[0x5A] = uint8_t(count); replay.raceBlock[0xA] = 4;
