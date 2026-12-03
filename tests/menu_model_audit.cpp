@@ -27,6 +27,7 @@ int main(int argc,char** argv) {
         gt2::DiscImage disc(argv[1]);gt2::GtfsVolume vol(disc);
         gt2::gt4ModelSetRoot=argv[2];gt2::gt4ModelSetEnabled=std::getenv("GT2_AUDIT_STOCK")==nullptr;
         gt2::modernCarReflections=std::getenv("GT2_AUDIT_MODERN")!=nullptr;
+        gt2::carReflections=std::getenv("GT2_AUDIT_NO_REFLECTIONS")==nullptr;
         Device device;gt2view::VkContext context(device.existing);
         gt2view::VkSceneRenderer renderer(context,{1280,960},VK_FORMAT_R8G8B8A8_UNORM);
         gt2view::RenderOptions options;options.msaa=2;options.smoothTextures=true;renderer.SetOptions(options);
@@ -70,7 +71,7 @@ int main(int argc,char** argv) {
         auto report=gt2::json::Value::Array();
         bool passed=true;
         for(int cycle=0;cycle<cycles;++cycle)for(int i=4;i<argc;++i){
-            const std::string id=argv[i];
+            const std::string id=argv[i];bool coveragePassed=true;
             if(std::getenv("GT2_AUDIT_DEFER"))renderer.BeginFrameUploads();
             if(!car.Use(gt2::PackCarId(id)))throw std::runtime_error("menu load failed: "+id);
             if(realUi){
@@ -131,7 +132,51 @@ int main(int argc,char** argv) {
                     if(reference!=gt2::ReadPngFile(after).rgba)throw std::runtime_error("studio did not recover after race lighting");
                     std::cout<<id<<" studio return regression PASS\n";
                 }
+                if(std::getenv("GT2_AUDIT_REFLECTION_WEIGHT_ONE")) {
+                    std::vector<gt2view::DrawItem> coverage;
+                    for(const auto& item:items)if(item.blend==gt2view::kBlendOpaque && item.firstVertex>=gt2view::SceneRenderer::kModelSetVertexBase && item.space!=gt2view::kSpaceMenuCarTexture) {
+                        auto draw=item;draw.blend=gt2view::kBlendModelCoverage;coverage.push_back(draw);
+                    }
+                    const auto reflection=std::find_if(items.begin(),items.end(),[](const auto& item){return gt2view::NativeEnvironmentBlend(item.blend);});
+                    items.insert(reflection,coverage.begin(),coverage.end());
+                }
+                if(std::getenv("GT2_AUDIT_NATIVE_ENV_GE"))for(auto& item:items)
+                    if(item.blend==gt2view::kBlendNativeSurfaceEnvironment)item.blend=gt2view::kBlendNativeEnvironment;
                 items[firstCar].clearDepth=1; // the real car page clears depth after its UI background
+                if(!realUi && cycle==0 && frame%(frames/6)==0 && std::getenv("GT2_AUDIT_COVERAGE_CHECK")) {
+                    std::vector<gt2view::DrawItem> opaque;
+                    for(const auto& item:items)if(item.blend==gt2view::kBlendOpaque &&
+                        item.firstVertex>=gt2view::SceneRenderer::kModelSetVertexBase && item.space!=gt2view::kSpaceMenuCarTexture) {
+                        auto draw=item;draw.space=gt2view::kSpaceScreen;draw.clearDepth=0;opaque.push_back(draw);
+                    }
+                    const auto prefix=output/(id+"-coverage-"+std::to_string(frame));
+                    std::vector<std::vector<uint8_t>> reference,composite;
+                    for(float level:{.03f,.8f}) {
+                        renderer.clearColor[0]=renderer.clearColor[1]=renderer.clearColor[2]=level;
+                        const auto path=prefix.string()+"-reference.png";
+                        renderer.Draw(opaque,path,opaque.size());renderer.WaitFrame();
+                        reference.push_back(gt2::ReadPngFile(path).rgba);
+                        auto backdrop=background;for(auto& vertex:backdrop)vertex.color[0]=vertex.color[1]=vertex.color[2]=level;
+                        renderer.SetVertices(gt2view::MenuView::kVertexBase,backdrop);
+                        const auto full=prefix.string()+(level<.1f?"-dark.png":"-light.png");
+                        renderer.Draw(items,full,0);renderer.WaitFrame();composite.push_back(gt2::ReadPngFile(full).rgba);
+                    }
+                    size_t checked=0,leaked=0;
+                    const auto stable=[&](size_t pixel){int delta=0;for(size_t c=0;c<3;++c)delta+=std::abs(int(reference[0][pixel*4+c])-int(reference[1][pixel*4+c]));return delta<=3;};
+                    for(size_t y=2;y<958;++y)for(size_t x=2;x<1278;++x) {
+                        const size_t pixel=y*1280+x;
+                        if(!stable(pixel) || !stable(pixel-2) || !stable(pixel+2) || !stable(pixel-2560) || !stable(pixel+2560))continue;
+                        ++checked;int delta=0;for(size_t c=0;c<3;++c)delta+=std::abs(int(composite[0][pixel*4+c])-int(composite[1][pixel*4+c]));
+                        if(delta>12)++leaked;
+                    }
+                    renderer.SetVertices(gt2view::MenuView::kVertexBase,background);
+                    renderer.clearColor[0]=renderer.clearColor[1]=renderer.clearColor[2]=0;
+                    std::cout<<id<<" coverage frame "<<frame<<": "<<leaked<<" leaked / "<<checked<<" opaque pixels"<<std::endl;
+                    if(checked<100 || leaked>std::max(size_t(10),checked/1000)) {
+                        coveragePassed=false;passed=false;std::cerr<<"Opaque menu coverage regression: "<<id<<" angle "<<frame<<std::endl;
+                    }
+                    else if(!std::getenv("GT2_AUDIT_KEEP_COVERAGE"))for(const char* suffix:{"-reference.png","-dark.png","-light.png"})std::filesystem::remove(prefix.string()+suffix);
+                }
                 if(frame==0 && std::getenv("GT2_AUDIT_DRAW_STAGES")){
                     for(size_t end=firstCar+1;end<=items.size();++end){
                         const auto& d=items[end-1];
@@ -178,9 +223,9 @@ int main(int argc,char** argv) {
                 if(std::getenv("GT2_AUDIT_PACE"))std::this_thread::sleep_until(started+std::chrono::microseconds(int64_t(frame+1)*13889));
             }
             renderer.WaitFrame(); // Report success only after the final GPU fence passed.
-            const bool carPassed=stalls==0 && missingQueries==0;passed=passed && carPassed;
+            const bool carPassed=coveragePassed && stalls==0 && missingQueries==0;passed=passed && carPassed;
             auto row=gt2::json::Value::Object();row.Set("id",gt2::json::Value::String(id));row.Set("cycle",gt2::json::Value::Int(cycle));row.Set("frames",gt2::json::Value::Int(frames));row.Set("stalls",gt2::json::Value::Int(stalls));row.Set("missingQueries",gt2::json::Value::Int(missingQueries));row.Set("maxWaitMs",gt2::json::Value::Double(maxWaitMs));row.Set("passed",gt2::json::Value::Bool(carPassed));report.Push(std::move(row));
-            gt2::json::WriteFile((output/"report.json").string(),report);std::cout<<"Menu cycle "<<cycle<<" car "<<id<<(carPassed?" passed":" FAILED: GPU stalls")<<std::endl;
+            gt2::json::WriteFile((output/"report.json").string(),report);std::cout<<"Menu cycle "<<cycle<<" car "<<id<<(carPassed?" passed":" FAILED: coverage or GPU timing")<<std::endl;
         }
         return passed?0:1;
     }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}

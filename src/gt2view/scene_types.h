@@ -97,6 +97,7 @@ constexpr uint32_t kBlendOpaque = 0xFF, kBlendAlpha = 4, kBlendNativeEnvironment
 constexpr uint32_t kBlendNativeSurfaceEnvironment = 6;
 // Additive stock paint must cover only the depth written by its opaque body.
 constexpr uint32_t kBlendStockSurfaceEnvironment = 7;
+constexpr uint32_t kBlendModelCoverage = 8;
 inline bool NativeEnvironmentBlend(uint32_t blend) {return blend==kBlendNativeEnvironment || blend==kBlendNativeSurfaceEnvironment;}
 
 // Which space DrawItem::mvp leaves its vertices in (docs/research/vr_port_plan.md, M2).

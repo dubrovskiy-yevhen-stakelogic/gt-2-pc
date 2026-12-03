@@ -25,12 +25,11 @@ inline bool FitGt4Windscreen(CockpitFit& fit,const gt2::GltfMesh& mesh,
         const auto& img=mesh.images.at(size_t(m.baseColorImage));
         std::vector<uint8_t> mask(img.rgba.size()/4);
         for(size_t i=0;i<mask.size();++i){const auto* c=&img.rgba[i*4];
-            // Native opaque packets can sample alpha zero without being
-            // transparent. Match the source material's alpha test and retain
-            // the existing native-paint exclusion used by window extraction.
+            // Native opaque packets store reflectivity in texture alpha.
+            // Only alpha-test discards or blended tint can define their windows.
             const bool clear=c[3]==0 && (m.nativeGt4Type<0 || m.alphaBlend || NativeTextureAlphaDiscard(m,0));
             const bool tinted=m.alphaBlend?ModelBlendGlassPixel(c):
-                (ModelGlassPixel(c) && (m.nativeGt4Type<0 || (c[3]>0 && c[3]<250)));
+                (m.nativeGt4Type<0 && ModelGlassPixel(c));
             mask[i]=uint8_t(clear || tinted);}
         const auto holes=ModelGlassHoles(img,mask);if(holes.empty())continue;
         std::vector<std::array<std::array<float,3>,3>> pane;

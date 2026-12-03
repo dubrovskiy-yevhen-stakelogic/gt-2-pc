@@ -61,6 +61,61 @@ int main(int argc,char** argv){
                 if(changed!=(panel!=0))throw std::runtime_error("native blended depth/alpha-mask regression");
             }
         }
-        std::cout<<"Hidden clearcoat, mixed native blend depth and alpha-test holes: passed\n";return 0;
+        // Native destination alpha can be fractional even on opaque bodywork.
+        // World and overlay draws must preserve the same opaque coverage.
+        auto opaquePanel=surface(-3,false);std::vector<NativeModelVertex> opaqueNative;
+        for(auto& v:opaquePanel) {
+            v.flags=kModelNative;
+            NativeModelVertex n;n.normal={0,0,1};n.materialAlpha=8192u<<16;opaqueNative.push_back(n);
+        }
+        renderer.SetVertices(first,opaquePanel);renderer.SetNativeModelVertices(0,opaqueNative);
+        auto opaqueDraw=base;opaqueDraw.firstVertex=first;opaqueDraw.space=kSpaceScreen;
+        for(unsigned samples:{1u,4u}) {
+            RenderOptions options;options.msaa=samples;renderer.SetOptions(options);
+            renderer.clearColor[0]=.8f;renderer.clearColor[1]=.2f;renderer.clearColor[2]=.6f;
+            const auto prefix=output/("opaque-native-"+std::to_string(samples));
+            renderer.Draw({opaqueDraw},prefix.string()+"-world.png",1);
+            renderer.Draw({opaqueDraw},prefix.string()+"-overlay.png",0);
+            const auto world=gt2::ReadPngFile(prefix.string()+"-world.png"),overlay=gt2::ReadPngFile(prefix.string()+"-overlay.png");
+            for(int y=120;y<136;++y)for(int x=120;x<136;++x)for(size_t c=0;c<3;++c) {
+                const size_t at=size_t(y*256+x)*4+c;
+                if(std::abs(int(world.rgba[at])-int(overlay.rgba[at]))>1)throw std::runtime_error("opaque native body became translucent in overlay");
+            }
+        }
+        // Matched and unmatched native environment layers use the same material weight.
+        auto environmentPanel=surface(-3,false);
+        for(auto& v:environmentPanel)v.flags=kModelNative|kModelReflection|kAuditWheelColor;
+        opaquePanel.insert(opaquePanel.end(),environmentPanel.begin(),environmentPanel.end());
+        for(size_t i=0;i<6;++i){NativeModelVertex n;n.normal={0,0,1};n.materialAlpha=32768u<<16;opaqueNative.push_back(n);}
+        renderer.SetVertices(first,opaquePanel);renderer.SetNativeModelVertices(0,opaqueNative);
+        auto environmentDraw=opaqueDraw;environmentDraw.firstVertex+=6;environmentDraw.blend=kBlendNativeEnvironment;
+        auto matchedDraw=environmentDraw;matchedDraw.blend=kBlendNativeSurfaceEnvironment;
+        for(unsigned samples:{1u,4u}) {
+            RenderOptions options;options.msaa=samples;renderer.SetOptions(options);
+            const auto prefix=output/("native-reflection-weight-"+std::to_string(samples));
+            renderer.Draw({opaqueDraw},prefix.string()+"-base.png",0);
+            renderer.Draw({opaqueDraw,environmentDraw},prefix.string()+"-unmatched.png",0);
+            renderer.Draw({opaqueDraw,matchedDraw},prefix.string()+"-matched.png",0);
+            const auto baseImage=gt2::ReadPngFile(prefix.string()+"-base.png");
+            const auto unmatched=gt2::ReadPngFile(prefix.string()+"-unmatched.png"),matched=gt2::ReadPngFile(prefix.string()+"-matched.png");
+            bool reflected=false;
+            for(int y=120;y<136;++y)for(int x=120;x<136;++x)for(size_t c=0;c<3;++c) {
+                const size_t at=size_t(y*256+x)*4+c;
+                reflected|=unmatched.rgba[at]!=baseImage.rgba[at];
+                if(std::abs(int(unmatched.rgba[at])-int(matched.rgba[at]))>1)throw std::runtime_error("native environment material weight differs between passes");
+            }
+            if(!reflected)throw std::runtime_error("native environment weight control did not render");
+            renderer.Draw({opaqueDraw,environmentDraw,matchedDraw},prefix.string()+"-mixed-layers.png",0);
+            renderer.Draw({opaqueDraw,matchedDraw,matchedDraw},prefix.string()+"-matched-layers.png",0);
+            const auto mixedLayers=gt2::ReadPngFile(prefix.string()+"-mixed-layers.png");
+            const auto matchedLayers=gt2::ReadPngFile(prefix.string()+"-matched-layers.png");
+            for(int y=120;y<136;++y)for(int x=120;x<136;++x)for(size_t c=0;c<3;++c) {
+                const size_t at=size_t(y*256+x)*4+c;
+                if(std::abs(int(mixedLayers.rgba[at])-int(matchedLayers.rgba[at]))>1)
+                    throw std::runtime_error("native reflection layer overwrote the destination material weight");
+            }
+
+        }
+        std::cout<<"Hidden clearcoat, native coverage, blend depth, alpha tests and reflection weights: passed\n";return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }

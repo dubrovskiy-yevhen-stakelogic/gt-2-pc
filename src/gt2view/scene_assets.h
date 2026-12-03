@@ -2152,7 +2152,7 @@ private:
                 // lamp-state tag selects a callback, not exclusively a lamp.
                 for(const auto* source:{&car.cockpit,&car.lamps}){
                 const auto& mesh=*source;
-                std::vector<ModelWindowHoles> panes(mesh.images.size()),nativePanes(mesh.images.size()),cutouts(mesh.images.size()),clearWindows(mesh.images.size()),darkTint(mesh.images.size()),colourTint(mesh.images.size());
+                std::vector<ModelWindowHoles> panes(mesh.images.size()),cutouts(mesh.images.size()),clearWindows(mesh.images.size()),darkTint(mesh.images.size()),colourTint(mesh.images.size());
                 for(size_t i=0;i<mesh.images.size();++i){
                     const auto& img=mesh.images[i];std::vector<uint8_t> tint(size_t(img.width)*img.height),empty(tint.size()),zero(tint.size()),dark(tint.size());
                     for(size_t p=0;p<tint.size();++p){const auto* c=&img.rgba[p*4];tint[p]=ModelGlassPixel(c);empty[p]=!MirrorPixelCovered(c);zero[p]=c[3]==0;
@@ -2176,10 +2176,6 @@ private:
                             for(size_t c=0;c<3;++c)tint[p]&=variant.rgba[p*4+c]==img.rgba[p*4+c];}
                     }
                     const bool mixedNeutralField=HasBrightNeutralWindowField(img);
-                    auto nativeTint=tint;
-                    for(size_t pixel=0;pixel<nativeTint.size();++pixel)
-                        nativeTint[pixel]=uint8_t(nativeTint[pixel] && img.rgba[pixel*4+3]>0 && img.rgba[pixel*4+3]<250);
-                    nativePanes[i]=ModelGlassHoles(img,nativeTint);
                     panes[i]=ModelGlassHoles(img,tint);cutouts[i]=ExactModelMask(img,empty);clearWindows[i]=ReflectionMaskParts(img,zero);darkTint[i]=mixedNeutralField?ExactModelMask(img,dark):ReflectionMaskParts(img,dark);
                     // Bright alpha texels in a coloured non-depth overlay
                     // are often sponsor lettering. A wholly neutral tint ramp
@@ -2211,11 +2207,11 @@ private:
                     // environment pass. Never carve their convex boundary out
                     // of the opaque source frame (lettering/pillars survive).
                     for(bool reflectionOnly:{false,true}){
-                    // Native fully opaque body paint can match the teal glass
-                    // palette. Native glass must also carry non-opaque alpha,
-                    // as required by the existing blended-pane classifier.
-                    const auto& paneMasks=m.nativeGt4Type>=0?nativePanes:panes;
-                    auto holes=reflectionOnly?ModelWindowHoles{}:paneMasks.at(size_t(m.baseColorImage));
+                    // Native opaque packets use texture alpha for reflectivity,
+                    // including dark teal paint. Only blended native packets can
+                    // define tinted windows; alpha-test cutouts are handled below.
+                    auto holes=(reflectionOnly || (m.nativeGt4Type>=0 && !m.alphaBlend))?
+                        ModelWindowHoles{}:panes.at(size_t(m.baseColorImage));
                     if(reflectionOnly){
                         if((!m.alphaBlend && !NativeAlphaAcceptsZero(m)) ||
                            (car.nativeInterior && m.alphaBlend && m.nativeDepthWrite &&

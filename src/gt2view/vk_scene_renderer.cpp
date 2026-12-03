@@ -812,14 +812,14 @@ void VkSceneRenderer::CreatePipeline() {
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,environmentPipelines_,false,0,true,false,false,false,false,true);
 }
 
-void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[9]) {
-    for (uint32_t i = 0; i < 9; i++) {
+void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[12]) {
+    for (uint32_t i = 0; i < 12; i++) {
         // Cached variants own these handles; changing settings only drops the binding.
         set[i] = VK_NULL_HANDLE;
     }
 }
 
-void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[9], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly) {
+void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly) {
     const uint64_t key = uint64_t(stereo ? stereoFormat_ : colorFormat_) << 32 |
         uint64_t(samples) | uint64_t(stereo) << 8 | uint64_t(viewMask) << 9 |
         uint64_t(cachedOnly) << 13 | uint64_t(cachedHud) << 14 | uint64_t(modelOnly) << 15 |
@@ -955,9 +955,9 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
                                 {VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD},
                                 {VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_REVERSE_SUBTRACT},
                                 {VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}};
-    for (uint32_t i = 0; i < 9; i++) {
-        stages[1].module=cachedBlendFs && (i<4 || i==6 || i==7 || i==8) ? cachedBlendFs : i==6 && glassFs ? glassFs : (i==4 || i==5) && diffuseFs ? diffuseFs : fs;
-        ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;
+    for (uint32_t i = 0; i < 12; i++) {
+        stages[1].module=cachedBlendFs && (i<4 || i==6 || i==7 || i==8 || i==9) ? cachedBlendFs : i==6 && glassFs ? glassFs : (i==4 || i==5 || i==11) && diffuseFs ? diffuseFs : fs;
+        ds.depthTestEnable=VK_TRUE;ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;
         if (i < 4) {
             cba.blendEnable = VK_TRUE;
             cba.srcColorBlendFactor = modelOnly && i==1?VK_BLEND_FACTOR_DST_ALPHA:modes[i].src;
@@ -999,11 +999,28 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
             cba.colorBlendOp=VK_BLEND_OP_ADD;
             cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
         }
+        if(i==9) {
+            ds.depthWriteEnable=VK_FALSE;rs.depthBiasEnable=VK_FALSE;
+            cba.blendEnable=VK_TRUE;
+            cba.srcColorBlendFactor=VK_BLEND_FACTOR_DST_ALPHA;
+            cba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
+            cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
+            cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
+        }
+        if(i==10) {
+            // Opaque surfaces behind depth-writing glass still cover the backdrop.
+            ds.depthTestEnable=VK_FALSE;ds.depthWriteEnable=VK_FALSE;
+            cba.srcColorBlendFactor=VK_BLEND_FACTOR_ZERO;
+            cba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
+            cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
+            cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
+        }
+        if(i==11){cba.blendEnable=VK_FALSE;ds.depthWriteEnable=VK_TRUE;}
         // Native GS alpha stores reflectivity; it is not a sample coverage mask.
         ms.alphaToCoverageEnable = !modelOnly && i < 5 && samples != VK_SAMPLE_COUNT_1_BIT;
         Check(vkCreateGraphicsPipelines(device_, pipelineCache_, 1, &gpi, nullptr, &out[i]), "vkCreateGraphicsPipelines");
     }
-    std::copy_n(out, 9, pipelineVariants_[key].begin());
+    std::copy_n(out, 12, pipelineVariants_[key].begin());
     vkDestroyShaderModule(device_, vs, nullptr);
     vkDestroyShaderModule(device_, fs, nullptr);
     if(cachedBlendFs)vkDestroyShaderModule(device_,cachedBlendFs,nullptr);
@@ -1665,7 +1682,7 @@ void VkSceneRenderer::BeginRenderPassTarget(const RenderTarget& target, const Pa
     vkCmdBeginRenderPass(cmd_, &begin, VK_SUBPASS_CONTENTS_INLINE);
 }
 
-void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[9],
+void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[12],
                                   size_t sceneItems) {
     VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, .5f};
     VkRect2D scissor{{0, 0}, extent};
@@ -1798,7 +1815,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // pass (the pass cannot sample its own target); that read shows up as
         // pink reflections. The car body already carries the solid coverage.
         if (mirrorCar && item.firstVertex < kMaxVertices && (vertexFlags_.at(size_t(item.firstVertex)) & kMirrorTexture)) continue;
-        uint32_t which = item.blend==kBlendStockSurfaceEnvironment?8u:item.blend==kBlendNativeSurfaceEnvironment?7u:item.blend==kBlendNativeEnvironment?1u:item.blend < 4 ? item.blend : item.blend == kBlendAlpha ? 6u : (i >= sceneItems ? 5u : 4u);
+        uint32_t which = item.blend==kBlendStockSurfaceEnvironment?8u:item.blend==kBlendNativeSurfaceEnvironment?7u:item.blend==kBlendNativeEnvironment?9u:item.blend < 4 ? item.blend : item.blend == kBlendAlpha ? 6u : (i >= sceneItems ? 5u : 4u);
         // Imported car body ranges can be authored in the alpha pass. In the
         // mirror that makes the whole car translucent; keep its coverage solid.
         if (mirrorCar && item.blend == kBlendAlpha) which = 4u;
@@ -1826,7 +1843,11 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // Native diffuse alpha stores the GS environment-pass weight, not
         // body coverage. Menu placement must not turn an opaque model into
         // an alpha-composited UI quad. Glass has its own explicit blend pass.
-        if(modelOnly && item.blend==kBlendOpaque)which=4u;
+        const bool importedModel=item.firstVertex>=kModelSetVertexBase &&
+            uint64_t(item.firstVertex)+item.vertexCount<=kPaintProbeVertexBase && item.space!=kSpaceMenuCarTexture;
+        if(importedModel && item.blend==kBlendOpaque)which=11u;
+        const bool modelCoverage=item.blend==kBlendModelCoverage;
+        if(modelCoverage)which=10u;
         // GS glass/body coats can blend colour while still writing depth.
         // Preserve that coverage before later environment layers are drawn.
         if(!mirrorCar && item.blend==kBlendAlpha && NativeBlendWritesDepth(vertexFlags_.at(item.firstVertex)))which=5u;
@@ -1860,10 +1881,10 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
             generatedWorld=found->second;
         }
         const bool hardwareCull=(item.brakeLit & 0x80000000u)!=0 && !(recordMirror_ && item.firstVertex >= kModelSetVertexBase);
-        const uint32_t pipelineKey = (hardwareCull?128u:0u)+which + (generatedWorld && !cached ? 96 : uiOnly ? 80 : modelOnly ? 64 : cachedMenu ? 48 : cached ? (hud ? 32 : 16) : 0);
+        const uint32_t pipelineKey = (modelCoverage?256u:0u)+(hardwareCull?128u:0u)+which + (generatedWorld && !cached ? 96 : uiOnly ? 80 : modelOnly ? 64 : cachedMenu ? 48 : cached ? (hud ? 32 : 16) : 0);
         if (pipelineKey != boundPipeline) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? uiPipelines_[which] : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);
-            const float k = which == 0 ? 0.5f : 0.25f;
+            const float k = modelCoverage ? 0.f : which == 0 ? 0.5f : 0.25f;
             const float constants[4] = {k, k, k, 1.0f};
             vkCmdSetBlendConstants(cmd_, constants);
             boundPipeline = pipelineKey;
@@ -1886,7 +1907,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // bias can reveal hidden panels through the body, and its slope term
         // grows without bound on nearly edge-on triangles. Keep the native
         // paint pass at its authored depth; retain decal bias for PS1 layers.
-        const int depthBias = which < 4 && !modelPaint;
+        const int depthBias = which < 4 && !modelPaint && !modelCoverage;
         if (depthBias != boundDepthBias) {
             vkCmdSetDepthBias(cmd_, depthBias ? 4096.0f : 0.0f, 0.0f, depthBias ? 8.0f : 0.0f);
             boundDepthBias = depthBias;
@@ -1898,8 +1919,9 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         params.paint = item.paint;
         params.brakeLit = item.brakeLit & 0x3fffffffu;
         params.stpPass = (mirrorCar && item.blend == kBlendAlpha) ? 0u : item.stpPass;
-        const bool sceneLike = i < sceneItems || item.space == kSpaceMenuCar;
+        const bool sceneLike = i < sceneItems || item.space == kSpaceMenuCar || importedModel;
         params.options = sceneLike ? sceneOptions : 0u;
+        if(modelCoverage)params.options|=256u;
         // The stock reflection pass reads the game's blue chrome env map. In the
         // mirror that hue repaints car bodies (red reads as pink), so flag it.
         if (item.blend == kBlendStockSurfaceEnvironment) params.options |= kOptionMirrorStockReflection;
@@ -2022,6 +2044,14 @@ void VkSceneRenderer::RecordMenuCarPass(const std::vector<DrawItem>& items) {
     BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, menuCarColor_.view, true, true});
     recordMenuCar_ = true;
     RecordItems(items, 0, items.size(), menuCarExtent_, menuCarPipelines_, items.size());
+    // The GS destination alpha is a reflection weight. Resolve opaque model
+    // coverage after those reflections, without changing the accumulated colour.
+    std::vector<DrawItem> coverage;
+    for(const auto& item:items)if(item.space==kSpaceMenuCar && item.blend==kBlendOpaque &&
+        item.firstVertex>=kModelSetVertexBase && uint64_t(item.firstVertex)+item.vertexCount<=kPaintProbeVertexBase) {
+        auto draw=item;draw.blend=kBlendModelCoverage;coverage.push_back(draw);
+    }
+    RecordItems(coverage,0,coverage.size(),menuCarExtent_,menuCarPipelines_,coverage.size());
     recordMenuCar_ = false;
     EndTargetRendering();
     Transition(cmd_, menuCarColor_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,

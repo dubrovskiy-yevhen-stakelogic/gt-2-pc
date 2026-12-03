@@ -174,8 +174,8 @@ private:
     void DestroySwapchain();
     void CreatePipeline();
     // `stereo` = the stereo vertex shader (scene_stereo.vert); `viewMask` != 0 = its multiview variant.
-    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[9], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false);
-    void DestroyPipelineSet(VkPipeline set[9]);
+    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false);
+    void DestroyPipelineSet(VkPipeline set[12]);
     struct Image {
         VkImage image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -200,7 +200,7 @@ private:
     VkSampleCountFlagBits ClampSamples(uint32_t requested) const;
     // Records items[first, last) into the current dynamic rendering (target of `extent`), with `pipelines` (sample count
     // of the target); items below `sceneItems` get the scene's option bits.
-    void RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[9], size_t sceneItems);
+    void RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[12], size_t sceneItems);
     // The swapchain image `imageIndex` with the window's depth buffer, as a target for BeginTargetRendering.
     RenderTarget WindowTarget(uint32_t imageIndex) const;
     // ---- vertex arena ----
@@ -316,13 +316,13 @@ private:
     VkDescriptorSet descSet_ = VK_NULL_HANDLE;
     VkDescriptorSet mirrorSourceSet_ = VK_NULL_HANDLE;
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
-    VkPipeline pipelines_[9] = {}; // [0..3] PS1 blend modes, [4] opaque, [5] UI coverage
-    VkPipeline environmentPipelines_[9] = {};
+    VkPipeline pipelines_[12] = {}; // [0..3] PS1 blend modes, [4] opaque, [5] UI coverage
+    VkPipeline environmentPipelines_[12] = {};
     Buffer environmentCodes_;
     std::unordered_map<uint64_t,bool> environmentCodedRanges_;
-    VkPipeline cachedMenuPipelines_[9] = {}; // Mono menu cars: the texture-only fragment path.
-    VkPipeline msaaModelPipelines_[9] = {}, msaaModelCullPipelines_[9] = {};
-    VkPipeline msaaPipelines_[9] = {}; // the same for the scene target's sample count (msaaSamples_ > 1)
+    VkPipeline cachedMenuPipelines_[12] = {}; // Mono menu cars: the texture-only fragment path.
+    VkPipeline msaaModelPipelines_[12] = {}, msaaModelCullPipelines_[12] = {};
+    VkPipeline msaaPipelines_[12] = {}; // the same for the scene target's sample count (msaaSamples_ > 1)
     VkSampleCountFlagBits msaaSamples_ = VK_SAMPLE_COUNT_1_BIT;
 
 
@@ -339,7 +339,7 @@ private:
     VkExtent2D menuCarExtent_{};
     VkSampleCountFlagBits menuCarSamples_ = VK_SAMPLE_COUNT_1_BIT;
     Image menuCarColor_, menuCarMsaa_, menuCarDepth_;
-    VkPipeline menuCarPipelines_[9] = {};
+    VkPipeline menuCarPipelines_[12] = {};
     bool menuCarActive_ = false, menuCarInitialized_ = false, recordMenuCar_ = false;
     bool rearViewIsMenuCar_ = false;
     void EnsureMenuCarTarget(VkExtent2D extent);
@@ -385,22 +385,22 @@ private:
     void UploadRateImage();
     VkImage externalStereoImage_ = VK_NULL_HANDLE;
     std::unordered_map<VkImage, Image> externalStereoViews_;
-    VkPipeline cachedPipelines_[9] = {};
-    VkPipeline modelPipelines_[9] = {};
-    VkPipeline stereoWorldPipelines_[9] = {};
-    VkPipeline stereoModelPipelines_[9] = {};
-    VkPipeline modelCullPipelines_[9] = {},stereoModelCullPipelines_[9] = {};
+    VkPipeline cachedPipelines_[12] = {};
+    VkPipeline modelPipelines_[12] = {};
+    VkPipeline stereoWorldPipelines_[12] = {};
+    VkPipeline stereoModelPipelines_[12] = {};
+    VkPipeline modelCullPipelines_[12] = {},stereoModelCullPipelines_[12] = {};
     struct ModelRasterRun {uint32_t first,count;bool cull,depthWrite;};
     std::unordered_map<uint64_t,std::vector<ModelRasterRun>> modelRasterRuns_;
     std::unordered_map<uint64_t,bool> modelRanges_;
     std::unordered_map<uint64_t,bool> generatedWorldRanges_;
     std::vector<uint32_t> vertexFlags_; // CPU copy; never scan mapped GPU memory for draw classification.
-    VkPipeline uiPipelines_[9] = {};
-    VkPipeline cachedHudPipelines_[9] = {}; // Cached 2D materials keep full-rate shading and HUD clipping.
+    VkPipeline uiPipelines_[12] = {};
+    VkPipeline cachedHudPipelines_[12] = {}; // Cached 2D materials keep full-rate shading and HUD clipping.
     std::vector<uint8_t> cachedDraws_;
-    VkPipeline stereoPipelines_[9] = {}; // the stereo shader at the stereo target's sample count
-    VkPipeline stereo2dPipelines_[9] = {}; // 2D after the stereo scene: always 1x
-    VkPipeline stereo2dCachedHudPipelines_[9] = {};
+    VkPipeline stereoPipelines_[12] = {}; // the stereo shader at the stereo target's sample count
+    VkPipeline stereo2dPipelines_[12] = {}; // 2D after the stereo scene: always 1x
+    VkPipeline stereo2dCachedHudPipelines_[12] = {};
     bool recordStereo_ = false;
     bool recordStereo2D_ = false;        // the 1x stereo pass after the scene (HUD/menus)
     uint32_t recordEye_ = 0;             // the eye index RecordItems pushes (the two-pass path)
@@ -430,7 +430,7 @@ private:
     void PromoteModelTextures(uint32_t first,const std::vector<SceneVertex>& vertices);
     void SetVerticesRaw(uint32_t first,const std::vector<SceneVertex>& vertices);
     // Own all immutable pipeline variants until renderer shutdown. Active sets borrow handles.
-    std::map<uint64_t, std::array<VkPipeline,9>> pipelineVariants_;
+    std::map<uint64_t, std::array<VkPipeline,12>> pipelineVariants_;
     VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
     Buffer handUpload_;
     bool handPending_ = false;

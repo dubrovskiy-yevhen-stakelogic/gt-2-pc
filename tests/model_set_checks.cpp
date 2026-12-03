@@ -10,6 +10,7 @@
 #include "gt2view/model_window_cut.h"
 #include "gt2view/model_glazing.h"
 #include "gt2view/native_cockpit_fit.h"
+#include "gt2view/gt4_cockpit_aperture.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -23,6 +24,26 @@ template<class F> void Reject(F call) {
     Check(rejected);
 }
 int main() {try {
+    {
+        // Identical teal texels are glass only in a blended native packet.
+        // Reflection-weight alpha on an opaque panel must not fit a window.
+        gt2::GltfMesh mesh;
+        mesh.images.push_back({1,1,{8,16,16,100}});
+        gt2::GltfMaterial material;material.nativeGt4Type=1;material.baseColorImage=0;
+        material.nativeAlphaFunc=6;material.nativeAlphaRef=0;material.nativeDepthWrite=true;
+        mesh.materials.push_back(material);
+        gt2::GltfPrimitive panel;panel.material=0;panel.hasUvs=true;
+        for(const auto& point:std::array<std::array<float,3>,4>{{{-.78f,.66f,-.7f},{.78f,.66f,-.7f},{.62f,1.15f,0},{-.62f,1.15f,0}}}) {
+            gt2::GltfVertex vertex;vertex.position=point;vertex.uv={.5f,.5f};panel.vertices.push_back(vertex);
+        }
+        panel.indices={0,1,2,0,2,3};mesh.primitives.push_back(panel);
+        gt2view::CockpitFit fit;
+        Check(!gt2view::FitGt4Windscreen(fit,mesh,1,{0,0,0}));
+        mesh.materials[0].alphaBlend=true;
+        Check(gt2view::FitGt4Windscreen(fit,mesh,1,{0,0,0}));
+        mesh.materials[0].alphaBlend=false;mesh.images[0].rgba[3]=0;
+        Check(gt2view::FitGt4Windscreen(fit,mesh,1,{0,0,0}));
+    }
     {
         gt2::GltfMaterial spokes;spokes.nativeGt4Type=1;spokes.nativeAlphaFunc=6;spokes.nativeAlphaRef=127;
         spokes.nativeAlphaFail=3;

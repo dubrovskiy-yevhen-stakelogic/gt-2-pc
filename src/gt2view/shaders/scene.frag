@@ -627,6 +627,7 @@ void main() {
     // kSpaceMenuCarTexture: the glued menu/showroom car target, alpha preserved for compositing over 2D.
     if (pc.space == 5u) { outColor = texture(rearView, inTexel); return; }
     shadeScene();
+    if ((pc.options & 256u) != 0u) outColor.a = 1.0;
     // The mirror is a reflected camera, not a translucent material. Car coverage
     // alpha would otherwise make the body see-through in the mirror target.
     if (((pc.options >> 6u) & 3u) >= 2u) outColor.a = 1.0;
