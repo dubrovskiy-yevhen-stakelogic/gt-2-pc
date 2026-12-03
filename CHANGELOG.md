@@ -21,6 +21,7 @@
 
 - Let the D-pad steer on analogue gamepads and take priority over the stick in single-player and split-screen races. Preserve custom steering bindings. ([#204](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/204))
 - Fix the European Simulation disc installation check by following the disc's Racing Modification menu link instead of opening a fixed US page number. ([#207](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/207))
+- Run the macOS setup step through `GT2.app`, whose launcher forwards it to the bundled disc importer, so Quiver Launcher can find the setup program.
 
 ### Regression checks and builds
 

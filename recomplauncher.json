@@ -16,7 +16,7 @@
     "args": ["--player", "--data-root", "{data}"]
   },
   "prepare": {
-    "program": ["tools/gt2install.exe", "bin/gt2install", "GT2.app/Contents/MacOS/gt2install"],
+    "program": ["tools/gt2install.exe", "bin/gt2install", "GT2.app"],
     "args": ["prepare", "--game={input:game}", "--data-root={data}"],
     "label": "Extracting your disc",
     "done": ["{data}/.recomplauncher-prepared"],

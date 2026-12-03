@@ -13,4 +13,7 @@ if(BUILD_TESTING)
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_hd_checks.py")
   add_test(NAME macos_package_checks
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_package_checks.py")
+  add_test(NAME macos_prepare_forward_checks
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_prepare_forward_checks.py"
+      $<TARGET_FILE:gt2maclauncher> $<TARGET_FILE:gt2install>)
 endif()
