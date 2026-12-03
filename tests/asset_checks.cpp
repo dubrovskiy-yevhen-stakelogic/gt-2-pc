@@ -240,17 +240,6 @@ void Fixtures() {
         panel.renderOrder = 16;
         decal.renderOrder = 2;
         covered.lods[0].polygons = {panel, decal};
-        const auto nearer=gt2::CarPolygonOutset(covered.lods[0],1,gt2::kCarSurfaceOutset);
-        const auto farther=gt2::CarPolygonOutset(covered.lods[0],0,gt2::kCarSurfaceOutset);
-        auto length=[](const auto& v){return std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);};
-        Require(length(nearer)>length(farther) && length(nearer)<=gt2::kCarSurfaceOutset,
-            "polygon outset respects bucket order before file rank and stays within its bound");
-        covered.lods[0].polygons[0].renderOrder=4;
-        Require(length(gt2::CarPolygonOutset(covered.lods[0],1,gt2::kCarSurfaceOutset))>
-                length(gt2::CarPolygonOutset(covered.lods[0],0,gt2::kCarSurfaceOutset)),
-            "an adjacent nearer bucket beats an earlier polygon in the file");
-        covered.lods[0].polygons[0].renderOrder=16;
-
         // The decal is 7.8 mm inside the panel: the depth buffer would hide all of it.
         const auto outsets = gt2::CarDecalOutsets(covered.lods[0]);
         bool panelZero = true, decalLifted = true;
@@ -264,6 +253,13 @@ void Fixtures() {
         const auto coveredMesh = gt2::BuildCarMesh(covered, options);
         Require(coveredMesh.size() == 12 && coveredMesh[0].pos[2] == 0 && coveredMesh[6].pos[2] < 0 && coveredMesh[6].decalNear && !coveredMesh[0].decalNear,
             "covered livery requests depth priority without moving its source surface");
+        auto coplanar = covered.lods[0];
+        for (auto& vertex : coplanar.vertices) vertex.z = 0;
+        coplanar.polygons[0].renderOrder = coplanar.polygons[1].renderOrder = 16;
+        std::swap(coplanar.polygons[0],coplanar.polygons[1]);
+        const auto ordered = gt2::CarDecalOutsets(coplanar);
+        Require(ordered[0][0][2] > 0 && ordered[1][0] == std::array<float,3>{},
+            "the earlier coplanar decal retains file-order depth priority without moving geometry");
         covered.lods[0].polygons[1].renderOrder = 20; // authored farther: meant to stay behind
         const auto behind = gt2::CarDecalOutsets(covered.lods[0]);
         bool behindZero = true;

@@ -20,34 +20,6 @@ double CarBodyMetresPerUnit(const CarLod& lod) {
     return std::ldexp(1.0, lod.scale - 16) / 4096.0;
 }
 
-std::array<double, 3> CarPolygonOutset(const CarLod& lod, size_t polygonIndex, double maxMetres) {
-    if (polygonIndex >= lod.polygons.size()) return {0, 0, 0};
-    const CarPolygon& p = lod.polygons[polygonIndex];
-    const CarVertex& a = lod.vertices[p.vertex[0]];
-    const CarVertex& b = lod.vertices[p.vertex[1]];
-    const CarVertex& c = lod.vertices[p.vertex[2]];
-    const double ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
-    const double vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-    double n[3] = {uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
-    const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (length < 1e-9) return {0, 0, 0};
-    const size_t corners = p.IsQuad() ? 4 : 3;
-    double cx = 0, cy = 0, cz = 0;
-    for (size_t i = 0; i < corners; i++) {
-        const CarVertex& v = lod.vertices[p.vertex[i]];
-        cx += v.x; cy += v.y; cz += v.z;
-    }
-    cx /= double(corners); cy /= double(corners); cz /= double(corners);
-    const double centreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
-    if (n[0] * cx + n[1] * (cy - centreY) + n[2] * cz < 0)
-        for (double& v : n) v = -v;
-    // A whole bucket always outranks the fractional file-order tie breaker.
-    const double orderRank = 15.0 - double((p.renderOrder >> 1) & 0xFu);
-    const double fileRank = double(lod.polygons.size() - 1 - polygonIndex) / double(lod.polygons.size());
-    const double scale = (orderRank + fileRank) * maxMetres / (16.0 * length);
-    return {n[0] * scale, n[1] * scale, n[2] * scale};
-}
-
 std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDepth) {
     using Vec = std::array<double, 3>;
     std::vector<CarDecalOutset> out(lod.polygons.size());
@@ -108,8 +80,8 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
             const auto delta = sub(origin,a), q = cross(delta,e1);
             const double u = dot(delta,h)/det, v = dot(direction,q)/det;
             const double distance = dot(e2,q)/det;
-            if (u >= -1e-6 && v >= -1e-6 && u+v <= 1.000001 && distance > 0 && distance <= maxCoverDepth)
-                result = std::max(result, distance);
+            if (u >= -1e-6 && v >= -1e-6 && u+v <= 1.000001 && distance >= -1e-7 && distance <= maxCoverDepth)
+                result = std::max(result, std::max(distance, 1e-6));
         }
         return result;
     };
@@ -166,7 +138,7 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
             if (j == i || lampFace(panel) || (panel.primCode & CarPolygon::kCodeSemiTransparent) != 0) continue;
             const unsigned panelOrder=(panel.renderOrder >> 1) & 0xFu, decalOrder=(p.renderOrder >> 1) & 0xFu;
             const bool authoredOnTop = panelOrder > decalOrder || (panelOrder == decalOrder && i < j);
-            if (!authoredOnTop || frames[j].area <= frames[i].area) continue;
+            if (!authoredOnTop || frames[j].area + 1e-9 < frames[i].area) continue;
             // Stock car textures use CLUT 7 for headlight housings and CLUT 9 for glass; both can cut through a
             // flat decal. Estimate the banner's separation from its deepest covered corner.
             if (panel.palette == 9 && dot(frames[i].direction, frames[j].direction) > 0.9) {
@@ -722,12 +694,10 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             }
         }
         const uint8_t nearTier = CarNearTier(p.renderOrder);
-        const std::array<double, 3> surface = opt.surfaceOutset ? CarPolygonOutset(lod, source, kCarSurfaceOutset)
-                                                               : std::array<double, 3>{0, 0, 0};
         for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
-            double corner[3] = {offset[0]+surface[0], offset[1]+surface[1], offset[2]+surface[2]};
+            const double* corner = offset;
             bool decalNear = false;
             if (opt.polygonOffsets && source < opt.polygonOffsets->size()) {
                 const auto& separation = (*opt.polygonOffsets)[source][size_t(c)];

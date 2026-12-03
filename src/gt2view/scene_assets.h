@@ -676,7 +676,6 @@ public:
         std::array<std::array<uint32_t, 2>, 4> wheelRanges{};
         meshOptions.wheelsAtOrigin = true;
         meshOptions.reverseDrawOrder = true; // lamps over their housings (car_mesh.h)
-        meshOptions.surfaceOutset = true;    // separate coplanar body layers in the renderer
         meshOptions.wheelCentres = &wheelCentres;
         meshOptions.wheelRanges = &wheelRanges;
         for (const CarMeshVertex& v : BuildCarMesh(model, meshOptions)) {
@@ -1048,8 +1047,6 @@ public:
             if (!(p.renderFlags & 0x8000)) continue;
             static constexpr int kTri[3] = {0, 1, 2}, kQuadRing[6] = {0, 1, 3, 1, 2, 3}; // the PS1's split (GPU slots v0 v1 v3 v2)
             const int* order = p.IsQuad() ? kQuadRing : kTri;
-            const std::array<double, 3> surface =
-                cockpit ? std::array<double, 3>{0, 0, 0} : gt2::CarPolygonOutset(lod, polygon, gt2::kCarSurfaceOutset);
             for (int k = 0; k < (p.IsQuad() ? 6 : 3); k++) {
                 const int c = order[k];
                 const CarVertex& v = lod.vertices[p.vertex[size_t(c)]];
@@ -1060,9 +1057,9 @@ public:
                 const int32_t vv = 64 + ((r512[1][0] * gn[0] + r512[1][1] * gn[1] + r512[1][2] * gn[2]) >> 12);
                 SceneVertex o{};
                 const auto* corner = decalOutsets ? &(*decalOutsets)[polygon][size_t(c)] : nullptr;
-                o.pos[0] = v.x * mu + float(surface[0]);
-                o.pos[1] = v.y * mu + float(surface[1]);
-                o.pos[2] = v.z * mu + float(surface[2]);
+                o.pos[0] = v.x * mu;
+                o.pos[1] = v.y * mu;
+                o.pos[2] = v.z * mu;
                 for (float& ch : o.color) ch = colour / 255.0f;
                 SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(vv & 0xFF));
                 o.page += rowBase << 16; o.clut += rowBase << 16;

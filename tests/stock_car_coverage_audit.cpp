@@ -15,7 +15,8 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(output);
         Device device;
         gt2view::VkContext context(device.existing);
-        constexpr uint32_t size = 512;
+        const uint32_t size = std::getenv("GT2_AUDIT_SIZE") ? uint32_t(std::stoul(std::getenv("GT2_AUDIT_SIZE"))) : 512;
+        if (size < 256 || size > 2048) throw std::runtime_error("invalid capture size");
         gt2view::VkSceneRenderer renderer(context, {size,size}, VK_FORMAT_R8G8B8A8_UNORM);
         renderer.CreateStereoTarget({size,size}, VK_FORMAT_R8G8B8A8_UNORM, true);
         renderer.clearColor[0] = renderer.clearColor[2] = 1;
@@ -39,7 +40,6 @@ int main(int argc, char** argv) {
             gt2::CarMeshOptions options;
             options.wheels = false;
             options.reverseDrawOrder = true;
-            options.surfaceOutset = true;
             std::array<std::vector<gt2view::SceneVertex>,2> meshes;
             for (size_t pass = 0; pass < 2; ++pass) {
                 options.polygonOffsets = pass ? &offsets : nullptr;
@@ -51,6 +51,30 @@ int main(int argc, char** argv) {
                     meshes[pass].push_back(vertex);
                 }
             }
+#ifdef GT2_SURFACE_AUDIT
+            // Reconstruct the reference directly from the file, independently of BuildCarMesh.
+            std::array<std::vector<gt2view::SceneVertex>,2> surfaces;
+            const auto& lod = model.lods.front();
+            const double scale = gt2::CarBodyMetresPerUnit(lod);
+            size_t cursor = 0;
+            constexpr size_t quad[6] = {0,1,3,1,2,3};
+            for (size_t i=lod.polygons.size();i-- > 0;) {
+                const auto& p = lod.polygons[i];
+                const size_t count = p.IsQuad()?6:3;
+                // Lamp lenses have a separate, intentional correction; this audit checks the shell.
+                const bool lamp = p.IsTextured() && (p.primCode & gt2::CarPolygon::kCodeRawTexture) && p.palette==14;
+                for(size_t k=0;k<count;++k) {
+                    auto actual = meshes[1].at(cursor++);
+                    if(lamp)continue;
+                    auto reference = actual;
+                    const auto& v = lod.vertices[p.vertex[p.IsQuad()?quad[k]:k]];
+                    reference.pos[0]=float(v.x*scale);reference.pos[1]=float(v.y*scale);reference.pos[2]=float(v.z*scale);
+                    reference.flags &= gt2view::kCullBack;
+                    surfaces[0].push_back(reference);surfaces[1].push_back(actual);
+                }
+            }
+            meshes = std::move(surfaces);
+#endif
             bool modelFailed = false;
             size_t totalInterior = 0;
             for(size_t i=0;i<meshes[0].size();++i)
@@ -84,8 +108,12 @@ int main(int argc, char** argv) {
                 }
                 report << id << ',' << angle << ',' << interior << ',' << lost << '\n';
                 totalInterior += interior;
+#ifdef GT2_SURFACE_AUDIT
+                if (lost != 0) modelFailed = true;
+#else
                 if (lost > 4) modelFailed = true;
-                if (lost > 4 || argc > 3) {
+#endif
+                if (lost != 0 || argc > 3) {
                     for (size_t pass = 0; pass < 2; ++pass)
                         gt2::WritePngRgba((output/(id+"-"+std::to_string(angle)+(pass?"-actual.png":"-reference.png"))).string(),size,size,
                             std::span<const uint8_t>(images[pass].data(),size*size*4));

@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
         for (const auto& fixture : fixtures) {
             const auto model = gt2::ParseCarModel(volume.Read(std::string("carobj/")+fixture.id+".cdo"));
             const auto& lod = model.lods.front(); const auto offsets = gt2::CarDecalOutsets(lod);
-            gt2::CarMeshOptions options; options.wheels=false; options.surfaceOutset=true;
+            gt2::CarMeshOptions options; options.wheels=false;
             options.polygonOffsets=&offsets;
             const auto mesh = gt2::BuildCarMesh(model,options);
             std::vector<gt2view::SceneVertex> body, decal;
