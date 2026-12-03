@@ -410,6 +410,40 @@ std::vector<CarMeshVertex> BuildCarShadowMesh(const CarModel& model, float groun
     return out;
 }
 
+void MirrorUnusedWinfieldLivery(CarModel& model) {
+    for (CarLod& lod : model.lods) {
+        for (CarPolygon& right : lod.polygons) {
+            if (!right.IsTextured() || right.palette != 13) continue;
+            const size_t corners = right.IsQuad() ? 4 : 3;
+            bool onRight = true;
+            for (size_t c = 0; c < corners; c++) onRight = onRight && lod.vertices[right.vertex[c]].x > 0;
+            if (!onRight) continue;
+            for (const CarPolygon& left : lod.polygons) {
+                if (!left.IsTextured() || left.palette != 13 || (left.IsQuad() ? 4u : 3u) != corners) continue;
+                bool onLeft = true;
+                for (size_t c = 0; c < corners; c++) onLeft = onLeft && lod.vertices[left.vertex[c]].x < 0;
+                if (!onLeft) continue;
+                int map[4] = {-1, -1, -1, -1};
+                bool mirror = true;
+                for (size_t c = 0; c < corners && mirror; c++) {
+                    const CarVertex& rv = lod.vertices[right.vertex[c]];
+                    mirror = false;
+                    for (size_t k = 0; k < corners; k++) {
+                        const CarVertex& lv = lod.vertices[left.vertex[k]];
+                        if (lv.x == -rv.x && lv.y == rv.y && lv.z == rv.z) { map[c] = int(k); mirror = true; break; }
+                    }
+                }
+                if (!mirror) continue;
+                for (size_t c = 0; c < corners; c++) {
+                    right.u[c] = left.u[map[c]];
+                    right.v[c] = left.v[map[c]];
+                }
+                break;
+            }
+        }
+    }
+}
+
 std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOptions& opt) {
     const CarLod& lod = model.lods.at(opt.lod);
     const float s = static_cast<float>(CarBodyMetresPerUnit(lod));
