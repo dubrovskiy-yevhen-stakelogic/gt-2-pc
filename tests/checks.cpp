@@ -50,15 +50,15 @@
 static int checks = 0;
 static void Check(bool ok, const char* what) { ++checks; if (!ok) throw std::runtime_error(what); }
 
-// The GT-mode map's Demo items (race path 3) run the Test Run block 0x80017098, not the scored event race.
+// The GT-mode map's Demo items (race path 3) run the event's full race, not the event menu's Test Run (0x80017098).
 static void CheckMenuRaceSetup() {
-    const auto testRun = gt2game::TestRunOfMenuRace(3);
-    Check(testRun.has_value(), "race path 3 (the map's Demo) must run the event's Test Run");
-    Check(testRun->cars == 1, "Test Run: one car (0x80017098)");
-    Check(testRun->laps == 100, "Test Run: 100 laps (0x80017098)");
-    Check(!testRun->countdown, "Test Run: no countdown (0x80017098)");
-    Check(testRun->gameMode == 1, "Test Run: game mode 1 (0x80017098)");
-    Check(!gt2game::TestRunOfMenuRace(2).has_value(), "race path 2 must keep the scored event race");
+    Check(gt2game::IsMapDemoRace(3), "race path 3 (the map's Demo) runs the event's race");
+    Check(!gt2game::IsMapDemoRace(2), "race path 2 keeps the checked event race");
+    Check(!gt2game::IsMapDemoRace(0), "race path 0 leaves the menus");
+    Check(gt2game::kTestRunSetup.cars == 1, "Test Run: one car (0x80017098)");
+    Check(gt2game::kTestRunSetup.laps == 100, "Test Run: 100 laps (0x80017098)");
+    Check(!gt2game::kTestRunSetup.countdown, "Test Run: no countdown (0x80017098)");
+    Check(gt2game::kTestRunSetup.gameMode == 1, "Test Run: game mode 1 (0x80017098)");
 }
 
 static void CheckGmPagePictures() {

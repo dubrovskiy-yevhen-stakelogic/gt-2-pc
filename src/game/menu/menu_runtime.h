@@ -115,7 +115,7 @@ public:
     // Bit 27 items: 0x8001973C (events) / 0x80019B88 (licence tests, names starting with 'L'): 1 admitted, else a
     // refusal with `message`.
     virtual int32_t EntryCheck(const std::string& name, uint32_t& message) = 0;
-    // 0x801EF5F5 = 2 (checked race) / 3 (bit 30: no check): leave the menus for the race of `name`.
+    // 0x801EF5F5 = 2 (checked race) / 3 (bit 30: the map's Demo, no check): leave the menus for the race of `name`.
     virtual void StartRace(const std::string& name, int racePath) = 0;
     // Type 0x0B: 0x801EF5F5 = 0 (back to the title).
     virtual void Exit() = 0;

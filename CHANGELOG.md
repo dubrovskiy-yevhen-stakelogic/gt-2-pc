@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Run the GT-mode map's **Demo** items as the event's full AI race (the event's opponents, no entry check, nothing applied to the career) instead of a solo Test Run. ([#201](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/201))
+
 ## 1.1.0 - 2026-12-03
 
 ### 16-car Arcade and GT Mode races

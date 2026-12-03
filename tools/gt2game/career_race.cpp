@@ -164,7 +164,7 @@ std::optional<RallyGhost> RallyGhostOf(const GtfsVolume& vol, const career::Care
 // The menus before the race (0x80013628): day + 1, the series (0x80018A84), the prizes (0x80018C8C, of race 1 of a
 // series), then the race block (0x80013108: opponents, course, the car's race tyres 0x80018004).
 std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume& vol, const career::CareerData& data, const career::EventMenuData& menu,
-                                        career::CareerState& s, const std::string& name, uint32_t seed) {
+                                        career::CareerState& s, const std::string& name, uint32_t seed, bool demo = false) {
     using namespace gt2::career;
     auto plan = std::make_unique<EventPlan>();
     plan->name = name;
@@ -175,25 +175,28 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     plan->event = data.race.EventAt(size_t(row));
     const RaceEvent& event = plan->event;
     GarageBlock& g = s.garage;
-    if (g.currentCar < 0) throw std::runtime_error("the career has no current car (buy one first)");
+    if (!demo && g.currentCar < 0) throw std::runtime_error("the career has no current car (buy one first)");
     std::printf("event %s (row %zu, menu index %d): course %s, %u lap(s), %zu opponent slot(s), licence %u, power limit %u, prizes %u/%u/%u/%u/%u/%u, prize cars %zu\n",
                 event.name.c_str(), event.row, MenuEventIndex(menu, event.name), event.course.c_str(), event.Laps(), event.OpponentCount(), event.LicenceRequired(),
                 event.powerLimit, event.prize[0], event.prize[1], event.prize[2], event.prize[3], event.prize[4], event.prize[5],
                 size_t(std::count_if(event.prizeCars.begin(), event.prizeCars.end(), [](uint32_t id) { return id != 0; })));
-    AdvanceDay(s);
-    BuildSeries(plan->series, name, data, menu, seed);
-    plan->championship = plan->series.count >= 2;
-    const RaceEvent prizeEvent = data.race.EventAt(size_t(data.race.FindEvent(SeriesPrizeEvent(name))));
-    auto purchaseSheet = std::make_unique<TuneSheet>();
-    PreparePrizes(plan->prizes, prizeEvent, seed, data, *purchaseSheet, BuildScratch{plan->scratch.data()});
-    if (plan->championship) {
-        std::printf("championship %s: %d races, bonus %d cr, prize cars %d\n", SeriesBase(name).c_str(), plan->series.count, plan->prizes.bonus, plan->prizes.prizeCarCount);
-        for (int32_t i = 0; i < plan->series.count; i++) std::printf("  race %d: %s, %u lap(s)\n", i + 1, plan->series.names[i], plan->series.laps[i]);
+    // The map's Demo (race path 3) shows the event without changing the career: no day, series, prizes or current car.
+    if (!demo) {
+        AdvanceDay(s);
+        BuildSeries(plan->series, name, data, menu, seed);
+        plan->championship = plan->series.count >= 2;
+        const RaceEvent prizeEvent = data.race.EventAt(size_t(data.race.FindEvent(SeriesPrizeEvent(name))));
+        auto purchaseSheet = std::make_unique<TuneSheet>();
+        PreparePrizes(plan->prizes, prizeEvent, seed, data, *purchaseSheet, BuildScratch{plan->scratch.data()});
+        if (plan->championship) {
+            std::printf("championship %s: %d races, bonus %d cr, prize cars %d\n", SeriesBase(name).c_str(), plan->series.count, plan->prizes.bonus, plan->prizes.prizeCarCount);
+            for (int32_t i = 0; i < plan->series.count; i++) std::printf("  race %d: %s, %u lap(s)\n", i + 1, plan->series.names[i], plan->series.laps[i]);
+        }
     }
     plan->dirt = event.DirtTyresRequired() != 0; // 0x80019538: the rules' dirt bit -> a rally against a ghost (mode 11)
     uint32_t pick = seed;
-    plan->grid = PickEventOpponents(data, event, s.language, pick, plan->dirt ? 1 : size_t(RaceOpponentCount() + 1));
-    if (plan->dirt) {
+    plan->grid = PickEventOpponents(data, event, s.language, pick, plan->dirt && !demo ? 1 : size_t(RaceOpponentCount() + 1));
+    if (plan->dirt && !demo) {
         // Slot 0 becomes the player below; the picked opponent moves to slot 1 and its recorded lap drives it. Without a
         // ghost file the race is solo (as GT2 is without one).
         const career::GridCar opponent = plan->grid.empty() ? career::GridCar{} : plan->grid[0];
@@ -209,18 +212,20 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     }
     plan->standings.carCount = plan->grid.size();
     plan->firstCourse = EventCourse(menu, event, seed);
-    auto sheet = std::make_unique<TuneSheet>();
-    PrepareRaceTyres(g, g.currentCar, plan->dirt, *sheet, data, BuildScratch{plan->scratch.data()}); // 0x80018004
-    const career::GarageCar& player = g.cars[g.currentCar];
-    plan->grid[0].carId = player.modelId; // 0x80011000: the player's car in slot 0
-    plan->grid[0].paint = char(player.paint);
-    plan->grid[0].config = player.config;
-    plan->grid[0].config.flags = uint8_t(plan->grid[0].config.flags | 0x40);
-    plan->grid[0].opponent = 0;
+    if (!demo) {
+        auto sheet = std::make_unique<TuneSheet>();
+        PrepareRaceTyres(g, g.currentCar, plan->dirt, *sheet, data, BuildScratch{plan->scratch.data()}); // 0x80018004
+        const career::GarageCar& player = g.cars[g.currentCar];
+        plan->grid[0].carId = player.modelId; // 0x80011000: the player's car in slot 0
+        plan->grid[0].paint = char(player.paint);
+        plan->grid[0].config = player.config;
+        plan->grid[0].config.flags = uint8_t(plan->grid[0].config.flags | 0x40);
+        plan->grid[0].opponent = 0;
+    }
     std::printf("grid (seed 0x%08X):\n", seed);
     for (size_t i = 0; i < plan->grid.size(); i++)
-        std::printf("  slot %zu %-6s paint '%c'%s  %s\n", i, UnpackCarId(plan->grid[i].carId).c_str(), plan->grid[i].paint ? plan->grid[i].paint : '?', i == 0 ? "  (player)" : "",
-                    i == 0 ? "" : ("opponent " + std::to_string(plan->grid[i].opponent)).c_str());
+        std::printf("  slot %zu %-6s paint '%c'%s  %s\n", i, UnpackCarId(plan->grid[i].carId).c_str(), plan->grid[i].paint ? plan->grid[i].paint : '?',
+                    i == 0 && !demo ? "  (player)" : "", i == 0 && !demo ? "" : ("opponent " + std::to_string(plan->grid[i].opponent)).c_str());
     std::copy(event.settings.begin(), event.settings.end(), plan->settings.begin());
     const GuestImage overlay = LoadOverlayImage(disc, kRaceOverlayIndex);
     for (uint32_t i = 0; i < 6; i++) plan->pointsTable[i] = overlay.Get<uint8_t>(0x8002F4CCu + i);
@@ -1496,37 +1501,34 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         return true;
     }
 
-    // ---- the map's Demo item (race path 3): the event's Test Run (ovl0 0x80017098: one car, 100 laps, no countdown,
-    // game mode 1), not a scored event (0x801EF5F5 = 3: the menus skipped the entry check).
-    if (const std::optional<TestRunSetup> testRun = TestRunOfMenuRace(racePath)) {
-        std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed);
+    // ---- the map's Demo item (race path 3): the event's full race, every entry AI driven (ovl0 sub-mode 12:
+    // 0x80017784 starts it at once; 0x80017A28 leaves for the map without a result), no entry check.
+    if (IsMapDemoRace(racePath)) {
+        std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed, true);
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, 0, rd);
         RaceOptions ro = ctx.race;
-        ro.laps = testRun->laps;
-        ro.countdown = testRun->countdown;
-        rd.constants.gameMode = testRun->gameMode;
+        ro.laps = RaceLaps(*plan, 0);
+        ro.aiPlayer = true; // the event's AI demonstrates the race: no player car from the garage
         const std::string course = CourseDisplayName(vol, rd);
-        if (!ctx.window) { // headless: the AI drives the solo test run
-            std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
-            AddRaceEntry(s.record);
-            RunHeadlessRace(rd, testRun->cars, ro, ctx.headlessSeconds);
+        if (!ctx.window) { // headless: the AI runs the event's field
+            std::printf("demo %s: race demonstration on %s, %zu car(s), %u lap(s)\n", name.c_str(), course.c_str(), plan->grid.size(), unsigned(ro.laps));
+            RunHeadlessRace(rd, plan->grid.size(), ro, ctx.headlessSeconds);
         } else {
             RaceFlow flow;
             flow.title = name;
-            if (ctx.panels) { // the overlay's Test Run mode (the menu is never shown: the run starts at once)
+            if (ctx.panels) { // the overlay's race view (no menu: the demonstration starts at once)
                 flow.eventMenu = gt2::screens::EventMenuState{};
                 flow.eventMenu->course = course;
             }
-            flow.raceEndMode = plan->dirt ? 11 : 2; // the event menu's sub-mode (a dirt event's block is 11)
             flow.startAtOnce = true;
             flow.mapDemo = true;
-            flow.raceStarted = [&] { AddRaceEntry(s.record); };
+            for (const career::GridCar& gc : plan->grid) flow.carNames.push_back(CarName(data, gc.carId));
             RaceViewConfig view = ctx.view;
-            view.hudMode = 2;                  // race block + 0xA = 2 of the overlay's menu (the Test Run's HUD reads 1)
+            view.hudMode = 2; // the event race's HUD (sub-mode 12 uses the race block fields of a scored event)
             view.sponsorCategory = plan->event.tag; // race block + 0x44 with + 9 = 1: 0x800275E8's category
-            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, testRun->cars, ro, view, &flow);
-            std::printf("demo %s: the test run ended (%s)\n", name.c_str(), r.exit == RaceExit::kClosed ? "window closed" : "Exit");
+            const RaceViewResult r = RunRaceView(*ctx.window, ctx.panels, disc, vol, rd, plan->grid.size(), ro, view, &flow);
+            std::printf("demo %s: the race demonstration ended (%s)\n", name.c_str(), r.exit == RaceExit::kClosed ? "window closed" : "Exit");
         }
         std::printf("career after:  %s\n", DescribeCareer(s).c_str());
         return true;
