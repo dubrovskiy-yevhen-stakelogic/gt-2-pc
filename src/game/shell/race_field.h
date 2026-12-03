@@ -26,4 +26,10 @@ inline int StepLapsMultiplier(int value, int direction) {
 inline int MultipliedLaps(int baseLaps, int multiplier) {
     return std::clamp(baseLaps * multiplier, 1, 98);
 }
+// The AI catch-up ("rubber band") is gated by the PC "Rubber banding" option in game modes 2 / 4 / 0xC
+// (arcade and career event races). Mode 0 (2 player Battle) keeps its own Slow Car Boost option; modes 1 / 6
+// have no AI catch-up.
+inline bool AiCatchUpForMode(int gameMode, bool rubberBanding) {
+    return rubberBanding && (gameMode == 2 || gameMode == 4 || gameMode == 0xC);
+}
 }
