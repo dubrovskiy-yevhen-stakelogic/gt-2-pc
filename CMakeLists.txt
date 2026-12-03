@@ -640,6 +640,8 @@ endif()
 if(BUILD_TESTING AND NOT ANDROID)
   add_executable(gt2expandedcontactchecks tests/expanded_contact_checks.cpp)
   target_link_libraries(gt2expandedcontactchecks PRIVATE gt2gamelib gt2career)
+  add_executable(gt2startgriddiscchecks tests/start_grid_disc_checks.cpp)
+  target_link_libraries(gt2startgriddiscchecks PRIVATE gt2gamelib)
   add_test(NAME expanded_contact_checks COMMAND gt2expandedcontactchecks)
 endif()
 

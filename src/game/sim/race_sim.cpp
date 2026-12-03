@@ -244,6 +244,40 @@ RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_
     grid.position = StartGridPosition(track, slot);
     grid.startAngle = track.startAngle;
     grid.noseZ = noseZ;
+    if (slot >= kOriginalCars && track.startGrid[slot] == std::array<int32_t, 3>{}) {
+        // The continued rows can reach a bend beyond the authored grid. Keep
+        // their longitudinal spacing, but move them laterally onto the road.
+        const int32_t s = Sin(uint32_t(track.startAngle) & 4095u);
+        const int32_t c = Cos(uint32_t(track.startAngle) & 4095u);
+        const auto anchor = StartGridPosition(track, 4 + slot % 2);
+        ContactQuery reference{};
+        reference.x = anchor[0]; reference.y = -anchor[2];
+        reference.chunkIndex = uint16_t(std::max(0, course.NearestChunk(anchor.data())));
+        QueryContact(course.Surface(), reference);
+        const auto onRoad = [&](const GridPlacement& candidate) {
+            const auto placed = PlaceOnGrid(track, course, candidate);
+            for (int side : {-1, 0, 1}) for (int end : {-1, 0, 1}) {
+                ContactQuery q{};
+                q.x = placed.x * 16 + c * (side * 20) + s * (end * 40);
+                q.y = placed.y * 16 + s * (side * 20) - c * (end * 40);
+                q.chunkIndex = uint16_t(placed.chunkHint);
+                QueryContact(course.Surface(), q);
+                if (q.surface >= 6 || q.surface != reference.surface || (q.attribute2 & 2)) return false;
+            }
+            return true;
+        };
+        if (!onRoad(grid)) {
+            bool found = false;
+            for (int quarterMetres = 1; quarterMetres <= 32 && !found; ++quarterMetres) {
+                for (int side : {-1, 1}) {
+                    auto candidate = grid;
+                    candidate.position[0] += c * (side * quarterMetres * 4);
+                    candidate.position[2] -= s * (side * quarterMetres * 4);
+                    if (onRoad(candidate)) { grid = candidate; found = true; break; }
+                }
+            }
+        }
+    }
     return PlaceOnGrid(track, course, grid);
 }
 
