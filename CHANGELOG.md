@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.1.1 - 2026-12-03
+
+### Quest and VR
+
+- Fix Quest crashes when opening the Simulation map or starting a race, including the end of the countdown. Correct deferred geometry uploads and VR steering-wheel/hand buffer addressing.
+- Restore missing VR steering-wheel geometry after vertex-buffer relocation.
+- Reduce GPU work for cached track scenery, cockpit controls, hands and menu rendering. Correct HD course replacement flags so track surfaces do not use car-glass handling.
+- Enable the supported Vulkan dynamic-rendering extension when the OpenXR runtime exposes Vulkan 1.2, while retaining the compatibility path on devices without it.
+- Change the default VR render scale from 130% to 100%. Explicit saved resolution choices are retained.
+
+### Cars and starting grids
+
+- Fix cracks between stock GT2 body panels, including the Mazda Demio and Subaru Impreza 22B. Keep original model vertices and order covered decals through bounded depth priority in both body and reflection passes.
+- Remove the small per-polygon displacement that produced black pinholes on car bodies. Preserve coplanar livery visibility without pulling adjacent panels apart.
+- Extend starting-grid rows correctly beyond the original six slots. ([#203](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/203))
+- Keep expanded grids on the asphalt through curved start sections, with clearance between cars and the original six positions preserved. Cover 6-, 8-, 12- and 16-car grids on the affected courses.
+
+### Controls and installation
+
+- Let the D-pad steer on analogue gamepads and take priority over the stick in single-player and split-screen races. Preserve custom steering bindings. ([#204](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/204))
+- Fix the European Simulation disc installation check by following the disc's Racing Modification menu link instead of opening a fixed US page number. ([#207](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/207))
+
+### Regression checks and builds
+
+- Run body-crack, livery-visibility and surface-pinhole checks together. The catalogue checks cover 1,832 model files from eight angles; livery checks cover mono and stereo views. Include regression checks for deferred uploads, VR wheel geometry, cached scenery and menu shaders.
+- Build the native material-depth and new rendering checks before running the macOS test suite.
+
+Thanks to **@lucianodato** and **@19WAS85** for the contributions linked above.
+
 ## 1.1.0 - 2026-12-03
 
 ### 16-car Arcade and GT Mode races
@@ -10,7 +39,6 @@
 
 ### Latest fixes
 
-- Let the D-pad steer on analogue gamepads: their key table maps steering to the stick and leaves the D-pad out, so a held D-pad now overrides the stick instead of being ignored. ([#199](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/199))
 - Draw the stock car's additive environment reflection over the opaque pane when the authored reflection layer is texture-transparent, so the Honda S2000's rear glass shows the environment reflection instead of the painted interior. ([#198](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/198))
 - Scale that depth step for the showroom's near camera, so the Honda S2000 GT1's windshield banner is no longer hidden behind the glass. ([#194](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/194))
 - Raise the ordering-table depth step, so decals on a curved panel stay above the flatter side panel they overlay; the Lancer Evo V Rally's rear-quarter "Wurm!!!" livery is complete again instead of cut off. ([#195](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/195))
