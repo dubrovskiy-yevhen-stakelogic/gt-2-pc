@@ -262,13 +262,33 @@ void Fixtures() {
         options.wheels = false;
         options.polygonOffsets = &outsets;
         const auto coveredMesh = gt2::BuildCarMesh(covered, options);
-        Require(coveredMesh.size() == 12 && coveredMesh[0].pos[2] == 0 && coveredMesh[6].pos[2] > 0,
-            "the renderer moves the decal while the body panel keeps its source surface");
+        Require(coveredMesh.size() == 12 && coveredMesh[0].pos[2] == 0 && coveredMesh[6].pos[2] < 0 && coveredMesh[6].decalNear && !coveredMesh[0].decalNear,
+            "covered livery requests depth priority without moving its source surface");
         covered.lods[0].polygons[1].renderOrder = 20; // authored farther: meant to stay behind
         const auto behind = gt2::CarDecalOutsets(covered.lods[0]);
         bool behindZero = true;
         for (const auto& corner : behind[1]) behindZero = behindZero && corner[0] == 0 && corner[1] == 0 && corner[2] == 0;
         Require(behindZero, "a layer authored behind its panel is not lifted over it");
+        covered.lods[0].polygons[1] = decal;
+        covered.lods[0].polygons[1].vertex = {0,1,6,7};
+        covered.lods[0].polygons[0].palette = 9;
+        const auto joined = gt2::CarDecalOutsets(covered.lods[0]);
+        options.polygonOffsets = &joined;
+        const auto joinedMesh = gt2::BuildCarMesh(covered,options);
+        options.polygonOffsets = nullptr;
+        const auto sourceMesh = gt2::BuildCarMesh(covered,options);
+        for (size_t i=0;i<joinedMesh.size();++i)
+            for(size_t axis=0;axis<3;++axis)
+                Require(joinedMesh[i].pos[axis] == sourceMesh[i].pos[axis],
+                    "decal depth priority preserves every shared body vertex");
+
+        covered.lods[0].vertices = {{-2000,1000,-2000,0},{2000,1000,-2000,0},
+            {2000,1000,2000,0},{-2000,1000,2000,0},
+            {-100,900,0,0},{100,900,0,0},{100,1100,0,0},{-100,1100,0,0}};
+        covered.lods[0].polygons[1] = decal;
+        const auto crossing = gt2::CarDecalOutsets(covered.lods[0]);
+        for (const auto& corner : crossing[1])
+            Require(corner == std::array<float,3>{}, "a nearby glass plane does not lift a perpendicular body face");
     }
     // 30-degree bank; a shadow stored 0.4 m below the body must land 4 cm
     // above the ground, independent of the suspension's body-space height.

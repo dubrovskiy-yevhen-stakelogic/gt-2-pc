@@ -687,7 +687,7 @@ public:
             o.page = (slot * 64) | (kOwnRowsBase << 16);
             o.clut = uint32_t(v.rim ? kRimPalette : v.palette) * 16 | ((kCarClutRow + slot * 16) << 16);
             o.flags = (v.textured ? kTextured : 0u) | (v.rawTexture ? kRawTexture : 0u) | kCarPaint | (v.cullBack ? kCullBack : 0u) | // cullBack: wheel strips (car_mesh.h)
-                kCarNear | (uint32_t(v.nearTier) << kNearTierShift);
+                kCarNear | (uint32_t(v.nearTier) << kNearTierShift) | (v.decalNear ? kStockDecalNear : 0u);
             if (std::getenv("GT2_DEBUG_CABIN") && wheelRanges[0][1] && vertices.size() >= wheelRanges[0][0]) {
                 o.flags=0;o.color[0]=0;o.color[1]=.45f;o.color[2]=1;
             }
@@ -1060,9 +1060,9 @@ public:
                 const int32_t vv = 64 + ((r512[1][0] * gn[0] + r512[1][1] * gn[1] + r512[1][2] * gn[2]) >> 12);
                 SceneVertex o{};
                 const auto* corner = decalOutsets ? &(*decalOutsets)[polygon][size_t(c)] : nullptr;
-                o.pos[0] = v.x * mu + float(surface[0]) + (corner ? (*corner)[0] : 0.0f);
-                o.pos[1] = v.y * mu + float(surface[1]) + (corner ? (*corner)[1] : 0.0f);
-                o.pos[2] = v.z * mu + float(surface[2]) + (corner ? (*corner)[2] : 0.0f);
+                o.pos[0] = v.x * mu + float(surface[0]);
+                o.pos[1] = v.y * mu + float(surface[1]);
+                o.pos[2] = v.z * mu + float(surface[2]);
                 for (float& ch : o.color) ch = colour / 255.0f;
                 SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(vv & 0xFF));
                 o.page += rowBase << 16; o.clut += rowBase << 16;
@@ -1072,7 +1072,10 @@ public:
                 }
                 // The opaque pass biases this polygon by its authored bucket; the reflection must land at the same
                 // depth or it disappears behind the body it decorates.
-                if (!cockpit) o.flags |= kCarNear | (uint32_t(gt2::CarNearTier(p.renderOrder)) << kNearTierShift);
+                if (!cockpit) {
+                    o.flags |= kCarNear | (uint32_t(gt2::CarNearTier(p.renderOrder)) << kNearTierShift);
+                    if (corner && ((*corner)[0] != 0 || (*corner)[1] != 0 || (*corner)[2] != 0)) o.flags |= kStockDecalNear;
+                }
                 vertices.push_back(o);
             }
         }
@@ -3848,7 +3851,7 @@ private:
         uint32_t cockpitMirrorCount = 0;
         uint32_t cockpitReflectionCount = 0;
         std::vector<size_t> cockpitExterior;
-        std::vector<gt2::CarDecalOutset> decalOutsets; // the body mesh's covered livery lift (CarDecalOutsets)
+        std::vector<gt2::CarDecalOutset> decalOutsets; // Covered-livery depth requests shared by body and reflections.
     };
 
     // The reflection pass of an external mesh (UseExternalCar with reflective triangles): the original's rule of

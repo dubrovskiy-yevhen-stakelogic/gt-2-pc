@@ -138,7 +138,7 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
     };
     for (size_t i = 0; i < lod.polygons.size(); i++) {
         const CarPolygon& p = lod.polygons[i];
-        if (!p.IsTextured() || (p.primCode & CarPolygon::kCodeSemiTransparent) != 0 || lampFace(p)) continue;
+        if (!p.IsTextured() || (p.primCode & CarPolygon::kCodeSemiTransparent) != 0 || lampFace(p) || p.palette == 7 || p.palette == 9) continue;
         const size_t corners = p.IsQuad() ? 4 : 3;
         int u0 = 255, u1 = 0, v0 = 255, v1 = 0;
         for (size_t k = 0; k < corners; k++) {
@@ -168,21 +168,21 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
             const bool authoredOnTop = panelOrder > decalOrder || (panelOrder == decalOrder && i < j);
             if (!authoredOnTop || frames[j].area <= frames[i].area) continue;
             // Stock car textures use CLUT 7 for headlight housings and CLUT 9 for glass; both can cut through a
-            // flat decal. A glass pane lifts its whole banner by the deepest covered corner.
-            if (panel.palette == 9) {
+            // flat decal. Estimate the banner's separation from its deepest covered corner.
+            if (panel.palette == 9 && dot(frames[i].direction, frames[j].direction) > 0.9) {
                 double dmin = 1e9, dmax = -1e9;
                 for (size_t k = 0; k < frames[i].corners; k++) {
                     const double distance = dot(sub(frames[i].corner[k], frames[j].corner[0]), frames[j].direction);
                     dmin = std::min(dmin, distance);
                     dmax = std::max(dmax, distance);
                 }
-                if (dmin < 0 && dmax > -maxCoverDepth && panelCovers(i, j)) {
+                if (dmin < 0 && dmin >= -maxCoverDepth && dmax <= maxCoverDepth && panelCovers(i, j)) {
                     uniform = std::max(uniform, std::min(-dmin, maxCoverDepth));
                     continue;
                 }
             }
-            // A headlight housing can cut through a small livery decal on the nose. Push each covered corner
-            // just out of that panel; other layers keep the console's flat lift.
+            // A headlight housing can cut through a small livery decal on the nose.
+            // Only its covered corners need additional depth priority.
             const bool noseDecal = frames[i].centre[2] < -1.0 && frames[i].centre[1] < 0.9 && frames[i].area < 0.1;
             if (panel.palette == 7 && p.palette != 7 && noseDecal) {
                 double dmin = 1e9, dmax = -1e9;
@@ -728,15 +728,18 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
             int c = order[k];
             const CarVertex& v = lod.vertices[p.vertex[c]];
             double corner[3] = {offset[0]+surface[0], offset[1]+surface[1], offset[2]+surface[2]};
-            if (opt.polygonOffsets && source < opt.polygonOffsets->size())
-                for (size_t axis = 0; axis < 3; axis++) corner[axis] += (*opt.polygonOffsets)[source][size_t(c)][axis];
+            bool decalNear = false;
+            if (opt.polygonOffsets && source < opt.polygonOffsets->size()) {
+                const auto& separation = (*opt.polygonOffsets)[source][size_t(c)];
+                decalNear = separation[0] != 0 || separation[1] != 0 || separation[2] != 0;
+            }
             out.push_back({{float(v.x * s + corner[0]), float(v.y * s + corner[1]), float(v.z * s + corner[2])},
                            {p.u[c] + 0.5f, p.v[c] + 0.5f},
                            {p.r / 255.0f, p.g / 255.0f, p.b / 255.0f},
                            p.palette,
                            p.IsTextured(),
                            (p.primCode & CarPolygon::kCodeRawTexture) != 0,
-                           false, cullFace[source], nearTier});
+                           false, cullFace[source], nearTier, decalNear});
         }
     }
 

@@ -77,6 +77,8 @@ constexpr uint32_t kSemiTransparent = 1u << 10, kCullBack = 1u << 11, kNearTierS
 // Stock car body and its reflection pass: the menu car's near depth scale needs a larger near-tier step than the
 // course (scene.vert). Shares the HUD map bit; the map has no near tier, and no other car path reads this bit.
 constexpr uint32_t kCarNear = 1u << 19;
+// Stock-only depth priority. External models use this bit for opaque materials.
+constexpr uint32_t kStockDecalNear = 1u << 25;
 // A flat road decal (start/finish line, kerb, painted strip) lying on the asphalt. It gets a fixed extra depth
 // offset so a subpixel camera step cannot flip it against the road it is painted on.
 // Every flags bit already has an owner, so course draws use the two model-only bits (kModelMirrorMask,
