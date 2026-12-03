@@ -30,6 +30,12 @@ inline uint8_t CarNearTier(uint8_t renderOrder) {
     return static_cast<uint8_t>(3u - (((renderOrder >> 1) & 0xFu) >> 2));
 }
 
+// Sub-millimetre outward offset of one body polygon: authored bucket first, then file order (the console drew the
+// earlier polygon last within a bucket). Keeps coplanar body/reflection layers apart even where the depth buffer
+// cannot resolve their interpolated depth.
+constexpr double kCarSurfaceOutset = 0.001; // metres
+std::array<double, 3> CarPolygonOutset(const CarLod& lod, size_t polygonIndex, double maxMetres);
+
 // ---------------------------------------------------------------- wheels
 // The .cdo carries no wheel geometry: the game writes it into the model's runtime area (file + 0x40..0x867) at car
 // setup. US Simulation v1.2 (EXE SHA-1 3030aa27...), from our disassembly of the race overlay and the executable,
@@ -95,6 +101,9 @@ struct CarMeshOptions {
     bool wheelsAtOrigin = false;
     std::array<std::array<float, 3>, 4>* wheelCentres = nullptr;
     std::array<std::array<uint32_t, 2>, 4>* wheelRanges = nullptr;
+    // Renderer only: separate coplanar body layers by their authored bucket and file order (CarPolygonOutset).
+    // Geometry analysis and exports keep the source surfaces exact.
+    bool surfaceOutset = false;
     // true: body polygons in reverse file order. The original's ordering table draws a later-added primitive of a bucket
     // first, so of two coplanar faces (each lamp over its unlit housing) the earlier one in the file ends on top; a
     // depth-tested renderer where the last draw wins a tie needs the reverse order to keep the lamps visible.
