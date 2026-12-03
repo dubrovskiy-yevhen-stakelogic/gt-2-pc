@@ -1392,6 +1392,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     const float steer = std::clamp(physicalSteer,-1.f,1.f);
                     merged.steerAxis = uint16_t(std::lround(2048 + steer*(steer < 0 ? 2048 : 2047)));
                 }
+                if (!OverlayDesktopCustomBindings()) gt2::vr::ApplyDpadSteering(merged, window.RacePad());
+                PreferDigitalSteering(merged); // the D-pad overrides an analogue stick that still has its axis flag
                 replayDriver.pad = merged;
                 if (!replaying && (logicalPressed & camera::kButtonView)) cameraPressed = true; // the view button (R1 by default; not read in replays)
                 // the replay controls read the generic pad (0x800109FC with pad + 0x6C): Circle / Square / Cross, Up / Down, Triangle,

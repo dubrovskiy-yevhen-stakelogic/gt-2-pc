@@ -29,6 +29,10 @@ public:
     void SetFoveation(int level);
     uint32_t CachedMaterials() const { return decoded_.hits; }
     uint32_t UncachedMaterials() const { return decoded_.misses; }
+    bool FoveationActive() const { return false; }
+    bool UsesDynamicRendering() const { return false; }
+    double MirrorGpuMilliseconds() const { return -1; }
+    double EnvironmentGpuMilliseconds() const { return -1; }
     double GpuMilliseconds() const { return -1; }
     const CullingStats& LastCulling() const { return culling_; }
     float clearColor[3] = {0.227f, 0.243f, 0.275f};

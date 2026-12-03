@@ -453,14 +453,15 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
     qci.queueFamilyIndex = vkQueueFamily_;
     qci.queueCount = 1;
     qci.pQueuePriorities = &priority;
-    // The path comes from what this device can actually do, by the same rule as the window path: 1.3 with dynamic
-    // rendering, otherwise render passes. A runtime may offer no more than the version above, so the lower of the two.
+    // Respect the runtime's API limit while allowing dynamic rendering through
+    // the device extension when the runtime exposes Vulkan 1.2.
     VkPhysicalDeviceProperties vkProps{};
     vkGetPhysicalDeviceProperties(vkPhysical_, &vkProps);
     const uint32_t deviceVersion = std::min(vulkanVersion, vkProps.apiVersion);
     const gt2view::VkDeviceFeatures deviceFeatures = gt2view::QueryDeviceFeatures(vkPhysical_, deviceVersion);
-    const bool dynamicRendering =
-        gt2view::ChooseGraphicsProfile(deviceVersion, deviceFeatures.dynamicRendering) == gt2view::GraphicsProfile::Standard;
+    const bool dynamicExtension=deviceVersion<VK_API_VERSION_1_3 &&
+        gt2view::DynamicRenderingExtensionAvailable(vkPhysical_,deviceVersion);
+    const bool dynamicRendering = deviceFeatures.dynamicRendering || dynamicExtension;
     info_.vulkanApiVersion = deviceVersion;
     info_.dynamicRendering = dynamicRendering;
     info_.multiview = deviceFeatures.multiview;
@@ -468,8 +469,8 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
                 dynamicRendering ? "dynamic rendering" : "render passes", deviceFeatures.multiview ? "yes" : "no");
     if (!deviceFeatures.multiview) throw std::runtime_error("OpenXR: the runtime's GPU has no multiview, which the stereo view needs");
 
-    VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    f13.dynamicRendering = dynamicRendering ? VK_TRUE : VK_FALSE;
+    VkPhysicalDeviceDynamicRenderingFeatures dynamic{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+    dynamic.dynamicRendering = dynamicRendering ? VK_TRUE : VK_FALSE;
     VkPhysicalDeviceMultiviewFeatures f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES};
     f11.multiview = deviceFeatures.multiview ? VK_TRUE : VK_FALSE; // stereo array target
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
@@ -479,6 +480,7 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
     features.features.textureCompressionASTC_LDR=supportedFeatures.textureCompressionASTC_LDR;
     info_.astcTextures=features.features.textureCompressionASTC_LDR!=0;
     std::vector<const char*> deviceExtensions;
+    if(dynamicExtension)deviceExtensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
     if (options_.mirrorWindow) deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     VkPhysicalDeviceFragmentShadingRateFeaturesKHR shadingRate{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
 #ifdef __ANDROID__
@@ -493,11 +495,10 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
 #endif
     if (info_.shadingRate) deviceExtensions.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
     if (info_.shadingRate && deviceVersion < VK_API_VERSION_1_2) deviceExtensions.push_back(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME);
-    // VkPhysicalDeviceVulkan13Features may only be chained on a 1.3 instance and device; the shading-rate struct can
-    // sit anywhere in the chain.
+    // The dedicated feature structure works with core 1.3 and the enabled 1.2 extension.
     if (dynamicRendering) {
-        f11.pNext = &f13;
-        if (info_.shadingRate) f13.pNext = &shadingRate;
+        f11.pNext = &dynamic;
+        if (info_.shadingRate) dynamic.pNext = &shadingRate;
     } else if (info_.shadingRate) {
         f11.pNext = &shadingRate;
     }

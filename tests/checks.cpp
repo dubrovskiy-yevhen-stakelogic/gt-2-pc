@@ -413,6 +413,24 @@ static void CheckPcChanges(const char* discPath) {
             Check(!data.career.raceCarKinds.empty() && !assets.strings.empty(), "Simulation career and menu text load");
             { // 0x8001B9AC case 0x9D: fewer than two racing bodies fill out the Change Type control (0x8007D024 black TILE)
                 using namespace gt2;
+                // The Racing Modification page's id is data: the 0x9C item's target. Page ids are not a stable
+                // constant (page 1000 is a parts page on the PAL pack), so follow the disc's own link.
+                uint32_t racingPage = 0;
+                bool racingPageFound = false;
+                for (uint32_t id = 0; id < pages.Count() && !racingPageFound; ++id) {
+                    for (const MenuItem& item : pages.Page(id).items) {
+                        if (item.Type() != 0x9C || !item.Has(menu_item_flag::kAction)) continue;
+                        const uint32_t target = item.Target();
+                        if (target == 0 || target >= pages.Count()) continue;
+                        const MenuPage page = pages.Page(target);
+                        if (std::any_of(page.items.begin(), page.items.end(), [](const MenuItem& it) { return it.Type() == 0x9D; })) {
+                            racingPage = target;
+                            racingPageFound = true;
+                            break;
+                        }
+                    }
+                }
+                Check(racingPageFound, "Racing Modification page has a Change Type control");
                 auto carWithBodies = [&](bool two) {
                     for (size_t i = 0; i < data.career.cars.Count(); ++i) {
                         const uint32_t carId = data.career.cars.BaseAt(i).carId;
@@ -441,7 +459,7 @@ static void CheckPcChanges(const char* discPath) {
                     state.garage.cars[0].config = *config;
                     menu::CareerMenuActions actions(state, data);
                     menu::MenuRuntime runtime(pages, data, actions);
-                    runtime.Start(1000);
+                    runtime.Start(racingPage);
                     for (int i = 0; i < 8; ++i) runtime.Update({});
                     const MenuItem* change = nullptr;
                     for (const MenuItem& item : runtime.Page().items)

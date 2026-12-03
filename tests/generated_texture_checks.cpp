@@ -30,6 +30,21 @@ int main(int argc, char** argv) { try {
         GeneratedWorld world;auto load=[&]{uint32_t cursor=SceneRenderer::kGeneratedWorldTexelBase;world.Load("test",source,renderer,cursor);};
         auto triangle=[](float x){std::vector<SceneVertex> v(3);for(auto& p:v){p.flags=kTextured;p.texel[0]=x;p.texel[1]=1;}return v;};
         load();auto replaced=triangle(1),missing=triangle(9);require(world.Apply(replaced)==1,"PNG replacement not applied");require(world.Apply(missing)==0,"missing PNG replaced original");
+        for(uint32_t courseFlags:{kCourseDecal,kCourseSoft,kCourseDecal|kCourseSoft}) {
+            auto road=triangle(1),unmapped=triangle(9);
+            const uint32_t retained=kCullBack|kSemiTransparent|(2u<<kNearTierShift);
+            for(auto& v:road)v.flags|=courseFlags|retained;
+            for(auto& v:unmapped)v.flags|=courseFlags|retained;
+            require(world.Apply(road)==1,"marked road replacement not applied");
+            for(const auto& v:road) {
+                require((v.flags&(kCourseDecal|kCourseSoft))==0,"HD road retains native-glass aliases");
+                require((v.flags&retained)==retained,"HD road lost culling, STP or depth tier");
+                require((v.flags&kGeneratedMipTexture)!=0,"HD road lost filtered mip path");
+            }
+            const auto originalFlags=unmapped.front().flags;
+            require(world.Apply(unmapped)==0,"unmapped marked road was replaced");
+            for(const auto& v:unmapped)require(v.flags==originalFlags,"original road lost decal/filter flags");
+        }
         gt2::generated::SetEnabled(false);auto disabled=triangle(1);require(world.Apply(disabled,gt2::generated::ActiveMask())==0,"disabled pack replaced original");
         fs::remove(dir/"custom.png");load();auto deleted=triangle(1);require(world.Apply(deleted)==0,"deleted PNG remained cached");
         std::ofstream(dir/"custom.png")<<"invalid PNG";load();auto corrupt=triangle(1);require(world.Apply(corrupt)==0,"corrupt PNG replaced original");

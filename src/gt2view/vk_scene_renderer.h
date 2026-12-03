@@ -94,6 +94,7 @@ public:
     VkImage OffscreenImage() const { return images_.empty() ? VK_NULL_HANDLE : images_[0]; }
     VkExtent2D Extent() const { return extent_; }
     void WaitFrame();
+    uint64_t CachedWorldDrawsForAudit() const { return cachedWorldDraws_; }
     void SetFoveation(int level);
     int Foveation() const { return rateImage_.image ? foveation_ : 0; }
     // Test / diagnostic override. The default is adaptive: the cache is sized from the video memory the frame left
@@ -112,6 +113,9 @@ public:
     uint64_t PeakAllocatedBytes() const { return peakAllocatedBytes_; }
     uint64_t PeakDeviceBytes() const { return peakDeviceBytes_; }
     uint64_t DeviceBudgetBytes() const { return deviceBudgetBytes_; }
+    bool FoveationActive() const { return foveation_>0 && rateImage_.image!=VK_NULL_HANDLE && context_.ShadingRate(); }
+    bool UsesDynamicRendering() const { return context_.DynamicRendering(); }
+    double MirrorGpuMilliseconds() const { return mirrorGpuMs_; }
     double EnvironmentGpuMilliseconds() const {return environmentGpuMs_;}
     double GpuMilliseconds() const { return gpuMs_; } // -1 when queue timestamps are unavailable
     // Corpus tools replace all model slots between cars. Give each independent
@@ -174,7 +178,7 @@ private:
     void DestroySwapchain();
     void CreatePipeline();
     // `stereo` = the stereo vertex shader (scene_stereo.vert); `viewMask` != 0 = its multiview variant.
-    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false);
+    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false, bool controlsOnly = false);
     void DestroyPipelineSet(VkPipeline set[12]);
     struct Image {
         VkImage image = VK_NULL_HANDLE;
@@ -307,7 +311,7 @@ private:
     VkFence fence_ = VK_NULL_HANDLE;
     VkQueryPool gpuQueries_ = VK_NULL_HANDLE;
     uint32_t timestampBits_ = 0;
-    double timestampNs_ = 0, gpuMs_ = -1,environmentGpuMs_=-1;
+    double timestampNs_ = 0, gpuMs_ = -1,environmentGpuMs_=-1,mirrorGpuMs_=-1;
     bool gpuQueryPending_ = false;
     VkSemaphore acquired_ = VK_NULL_HANDLE, rendered_ = VK_NULL_HANDLE;
 
@@ -386,16 +390,21 @@ private:
     VkImage externalStereoImage_ = VK_NULL_HANDLE;
     std::unordered_map<VkImage, Image> externalStereoViews_;
     VkPipeline cachedPipelines_[12] = {};
+    VkPipeline stereoCachedWorldPipelines_[12] = {};
+    uint64_t cachedWorldDraws_ = 0;
     VkPipeline modelPipelines_[12] = {};
     VkPipeline stereoWorldPipelines_[12] = {};
+    VkPipeline stereoControlsPipelines_[12] = {};
     VkPipeline stereoModelPipelines_[12] = {};
     VkPipeline modelCullPipelines_[12] = {},stereoModelCullPipelines_[12] = {};
     struct ModelRasterRun {uint32_t first,count;bool cull,depthWrite;};
     std::unordered_map<uint64_t,std::vector<ModelRasterRun>> modelRasterRuns_;
     std::unordered_map<uint64_t,bool> modelRanges_;
+    std::unordered_map<uint64_t,bool> controlsRanges_;
     std::unordered_map<uint64_t,bool> generatedWorldRanges_;
     std::vector<uint32_t> vertexFlags_; // CPU copy; never scan mapped GPU memory for draw classification.
     VkPipeline uiPipelines_[12] = {};
+    VkPipeline stereoUiPipelines_[12] = {};
     VkPipeline cachedHudPipelines_[12] = {}; // Cached 2D materials keep full-rate shading and HUD clipping.
     std::vector<uint8_t> cachedDraws_;
     VkPipeline stereoPipelines_[12] = {}; // the stereo shader at the stereo target's sample count

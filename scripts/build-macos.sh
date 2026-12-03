@@ -36,6 +36,7 @@ cmake --build "$gt2_build" --parallel "$(sysctl -n hw.logicalcpu)" --target \
     gt2menushortcutchecks gt2menuwheelchecks gt2audioclockchecks gt2expansionchecks gt2modelsetchecks \
     gt2sdlaudiochecks gt2paintdeltachecks gt2hduipolicychecks gt2msaa2daudit gt2vertexarenachecks \
     gt2lobbychecks gt2networkchecks gt2privatechecks gt2hydrogenchecks gt2transportcheck gt2generatedtexturechecks \
-    gt2expandedcontactchecks gt4aikernelchecks gt4physicskernelchecks gt2paintdepthaudit
+    gt2expandedcontactchecks gt4aikernelchecks gt4physicskernelchecks gt2paintdepthaudit \
+    gt2menushaderchecks gt2deferreduploadchecks gt2cachedworldchecks gt2vrwheeluploadchecks
 ctest --test-dir "$gt2_build" --output-on-failure
 printf '\nBuild and automated checks passed (%s). Launch PLAY-MACOS.command.\n' "$gt2_arch"

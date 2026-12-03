@@ -161,14 +161,34 @@ vec4 contourTexel(ivec2 t,ivec2 lo,ivec2 hi,vec3 color) {
     return c;
 }
 
-// Mono menu primitives only. Preserve the general shader's palette, STP,
+// Menu and stereo HUD primitives. Preserve the general shader's palette, STP,
 // contour and bilinear equations; exclude the unrelated model/mip branches.
 void main() {
+    if(pc.hudClip.z>pc.hudClip.x && (any(lessThan(inScreen.xy/inScreen.z,pc.hudClip.xy)) || any(greaterThan(inScreen.xy/inScreen.z,pc.hudClip.zw))))discard;
     vec3 color=inColor;
     if((inFlags & 2048u)!=0u && !gl_FrontFacing) discard;
     if((inFlags & 1u)==0u){
         if(pc.stpPass==1u) discard;
         outColor=vec4(color,1);return;
+    }
+    // HD menu backgrounds share a draw with palette-indexed text and icons.
+    if((inFlags & 16u)!=0u){
+        ivec2 size=ivec2(int(inClut & 65535u),int(inClut >> 16));
+        if(any(lessThanEqual(size,ivec2(0)))) discard;
+        vec4 c=externalTexel(ivec2(floor(inTexel)),size);
+        if(c.a<0.5) discard;
+        if((pc.options & 1u)!=0u){
+            vec2 p=inTexel-0.5;ivec2 base=ivec2(floor(p));vec2 f=fract(p);
+            vec3 sum=vec3(0);float weight=0;
+            for(int k=0;k<4;++k){
+                ivec2 d=ivec2(k&1,k>>1);
+                float w=(d.x==1?f.x:1.0-f.x)*(d.y==1?f.y:1.0-f.y);
+                vec4 s=externalTexel(base+d,size);
+                if(s.a>=0.5){sum+=s.rgb*w;weight+=w;}
+            }
+            if(weight>0.0)c.rgb=sum/weight;
+        }
+        outColor=vec4(c.rgb*color,1);return;
     }
     if((inFlags & 1048576u)!=0u){
         ivec2 lo=clamp(ivec2(floor(inRect.xy)),ivec2(0),ivec2(1023));

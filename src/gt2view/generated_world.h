@@ -320,7 +320,9 @@ public:
                     v.texel[1]=(v.texel[1]-float(r.y))*float(r.size>>16)/float(r.height);
                     for (auto& c:v.color) c=(v.flags&kRawTexture)?1.f:std::min(1.f,c*(255.f/128.f));
                     v.page=r.base;v.clut=r.size;
-                    v.flags=(v.flags&~(kRawTexture|uint32_t(3<<8)))|kExternalTexture|kModelClampU|kModelClampV;
+                    // Course-only decal/filter bits alias native glass coverage on external textures.
+                    // Their PS1 depth/filter handling no longer applies to the replacement image.
+                    v.flags=(v.flags&~(kRawTexture|uint32_t(3<<8)|kCourseDecal|kCourseSoft))|kExternalTexture|kModelClampU|kModelClampV;
                     v.flags |= r.sash << 8; // external architectural material variant
 #ifndef __EMSCRIPTEN__
                     v.flags|=kGeneratedMipTexture;

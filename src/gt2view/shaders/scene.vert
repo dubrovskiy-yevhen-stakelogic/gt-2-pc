@@ -101,6 +101,9 @@ void main() {
     const uint tier = (inFlags >> 12) & 3u;
     const float tierStep = (inFlags & 524288u) != 0u ? 2e-3 : 2e-5;
     gl_Position.z *= 1.0 + float(tier) * tierStep;
+    // A covered stock decal must not pull its shared body edges apart.
+    if ((inFlags & (524288u | 33554432u | 16u | 64u)) == (524288u | 33554432u))
+        gl_Position.z *= gl_Position.w / max(gl_Position.w - 0.025, 0.025);
     // Flat course decals (kCourseDecal, model-only bit 31) get a fixed extra offset over the asphalt. External
     // textures reuse that bit for their mirror mask, so they keep their normal depth.
     if ((inFlags & 2147483648u) != 0u && (inFlags & 16u) == 0u) gl_Position.z *= 1.0005;
