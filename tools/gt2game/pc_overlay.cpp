@@ -67,6 +67,7 @@ bool CockpitCarGt4() { return cockpitCarRequiresGt4 || (gt2::gt4ModelSetEnabled 
 
 int raceOpponents = 5;
 int raceOpponentSource = 0;
+int careerLapsMultiplier = 1;
 bool& gt4ModelSet = gt2::gt4ModelSetEnabled;
 struct HudSetting { const char* label; const char* key; bool gt2view::HudVisibility::*member; };
 constexpr HudSetting hudSettings[] = {
@@ -175,6 +176,7 @@ void Save() {
         out << "vr_ps1_intro=" << int(playStationIntro) << '\n';
         out << "race_opponents=" << raceOpponents << '\n';
         out << "race_opponent_source=" << raceOpponentSource << '\n';
+        out << "race_laps_multiplier=" << careerLapsMultiplier << '\n';
         out << "gt4_model_set=" << int(gt4ModelSet) << '\n';
         if (raceView >= 0) out << "race_view=" << raceView << '\n';
         for(const auto& [key,height]:carSeatHeights) out << "cockpit_car_height_" << key << '=' << height << '\n';
@@ -231,6 +233,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     carSeatHeights.clear();
     raceOpponents = 5;
     raceOpponentSource = 0;
+    careerLapsMultiplier = 1;
     gt4ModelSet = gt2::Gt4ModelSetInstalled();
     desktopBindings = gt2::vr::DesktopBindings(); desktopCustom = false;
     keyboardBindings = {};
@@ -267,6 +270,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         if (key == "generated_world") gt2::generated::SetEnabled(value == "1");
         else if (key == "race_opponent_source") { const int source=std::atoi(value.c_str()); raceOpponentSource=source>=0 && source<=2 ? source : 0; }
         else if (key == "race_opponents") raceOpponents=gt2::shell::ValidOpponentCount(std::atoi(value.c_str()));
+        else if (key == "race_laps_multiplier") careerLapsMultiplier=gt2::shell::ValidLapsMultiplier(std::atoi(value.c_str()));
         else if (key == "gt4_model_set") gt4ModelSet = value == "1";
         else if (key == "cockpit") legacyOpenView = value == "0";
         else if (key == "race_view") {
@@ -354,6 +358,7 @@ void RememberRaceView(int view) {
 }
 int RaceOpponentSource() { return raceOpponentSource; }
 int RaceOpponentCount() { return raceOpponents; }
+int CareerLapsMultiplier() { return careerLapsMultiplier; }
 void SetRaceOpponentCount(int count,bool persist) { raceOpponents=gt2::shell::ValidOpponentCount(count);if(persist)Save(); }
 bool OverlayGt4ModelSet() { return gt4ModelSet; }
 const gt2view::HudVisibility& OverlayHudVisibility() { return hudVisibility; }
@@ -1229,7 +1234,8 @@ void ShowSettingsMenu(GameWindow& window) {
         if (page == 16) {
             title="GT2 VR / RACE SETTINGS";
             rows={"Cars on grid: "+std::to_string(raceOpponents+1),
-                std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"), "Back"};
+                std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"),
+                "Career laps: x"+std::to_string(careerLapsMultiplier), "Back"};
         }
         if (page == 3) {
             title = std::string(catalogueGt4 ? "GT4 CARS / PAGE " : "ALL CARS / PAGE ") + std::to_string(carPage + 1);
@@ -1482,8 +1488,11 @@ void ShowSettingsMenu(GameWindow& window) {
                 } else if (page == 16) {
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
-                    if (selected==2 && accept) { page=0; selected=kMainRace; }
-                    else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship." : "Saved. Opponent catalogue applies to offline Arcade races.";
+                    if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
+                    if (selected==3 && accept) { page=0; selected=kMainRace; }
+                    else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
+                        : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."
+                        : "Saved. Career laps apply to the next GT Mode event or championship race.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;
