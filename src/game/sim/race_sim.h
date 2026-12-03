@@ -206,9 +206,8 @@ int32_t CarNoseOffset(int16_t lod0BboxMinZ, int16_t lod0Scale);
 uint8_t GridSlotOfEntry(uint8_t entryGridSlot, uint8_t gameMode, uint16_t courseFlags);
 // The placement arguments of 0x80033384 (x, y, chunk hint, heading) for `grid` - see GridPlacement.
 RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridPlacement& grid);
-// Extend the authored two-column start grid, preserving its heading, lane offsets and row spacing.
-GridPlacement ExtendedTrackGridPlacement(const Track& track, size_t slot, int32_t noseZ);
-// PlaceOnGrid on the parsed track's grid slot `slot` (Track::startGrid / startAngle).
+// PlaceOnGrid on the parsed track's grid slot `slot` (Track::startGrid / startAngle); zero slots continue the
+// grid's rows (StartGridPosition).
 RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_t slot, int32_t noseZ);
 
 // Render-side view of one car (0x800133F0 / 0x8001336C): the world position in 16.16 m (with the reference-point

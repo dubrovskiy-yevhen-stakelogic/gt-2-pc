@@ -237,30 +237,11 @@ RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridP
     return slot;
 }
 
-GridPlacement ExtendedTrackGridPlacement(const Track& track, size_t slot, int32_t noseZ) {
-    if (slot < kOriginalCars || slot >= kMaxCars) throw std::out_of_range("race: expanded grid slot out of range");
-    const size_t anchor = 4 + slot % 2;
-    const auto& last = track.startGrid[anchor];
-    const auto& previous = track.startGrid[anchor - 2];
-    const int64_t sx = Sin(uint32_t(track.startAngle) & 0xFFF), cz = Cos(uint32_t(track.startAngle) & 0xFFF);
-    const int64_t projected = -((int64_t(last[0]) - previous[0]) * sx + (int64_t(last[2]) - previous[2]) * cz);
-    const int64_t spacing = projected / 4096;
-    const int64_t normSquared = sx * sx + cz * cz;
-    if (spacing < 65536 || spacing > 100 * 65536) throw std::runtime_error("race: invalid authored grid spacing");
-    const int64_t back = int64_t(slot / 2 - 2) * projected;
-    GridPlacement grid;
-    grid.pole = track.startGrid[0];
-    grid.position = {int32_t(int64_t(last[0]) - back * sx / normSquared), last[1], int32_t(int64_t(last[2]) - back * cz / normSquared)};
-    grid.startAngle = track.startAngle;
-    grid.noseZ = noseZ;
-    return grid;
-}
-
 RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_t slot, int32_t noseZ) {
     if (slot >= track.startGrid.size()) throw std::runtime_error("race: grid slot out of range");
     GridPlacement grid;
     grid.pole = track.startGrid[0];
-    grid.position = track.startGrid[slot];
+    grid.position = StartGridPosition(track, slot);
     grid.startAngle = track.startAngle;
     grid.noseZ = noseZ;
     return PlaceOnGrid(track, course, grid);

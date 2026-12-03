@@ -344,10 +344,6 @@ int CrossCheckDump(const DiscImage& disc, const std::string& trackName, RaceData
     return int(constants.size());
 }
 
-static sim::RaceSlot ExpandedGridSlot(const RaceData& data, const sim::NativeCourse& course, size_t slot, int32_t nose) {
-    return sim::PlaceOnGrid(data.track, course, sim::ExtendedTrackGridPlacement(data.track, slot, nose));
-}
-
 std::vector<sim::RaceSlot> GridSlots(const RaceData& data, size_t carCount, const RaceOptions& options) {
     const sim::NativeCourse course(data.track, data.extras);
     std::vector<sim::RaceSlot> slots;
@@ -357,8 +353,7 @@ std::vector<sim::RaceSlot> GridSlots(const RaceData& data, size_t carCount, cons
         const size_t gridSlot = carCount == 1 && data.params.size() > 6 ? 0 : (i < data.gridSlots.size() ? data.gridSlots[i] : i);
         const CarBodyDimensions& body = data.bodies[i];
         const int32_t nose = sim::CarNoseOffset(body.bboxFront, body.scaleShift);
-        sim::RaceSlot slot = carCount > 6 && gridSlot >= 6 ? ExpandedGridSlot(data, course, gridSlot, nose)
-            : sim::SlotFromTrackGrid(data.track, course, gridSlot, nose);
+        sim::RaceSlot slot = sim::SlotFromTrackGrid(data.track, course, gridSlot, nose);
         // The entries (a replay's slots) or: slot 0 the player-1 entry (the shell keeps its results), the rest AI entries
         // (0x80012CD4); --ai-player lets the AI drive the player's entry.
         slot.entryKind = i < data.entryKinds.size() ? data.entryKinds[i] : i == 0 ? sim::kEntryPlayer1 : sim::kEntryAi;

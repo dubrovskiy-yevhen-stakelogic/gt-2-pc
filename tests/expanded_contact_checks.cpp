@@ -91,14 +91,36 @@ int main() {
     gt2::Track gridTrack;
     gridTrack.startAngle = -1024;
     for (int i = 0; i < 6; ++i) gridTrack.startGrid[size_t(i)] = {i * 10 * 65536, 0, (i % 2 ? -4 : 4) * 65536};
-    for (size_t i = 6; i < 16; ++i) {
-        const auto placed = ExtendedTrackGridPlacement(gridTrack, i, 123);
-        Check(placed.position[0] == int(i) * 10 * 65536);
-        Check(placed.position[2] == (i % 2 ? -4 : 4) * 65536);
-        Check(placed.startAngle == -1024 && placed.noseZ == 123);
+    // An aligned grid keeps the old extrapolation's values.
+    for (size_t i = 6; i < 16; ++i)
+        Check(gt2::StartGridPosition(gridTrack, i) == std::array<int32_t, 3>{int32_t(i) * 10 * 65536, 0, (i % 2 ? -4 : 4) * 65536});
+    // An angled grid: the continuation keeps each column step's lateral and y components.
+    gt2::Track angled;
+    for (int r = 0; r < 3; ++r) {
+        angled.startGrid[size_t(2 * r)] = {-0x4000 - r * 0x8000, r * 0x10000, -r * 0x10000};
+        angled.startGrid[size_t(2 * r + 1)] = {0x4000 + r * 0x8000, r * 0x10000, -r * 0x10000};
     }
-    Reject([&] { ExtendedTrackGridPlacement(gridTrack, 5, 0); });
-    Reject([&] { ExtendedTrackGridPlacement(gridTrack, 16, 0); });
+    Check(gt2::StartGridPosition(angled, 6) == std::array<int32_t, 3>{-0x1C000, 0x30000, -0x30000});
+    Check(gt2::StartGridPosition(angled, 7) == std::array<int32_t, 3>{0x1C000, 0x30000, -0x30000});
+    Check(gt2::StartGridPosition(angled, 11) == std::array<int32_t, 3>{0x2C000, 0x50000, -0x50000});
+    // An authored row wins; the continuation anchors at the last authored row.
+    gt2::Track mixed = angled;
+    mixed.startGrid[6] = {-0x20000, 0x30000, -0x30000};
+    mixed.startGrid[7] = {0x20000, 0x30000, -0x30000};
+    Check(gt2::StartGridPosition(mixed, 7) == std::array<int32_t, 3>{0x20000, 0x30000, -0x30000});
+    Check(gt2::StartGridPosition(mixed, 8) == std::array<int32_t, 3>{-0x2C000, 0x40000, -0x40000});
+    // A single defined column drives both columns' continuation.
+    gt2::Track odd;
+    odd.startGrid[0] = {0, 0, -0x10000};
+    odd.startGrid[2] = {0, 0, -0x30000};
+    Check(gt2::StartGridPosition(odd, 4) == std::array<int32_t, 3>{0, 0, -0x50000});
+    Check(gt2::StartGridPosition(odd, 5) == std::array<int32_t, 3>{0, 0, -0x50000});
+    auto RejectRuntime = [](auto f) {
+        try { f(); } catch (const std::runtime_error&) { return; }
+        throw std::runtime_error("expected a rejection");
+    };
+    RejectRuntime([&] { (void)gt2::StartGridPosition(gridTrack, 16); });
+    RejectRuntime([&] { (void)gt2::StartGridPosition(gt2::Track{}, 0); });
     CarContactState legacy{};
     ExpandedCarContactState expanded{};
     std::array<Car, 16> cars{};
