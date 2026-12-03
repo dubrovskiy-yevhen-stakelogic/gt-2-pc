@@ -147,11 +147,11 @@ The screenshots illustrate gameplay. Release history is in
 ## Version and bug reports
 
 Open the custom **GT2 settings menu** (F10 on desktop, the settings/menu button
-in VR) and read the version in its title, for example **v1.0.0**. Include that
+in VR) and read the version in its title, for example **v1.1.0**. Include that
 version, your platform and the steps to reproduce when reporting a bug. Older
 builds without a version label should be updated before comparing results.
 
-The sections above describe the 1.0.0 source kit. Check the version of your
+The sections above describe the 1.1.0 source kit. Check the version of your
 installed build; older releases do not include all of these features. See
 [the changelog](CHANGELOG.md) for release history.
 
