@@ -1098,7 +1098,7 @@ std::string MainHint(int selected) {
     case kMainContent: return "The current game - packs and intro.";
     case kMainControls: return "Bindings - steering and vibration.";
     case kMainCockpit: return "Seat - wheel and mirror.";
-    case kMainRace: return "Offline Arcade grid size and opponent catalogue.";
+    case kMainRace: return "Offline Arcade / GT Mode grid size; Arcade opponent catalogue.";
     case kMainCampaign: return "Campaign saves and backups.";
     case kMainResume: return "Back to the game - Start opens the PS1 pause.";
     case kMainQuit: return "Close the game completely.";
@@ -1483,7 +1483,7 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
                     if (selected==2 && accept) { page=0; selected=kMainRace; }
-                    else status="Saved. Applies to the next offline Arcade race.";
+                    else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship." : "Saved. Opponent catalogue applies to offline Arcade races.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;

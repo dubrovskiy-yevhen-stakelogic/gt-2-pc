@@ -1,28 +1,41 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-03
 
-- Cull the inward roof lining in exterior views of authored R32 cars, removing dark roof triangles while preserving the cockpit and paint reflections.
-- Check draw-distance coverage against road geometry instead of sorting centres, avoiding a false Pikes Peak audit failure.
+### 16-car Arcade and GT Mode races
 
-- Correct PC camera-space lighting and world-space paint reflections for GT4 cars; preserve sky reflection brightness and separate opaque body clearcoat from glazing.
+- Add grids of **6, 8, 12 or 16 cars** to offline Arcade and Simulation (GT Mode) road races and championships, selectable in **F10 > Race settings** before entering. Championship rosters remain fixed for the series; places 7–16 receive no points or finishing prize. Rally ghost events, licences and solo tests retain their original formats.
+- In Arcade, choose opponents from the GT2 catalogue, the installed GT4 car pack, or a mixed grid. GT Mode keeps event-specific opponents and rules. Online multiplayer remains limited to 2–6 players.
+- Keep GT2 physics for all cars in this release. Remove the unavailable GT4/Hybrid physics selector and ignore old saved selections.
+
+### Latest fixes
+
 - Draw the stock car's additive environment reflection over the opaque pane when the authored reflection layer is texture-transparent, so the Honda S2000's rear glass shows the environment reflection instead of the painted interior. ([#197](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/197))
-
-- Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
-- Bias stock-car body depth by each polygon's authored ordering-table bucket and carry the same order into a sub-millimetre surface outset, so the Renault Espace F1's decals and other coplanar body layers stay above the panels they lie on instead of flickering as the car turns. ([#171](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/171))
 - Scale that depth step for the showroom's near camera, so the Honda S2000 GT1's windshield banner is no longer hidden behind the glass. ([#183](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/183))
 - Raise the ordering-table depth step, so decals on a curved panel stay above the flatter side panel they overlay; the Lancer Evo V Rally's rear-quarter "Wurm!!!" livery is complete again instead of cut off. ([#182](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/182))
 - Mirror the unused Winfield Lancer Evo V's right-side livery UVs from its left side, so the "Wurm!!!" decal is complete on both sides instead of sampling the clipped upper texture copy. ([#182](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/182))
 - Lift covered livery layers just clear of the curved body panels they lie on, so the Lancia Delta S4's racing decals and the Audi TT LM Edition's door flag no longer disappear in the showroom and race views. ([#172](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/172))
-- Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
 
+- Keep native GT4 body coverage opaque in showrooms and cockpit overlays, including the Mazda RX-7 INFINI III. Preserve cockpit texture filtering at alpha-tested boundaries.
+- Stop interpreting opaque GT4 paint as cockpit glazing, restoring cut-out door cards and dashboard sections on the RX-7 and other affected cars. Check the cockpit using the actual desktop camera and seat offsets.
+- Preserve the material reflection mask between native environment layers, removing abrupt highlight boundaries across adjacent body panels.
+- Preserve depth writes for native blended car materials, fixing body details showing through other panels, including the Jaguar E-Type roof.
+- Mount authored R32 brake geometry at the wheels instead of drawing it beneath the centre of the player car in races and showrooms.
+- Return offline Arcade races directly to their normal post-race flow instead of showing an empty Race Result panel.
+
+### Other fixes and improvements
+
+- Cull the inward roof lining in exterior views of authored R32 cars, removing dark roof triangles while preserving the cockpit and paint reflections.
+- Check draw-distance coverage against road geometry instead of sorting centres, avoiding a false Pikes Peak audit failure.
+- Correct PC camera-space lighting and world-space paint reflections for GT4 cars; preserve sky reflection brightness and separate opaque body clearcoat from glazing.
+- Lift only low-detail lamp lenses covered by a nearby opaque panel so the Shelby Series 1's taillights are no longer hidden by the body panel in the showroom and race views. ([#170](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/170))
+- Bias stock-car body depth by each polygon's authored ordering-table bucket and carry the same order into a sub-millimetre surface outset, so the Renault Espace F1's decals and other coplanar body layers stay above the panels they lie on instead of flickering as the car turns. ([#171](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/171))
+- Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
 - Keep a distant-copy scenery wall that surrounds the camera (Apricot Hill's forest backdrop) out of the main view when a Draw Distance or Scenery Detail: Max reaches a scenery list the PS1 did not author for that camera, so it no longer covers the track. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
 - Use the non-affected Apricot grandstand's `tpage 29` concrete wall tile for the near grandstand wall instead of the terrain page it was sampling, which flickered against the far model. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))
 - Add RecompLauncher support: the Windows, Linux and macOS packages carry `recomplauncher.json`, and `gt2install prepare` extracts the player's BIN/CUE into the game's managed `recompdata` folder with progress output, so RecompLauncher can set the game up in place and start it. ([#180](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/180))
-
 - Read the wheel shop's maker list and rim-dish table at the disc build's addresses, so European discs preview the selected wheel instead of the first wheel file. ([#165](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/165))
 - Count GT event starts, including map Demo/Test Run sessions, in Total Races and preserve the completed-race count in older saves.
-
 - Keep the `[R]` racing-modification marker in the post-race results and replay car names instead of stripping it from the car's catalogue name. ([#154](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/154))
 - Add **Steer left** and **Steer right** driving actions for gamepad and VR, plus D-pad left/right sources for the gamepad's custom layout, so the D-pad can be bound like any other button and digital steering overrides the analog stick. ([#153](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/153))
 - Fix the US Arcade v1.1 disc's installer check and attract demos: select the demo file by language (the revision's boot file slots differ), and read that revision's movie tables, MDEC tables and Arcade text layout. ([#173](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/173))
@@ -38,12 +51,32 @@
 - Read the European Arcade menu's small font from the executable's own layout, so its installer check no longer stops with `hud font: unexpected kerning table header`. ([#148](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/148))
 - Run the GT-mode map's **Demo** items as the event's Test Run (one car, 100 laps, no countdown) instead of a scored event race, so the Demo no longer starts an event without its licence check. ([#150](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/150))
 
-## 1.0.0
-
-### Texture replacement update (2026-11-26)
+### Compatibility, rendering and import updates
 
 - Apply shared sponsor PNG replacements to matching fixed track billboards, including alternate-resolution logos across the course catalogue. Preserve track-specific overrides and shared/original fallbacks.
 - Reuse shared billboard images and fit selected race adverts within the existing texture budget, preventing later sponsor slots from silently losing their replacements.
+- Read the European GT-mode car data (`.carinfoe`, `carparam/eng_*`, `.usedcar`) on PAL discs instead of the US set, so PAL car names, region masks and spec tables match the disc (e.g. Daihatsu Cuore/Sirion and the European Nissan Primera '98). Use the English arcade and licence tables, and start PAL careers with the English language byte so used-car and event region masks match the disc. ([#135], [#136])
+- Race GT-mode rally events against their opponent instead of alone: each event's recorded ghost lap from the disc's `dirt/` files drives the opponent car from its recorded grid slot, and the event is ranked against it. Rally races run in the original's game mode 11 with the RALLY post-race menu, the opponent uses the original's see-through ghost look once the race starts, and it reproduces its recorded lap time exactly. A European disc's dirt recordings are 25 fps (PAL) and are not played by the fixed 30 Hz simulation, so its rally events stay solo. A-Spec 1.2.1 also keeps solo events because its unchanged retail recordings do not match its modified physics.
+- Run on Vulkan 1.1/1.2 GPUs with a render-pass fallback (Vulkan 1.3 keeps dynamic rendering), report the loader, GPUs, available memory and chosen path with `gt2game --diagnose`, and start with a clear error on a machine without `vulkan-1.dll` instead of failing inside the loader. VR follows the same rule: a runtime that offers only Vulkan 1.1 or 1.2 gets multiview render passes, and foveation uses the extension's shading-rate attachment on that path. `GT2_VK_RENDERPASS=1` forces the fallback for testing.
+- Renderer memory follows the content: the vertex arena and native-model storage grow on demand instead of reserving 137 MiB, so scenes and menus allocate only the geometry they upload. Allocation peaks are logged, and a new vertex-arena audit covers sparse indices, growth, holes and relocation.
+- Choose a graphics preset that fits the machine: Low spec, Vanilla or Modern, with Custom derived. Low spec renders at 720p without MSAA or car reflections, Vanilla keeps the original 30 fps look, Modern uses MSAA 4, smooth textures and the entire course draw distance. The preset is in PC SETTINGS and the port menu, also `--low-spec` / `--vanilla` / `--modern`.
+- Resolution is the output setting (720p / 900p / 1080p / Display): the whole frame renders at that size and the presentation engine scales it to the window. Usable video memory caps the output and MSAA, sizes the decoded texture cache in layers (there is no low-memory mode or flag), and stops with a clear message below 128 MiB at 720p / 192 MiB at 1080p/Display. Scene scale stays advanced at 100%.
+- Add GT4 Spec II v1.10 import support and strengthen GT4 package validation.
+- Correct stock-car backface culling and rear-view mirror culling. Keep native GT4 materials and opaque body coverage in mirrors; remove pink glass reflections and unwanted paint tint.
+- Fix player brake-light flicker at high display refresh rates.
+- Inset course-tile UVs to avoid texture-page borders. Keep steep coarse scenery outside the road cut.
+- Group graphics settings by category and keep desktop and port-menu options aligned.
+- Add sponsor-replacement texture updates for tracks.
+- Treat Windows installer paths literally, including paths containing wildcard characters. Validate prepared disc assets before accepting RecompLauncher setup.
+- Keep the GT4 executable image alive while reading its import profile.
+- Fix GCC warnings-as-errors in GT4 import helpers, restore remaining macOS check targets, and skip unsupported forced render-pass tests on Apple's virtual GPU.
+- Expand regression coverage for regional text, XInput reconnection, native materials, authored reflections, wheel attachment placement, draw-distance coverage, Vulkan compatibility and renderer memory allocation.
+
+### Planned after 1.1.0
+
+- GT4 track importing and GT4 physics integration, including GT2-track support, are planned separately and are not enabled in this release. Contributors should coordinate these areas with the maintainer before starting duplicate implementations.
+
+## 1.0.0
 
 ### Installer update (2026-11-25)
 
@@ -78,19 +111,16 @@
 ### Disc mods, saves and gameplay
 
 - Load A-Spec Simulation/Combined and GT2+ Complete NTSC-U Simulation/Arcade images directly, including US Arcade v1.1. Handle modified volume layouts, menu tables and sparse car-colour data. ([#115])
-- Read the European GT-mode car data (`.carinfoe`, `carparam/eng_*`, `.usedcar`) on PAL discs instead of the US set, so PAL car names, region masks and spec tables match the disc (e.g. Daihatsu Cuore/Sirion and the European Nissan Primera '98). Use the English arcade and licence tables, and start PAL careers with the English language byte so used-car and event region masks match the disc. ([#135], [#136])
 - Keep retail and mod datasets as separate picker entries with separate saves and settings; compatible standalone and Combined images of the same mod share their memory card. Read save/replay filenames from the disc executable so GT2+ saves can coexist with retail saves. ([#119])
 - Install all prepared retail and mod datasets on Quest without replacing existing saves. Preserve the selected Combined dataset and its cards when switching Arcade/Simulation.
 - Add a Simulation car-damage switch. Record its event-time value with replays so later preference changes do not change replay behaviour. ([#70])
 - Add replay input-display front-wheel indicators and preserve their original pixel-aligned, nearest-filtered graphics. ([#72], [#92])
 - Prevent P from skipping an event race's finish and result handling. ([#82])
 - Add disc-aware GT2+ turbo-section and power-unit behaviour: Auto follows the loaded disc, with Turbo Auto/On/Off and Power Auto/hp/PS overrides. Retail and A-Spec keep stock defaults; physics and saves keep their native units. ([#116], [#127])
-- Race GT-mode rally events against their opponent instead of alone: each event's recorded ghost lap from the disc's `dirt/` files drives the opponent car from its recorded grid slot, and the event is ranked against it. Rally races run in the original's game mode 11 with the RALLY post-race menu, the opponent uses the original's see-through ghost look once the race starts, and it reproduces its recorded lap time exactly. A European disc's dirt recordings are 25 fps (PAL) and are not played by the fixed 30 Hz simulation, so its rally events stay solo. A-Spec 1.2.1 also keeps solo events because its unchanged retail recordings do not match its modified physics.
 
 ### Menus, graphics, audio and controls
 
 - Reduce painted road-line flicker and stationary-camera shimmer, improve decoded-texture cache handling, and avoid repeated texture promotion during the start countdown. ([#95])
-
 - Prevent flickering on zero-thickness car panels such as rear wings by drawing the correct side of coincident opposite-facing polygons. ([#126])
 - Apply the saved texture filter from the first menu frame. ([#74])
 - Improve MSAA coverage for stereo HUD layers, menu cars and mirrors; keep VR menu-car clipping attached to the HUD plane. ([#75])
@@ -98,10 +128,6 @@
 - Add Off to car reflections and apply reflection changes to already loaded cars. ([#97], integration [#98])
 - Make a positive Draw Distance a real rendering cap for road chunks, scenery, billboards and glows. ([#110])
 - Reuse Vulkan pipelines and render targets when changing graphics settings. Report the actual supported MSAA count when the requested count is clamped. Use the direct OpenXR colour path on Quest at 1x as well as multisampled settings.
-- Run on Vulkan 1.1/1.2 GPUs with a render-pass fallback (Vulkan 1.3 keeps dynamic rendering), report the loader, GPUs, available memory and chosen path with `gt2game --diagnose`, and start with a clear error on a machine without `vulkan-1.dll` instead of failing inside the loader. VR follows the same rule: a runtime that offers only Vulkan 1.1 or 1.2 gets multiview render passes, and foveation uses the extension's shading-rate attachment on that path. `GT2_VK_RENDERPASS=1` forces the fallback for testing.
-- Renderer memory follows the content: the vertex arena and native-model storage grow on demand instead of reserving 137 MiB, so scenes and menus allocate only the geometry they upload. Allocation peaks are logged, and a new vertex-arena audit covers sparse indices, growth, holes and relocation.
-- Choose a graphics preset that fits the machine: Low spec, Vanilla or Modern, with Custom derived. Low spec renders at 720p without MSAA or car reflections, Vanilla keeps the original 30 fps look, Modern uses MSAA 4, smooth textures and the entire course draw distance. The preset is in PC SETTINGS and the port menu, also `--low-spec` / `--vanilla` / `--modern`.
-- Resolution is the output setting (720p / 900p / 1080p / Display): the whole frame renders at that size and the presentation engine scales it to the window. Usable video memory caps the output and MSAA, sizes the decoded texture cache in layers (there is no low-memory mode or flag), and stops with a clear message below 128 MiB at 720p / 192 MiB at 1080p/Display. Scene scale stays advanced at 100%.
 - Correct Up navigation in the disc picker. ([#79])
 - Improve settings layout with consistent row spacing, automatic pagination and room for status text. Remove the duplicate pause row, update control hints and place display timing under Graphics. ([#100], [#118])
 - Show Saved only after an actual setting change, and clear stale status messages. ([#102])
@@ -124,7 +150,6 @@
 
 Thanks to **@lucianodato** for the contributions linked above. Integration PRs
 [#98] and [#111] also include the accompanying compatibility fixes.
-
 [#66]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/66
 [#69]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/69
 [#70]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/70
@@ -157,7 +182,6 @@ Thanks to **@lucianodato** for the contributions linked above. Integration PRs
 [#119]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/119
 [#126]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/126
 [#127]: https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/127
-
 
 ## 0.9.2 - Installation, car lights and HUD fixes
 
@@ -200,7 +224,6 @@ Thanks to **@lucianodato** for the cross-platform installer and launcher improve
 This release uses the public main branch. Network multiplayer, new HD car models
 and fully authored 3D cockpits are planned for future releases and remain in development.
 Existing split-screen, GT4 imports and current cockpit rendering remain available.
-
 Thanks to **@lucianodato** for all nine merged contributions in this release.
 
 ## 0.9.1 - Cockpits, race results and platform fixes
@@ -315,7 +338,6 @@ has not been checked manually.**
 
 - Fixed European Simulation career races failing to start from the GO! button when event tables lay beyond the main UI data range.
 - Fixed European Simulation memory-card screens and confirmation buttons for saving, loading and replay management.
-
 - Added Campaign / saves to the overlay on Quest standalone and desktop. In Simulation GT Mode, start a new campaign or restore the previous one without reinstalling.
 - Campaign replacement defaults to Cancel and requires a fresh three-second hold. Releasing the button, leaving the confirmation row, losing focus or suspending cancels the hold.
 - Each reset or restore first verifies a separate backup of the memory card and live progress, including unsaved changes. Failed backups prevent replacement; older backups are retained.
@@ -394,7 +416,6 @@ has not been checked manually.**
 - Added save-folder locking to prevent the game and transfer tool from writing the same card at once. Transfers copy complete cards; they do not convert saves between regions.
 - Packaged the Windows OpenXR loader and precompiled installation tools. No SDK or C++ build is needed to install the player release.
 
-
 ## 0.2.0
 
 ### Graphics and media
@@ -418,7 +439,6 @@ has not been checked manually.**
 
 - Added a native Python installer for Linux and Steam Deck that prepares supported discs and installs the standalone Quest game without Wine or system-partition changes.
 - Added an explicit optional BIOS choice in the Windows installation wizard and Linux installer. Skipping it leaves the game fully playable without console startup.
-
 - VR graphics, controls and HUD preferences are shared between Arcade and Simulation; progression remains separate.
 - New Quest profiles default to **72 Hz**, **150% resolution**, **MSAA 2x**, **medium foveation** and the **entire detailed course**. Existing saved preferences are preserved.
 - Updated source documentation, dependency credits and MIT licensing notices. Player packages retain third-party notices.
