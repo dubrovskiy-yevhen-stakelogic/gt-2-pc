@@ -38,6 +38,7 @@
 #include "gt2formats/replay_card.h"
 #include "gt2vfs/disc_image.h"
 #include "gt2vfs/gtfs.h"
+#include "game/shell/race_field.h"
 #include "game/shell/title_options.h"
 #include "game/shell/title_screens.h"
 #include "gt2formats/title_assets.h"
@@ -232,6 +233,10 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
 // 0x80017A28 between the races: course 0x8005E590(series id), laps, name 0x8005E548.
 std::string RaceCourse(const GtfsVolume& vol, const EventPlan& p, int32_t race) { return race == 0 ? p.firstCourse : CourseNameOfId(vol, p.series.courseId[race]); }
 uint8_t RaceLaps(const EventPlan& p, int32_t race) { return race == 0 ? p.event.Laps() : uint8_t(p.series.laps[race]); }
+// The event's laps (0 = the fallback) times the PC option (pc_overlay CareerLapsMultiplier), clamped 1..98.
+uint8_t EffectiveLaps(const EventPlan& p, int32_t race, uint8_t fallback) {
+    return uint8_t(gt2::shell::MultipliedLaps(RaceLaps(p, race) ? RaceLaps(p, race) : fallback, CareerLapsMultiplier()));
+}
 
 uint32_t PaintIndexOf(const career::CareerData& data, uint32_t carId, char paint) { // 0x80018350
     const CarInfoRecord* r = data.cars.Find(carId);
@@ -418,7 +423,7 @@ int RunEventHeadless(const DiscImage& disc, const GtfsVolume& vol, const career:
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, race, rd);
         RaceOptions ro = raceOptions;
-        ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
+        ro.laps = EffectiveLaps(*plan, race, ro.laps);
         ApplyIntroHold(disc, rd, ro); // 0x800299D8: the intro music raises the start hold (the live race does this too)
         std::printf("%s: %d m, %u lap(s), %zu car(s)%s\n", rd.trackName.c_str(), rd.track.lengthMetres, ro.laps, plan->grid.size(),
                     plan->settings[0] ? (", rolling start at " + std::to_string(plan->settings[0]) + " km/h").c_str() : "");
@@ -1566,7 +1571,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         BuildEventRace(disc, vol, data, *plan, race, rd);
         rd.dirtLevel = car.wordA2; // 0x80017784: race block + 0x58 = the garage car's + 0xA2 (+ 0x582 / + 0x584 >= 0)
         RaceOptions ro = ctx.race;
-        ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
+        ro.laps = EffectiveLaps(*plan, race, ro.laps);
         RaceFlow flow;
         flow.raceStarted = [&] { AddRaceEntry(s.record); }; // 0x80017500: Test Run / Start Race, every race of a series
         flow.raceEnded = [&](const RaceViewResult& r) { // 0x80017964: the player's dirt back into the garage car

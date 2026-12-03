@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Longer GT Mode races
+
+- Add a **Career laps** multiplier (x1 / x2 / x4 / x8) in **F10 > Race settings**, multiplying the laps of every GT Mode event and championship race for longer races. Licences, Test Runs and Arcade races keep their original lap counts.
+
 ## 1.1.0 - 2026-12-03
 
 ### 16-car Arcade and GT Mode races
