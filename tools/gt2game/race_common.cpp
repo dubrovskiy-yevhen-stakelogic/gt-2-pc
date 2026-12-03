@@ -1,5 +1,6 @@
 // The race building blocks of gt2game (see race_common.h), moved out of main.cpp unchanged in behaviour.
 #include "race_common.h"
+#include "pc_overlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "game/career/career_state.h"
 #include "game/audio/race_music.h"
 #include "game/sim/trig.h"
+#include "game/shell/race_field.h"
 #include "gt2formats/arcade_data.h"
 #include "gt2formats/car_info.h"
 #include "gt2formats/car_model.h"
@@ -202,7 +204,7 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     { // 0x8003C12C -> 0x80041E4C: the AI catch-up tuning from the settings block (enabled in game modes 2 / 4 / 0xC)
         const std::array<uint8_t, kLicenseSettingsSize>* block = options.license ? &options.license->settings : options.eventSettings;
         const uint8_t mode = data.constants.gameMode;
-        if (block) data.constants.catchUp = sim::CatchUpFromSettings(*block, mode == 2 || mode == 4 || mode == 0xC);
+        if (block) data.constants.catchUp = sim::CatchUpFromSettings(*block, gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled()));
     }
     data.course = sim::BuildRaceCourseData(data.track, data.extras, source.race, overlay, dirt);
     // The race shell's tables of the overlay: championship points by finishing position (0x8002F4CC) and the HUD
