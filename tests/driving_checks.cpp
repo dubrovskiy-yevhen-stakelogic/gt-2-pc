@@ -231,6 +231,21 @@ int main(){try{
     auto down=[&](int key){return key==gt2::keys::kUp || key==gt2::keys::kSpace;};
     auto keys=gt2::input::KeyboardDrivingPad(keyboard,down);
     Check(keys.buttons==(gt2::kPadThrottle|gt2::kPadHandbrake),"keyboard driving map reads the bound keys");
+    {
+        gt2::LogicalPad dpad; dpad.analog = 1; dpad.steerAxis = 0x80; dpad.buttons = gt2::kPadLeft;
+        gt2::PreferDigitalSteering(dpad);
+        Check(!(dpad.analog & 1) && (gt2::FrameOfPad(dpad).flags & 1) == 0,"D-pad steering overrides an analogue stick");
+        gt2::LogicalPad stick; stick.analog = 1; stick.steerAxis = 200;
+        gt2::PreferDigitalSteering(stick);
+        Check((stick.analog & 1) && stick.steerAxis == 200,"an idle D-pad leaves the analogue stick alone");
+        gt2::input::Ps1PadFrame rawPad; rawPad.type = gt2::input::kTypeAnalog; rawPad.buttons = gt2::input::ps1::kLeft;
+        gt2::LogicalPad analogPad; analogPad.analog = 1; analogPad.steerAxis = 200;
+        ApplyDpadSteering(analogPad, rawPad);
+        Check((analogPad.buttons & gt2::kPadLeft) && !(analogPad.analog & 1),"an analogue pad's D-pad overrides the stick");
+        rawPad.type = gt2::input::kTypeDigital; gt2::LogicalPad digitalPad; digitalPad.steerAxis = 200;
+        ApplyDpadSteering(digitalPad, rawPad);
+        Check(digitalPad.buttons == 0 && digitalPad.steerAxis == 200,"a digital pad keeps its key-table mapping");
+    }
     gt2::input::AssignKeyboardKey(keyboard,gt2::input::KeyboardAction::kAccelerate,'R');
     Check(keyboard[gt2::input::KeyboardAction::kAccelerate]=='R' && keyboard[gt2::input::KeyboardAction::kReverse]==0,
           "a rebound keyboard key leaves its previous action unbound");

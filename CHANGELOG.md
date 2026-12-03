@@ -10,6 +10,7 @@
 
 ### Latest fixes
 
+- Let the D-pad steer on analogue gamepads: their key table maps steering to the stick and leaves the D-pad out, so a held D-pad now overrides the stick instead of being ignored. ([#199](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/199))
 - Draw the stock car's additive environment reflection over the opaque pane when the authored reflection layer is texture-transparent, so the Honda S2000's rear glass shows the environment reflection instead of the painted interior. ([#198](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/198))
 - Scale that depth step for the showroom's near camera, so the Honda S2000 GT1's windshield banner is no longer hidden behind the glass. ([#194](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/194))
 - Raise the ordering-table depth step, so decals on a curved panel stay above the flatter side panel they overlay; the Lancer Evo V Rally's rear-quarter "Wurm!!!" livery is complete again instead of cut off. ([#195](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/195))

@@ -30,6 +30,14 @@ inline void ApplySteeringActions(LogicalPad& logical, uint32_t& held, uint16_t l
     logical.buttons = (logical.buttons & ~(kPadLeft | kPadRight)) | (held & (kPadLeft | kPadRight));
     logical.analog &= ~1u;
 }
+// The analogue pad tables map steering to the stick axes and leave the D-pad out. The port lets a held D-pad override
+// the stick, as the custom bindings' steer actions do; a digital pad's table already maps it.
+inline void ApplyDpadSteering(LogicalPad& logical, const input::Ps1PadFrame& raw) {
+    if (raw.type != input::kTypeAnalog && raw.type != input::kTypeAnalogJoystick) return;
+    if (raw.buttons & input::ps1::kLeft) logical.buttons |= kPadLeft;
+    if (raw.buttons & input::ps1::kRight) logical.buttons |= kPadRight;
+    PreferDigitalSteering(logical);
+}
 inline uint16_t ControlValue(const input::Ps1PadFrame& pad, int source) {
     constexpr uint16_t buttons[] = {0,0,0,input::ps1::kCross,input::ps1::kTriangle,input::ps1::kSquare,input::ps1::kR1,input::ps1::kSelect,input::ps1::kCircle};
     if (source == 1) return pad.pressureR2;

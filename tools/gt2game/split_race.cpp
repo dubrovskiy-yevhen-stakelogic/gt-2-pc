@@ -684,6 +684,8 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 if (p == 0 && !replaying) input::wheel::Apply(input::wheel::Config(), window.Input().Wheel().Current(), merged);
                 if (p == 0 && !replaying) input::wheel::ApplyRaceTransmission(merged, race.CarAt(0).body.transmissionMode == 1, race.CarAt(0).body.gear);
                 if (p == 0 && !replaying) wheelDrivingAids.Apply(merged, race.CarAt(0).body, input::wheel::Config());
+                gt2::vr::ApplyDpadSteering(merged, f);
+                PreferDigitalSteering(merged); // the D-pad overrides an analogue stick that still has its axis flag
                 splitPads.pad[p] = merged;
                 if (!replaying && (pressed & camera::kButtonView)) cameraPressed[p] = true; // the view button (not read in replays)
                 // the replay controls read each camera's generic pad (0x800109FC with pad + 0x6C): Circle / Square / Cross,
