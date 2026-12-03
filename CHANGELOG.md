@@ -4,8 +4,8 @@
 
 ### 16-car Arcade and GT Mode races
 
-- Add grids of **6, 8, 12 or 16 cars** to offline Arcade and Simulation (GT Mode) road races and championships, selectable in **F10 > Race settings** before entering. Championship rosters remain fixed for the series; places 7вЂ“16 receive no points or finishing prize. Rally ghost events, licences and solo tests retain their original formats.
-- In Arcade, choose opponents from the GT2 catalogue, the installed GT4 car pack, or a mixed grid. GT Mode keeps event-specific opponents and rules. Online multiplayer remains limited to 2вЂ“6 players.
+- Add grids of **6, 8, 12 or 16 cars** to offline Arcade and Simulation (GT Mode) road races and championships, selectable in **F10 > Race settings** before entering. Championship rosters remain fixed for the series; places 7-16 receive no points or finishing prize. Rally ghost events, licences and solo tests retain their original formats.
+- In Arcade, choose opponents from the GT2 catalogue, the installed GT4 car pack, or a mixed grid. GT Mode keeps event-specific opponents and rules. Online multiplayer remains limited to 2-6 players.
 - Keep GT2 physics for all cars in this release. Remove the unavailable GT4/Hybrid physics selector and ignore old saved selections.
 
 ### Latest fixes
