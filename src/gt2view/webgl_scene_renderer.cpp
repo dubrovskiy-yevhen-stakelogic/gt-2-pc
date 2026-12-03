@@ -212,7 +212,9 @@ void WebGlSceneRenderer::DrawItems(const std::vector<DrawItem>& items,size_t fir
         glUniform1ui(optionsUniform_, flags);
         glUniform1f(farClip_, i<sceneItems && d.space!=kSpaceSky ? (mirror || d.mirrorView ? options_.mirrorFarClip : options_.farClip) : 0.0f);
         glEnable(GL_BLEND); glBlendEquationSeparate(d.blend==2 ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD,GL_FUNC_ADD);
-        glDepthFunc(d.blend==kBlendStockSurfaceEnvironment ? GL_EQUAL : GL_GEQUAL);
+        // The stock reflection repeats its opaque body, or a transparent
+        // reflection-only glass layer in front of the surface it decorates.
+        glDepthFunc(GL_GEQUAL);
         if(d.blend==kBlendStockSurfaceEnvironment) {
             glBlendFuncSeparate(GL_ONE,GL_ONE,GL_ZERO,GL_ONE);
             glDepthMask(GL_FALSE);glDisable(GL_POLYGON_OFFSET_FILL);
