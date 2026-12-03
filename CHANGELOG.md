@@ -12,6 +12,7 @@
 - Scale that depth step for the showroom's near camera, so the Honda S2000 GT1's windshield banner is no longer hidden behind the glass. ([#183](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/183))
 - Raise the ordering-table depth step, so decals on a curved panel stay above the flatter side panel they overlay; the Lancer Evo V Rally's rear-quarter "Wurm!!!" livery is complete again instead of cut off. ([#182](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/182))
 - Mirror the unused Winfield Lancer Evo V's right-side livery UVs from its left side, so the "Wurm!!!" decal is complete on both sides instead of sampling the clipped upper texture copy. ([#182](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/182))
+- Lift covered livery layers just clear of the curved body panels they lie on, so the Lancia Delta S4's racing decals and the Audi TT LM Edition's door flag no longer disappear in the showroom and race views. ([#172](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/172))
 - Restore exterior paint reflections on authored R32 models and fill uncovered GT4 reflection directions with the course sky while retaining scenery occlusion.
 
 - Keep a distant-copy scenery wall that surrounds the camera (Apricot Hill's forest backdrop) out of the main view when a Draw Distance or Scenery Detail: Max reaches a scenery list the PS1 did not author for that camera, so it no longer covers the track. ([#163](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/163))

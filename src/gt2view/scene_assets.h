@@ -663,9 +663,12 @@ public:
         CarModel model = ParseCarModel(vol_.Read("carobj/" + id + (night ? ".cno" : ".cdo")));
         CarTexture texture = ParseCarTexture(vol_.Read("carobj/" + id + (night ? ".cnp" : ".cdp")));
         if (id == "m2w5r") MirrorUnusedWinfieldLivery(model);
+        // Livery layers the console drew over a curved panel but whose flat quad dips inside it.
+        std::vector<gt2::CarDecalOutset> decalOutsets = gt2::CarDecalOutsets(model.lods.front());
 
         std::vector<SceneVertex> vertices;
         CarMeshOptions meshOptions;
+        meshOptions.polygonOffsets = &decalOutsets;
         meshOptions.wheelArea = wheels;
         meshOptions.wheels = carWheels;
         // the wheels around their own origin, each drawn with its transform (AppendCarItems: steer, camber, rolling angle)
@@ -736,6 +739,7 @@ public:
         for (size_t p = 0; p < texture.paints.size() && p < 16; p++) // the rims' own CLUT: CLUT 0 of the paint (the car's wheels)
             for (size_t k = 0; k < 16; k++) ownRows_[(kCarClutRow - kOwnRowsBase + slot * 16 + p) * 1024 + kRimPalette * 16 + k] = texture.paints[p].cluts[0][k];
         slots_.push_back({key, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, std::move(texture), std::move(model)});
+        slots_.back().decalOutsets = std::move(decalOutsets);
         if(raceWheels) {slots_.back().raceWheels=*raceWheels;slots_.back().hasRaceWheels=true;}
         slots_.back().roadShadow.assign(vertices.begin()+bodyCount,vertices.end());
         {
@@ -1026,6 +1030,9 @@ public:
         }
         const CarLod& lod = s.model.lods[std::min(lodIndex, s.model.lods.size() - 1)];
         const float mu = static_cast<float>(CarBodyMetresPerUnit(lod));
+        // The opaque mesh lifts covered decals; the reflection must land at the same place (its pipeline compares EQUAL).
+        const std::vector<gt2::CarDecalOutset>* decalOutsets =
+            !cockpit && lodIndex == 0 && s.decalOutsets.size() == lod.polygons.size() ? &s.decalOutsets : nullptr;
         // R = cameraAxes * worldRotation (rows of the result = camera axes expressed in car axes), at 4096.
         int32_t r512[3][3];
         for (int i = 0; i < 3; i++)
@@ -1052,9 +1059,10 @@ public:
                 const int32_t u = 64 + ((r512[0][0] * gn[0] + r512[0][1] * gn[1] + r512[0][2] * gn[2]) >> 12);
                 const int32_t vv = 64 + ((r512[1][0] * gn[0] + r512[1][1] * gn[1] + r512[1][2] * gn[2]) >> 12);
                 SceneVertex o{};
-                o.pos[0] = v.x * mu + float(surface[0]);
-                o.pos[1] = v.y * mu + float(surface[1]);
-                o.pos[2] = v.z * mu + float(surface[2]);
+                const auto* corner = decalOutsets ? &(*decalOutsets)[polygon][size_t(c)] : nullptr;
+                o.pos[0] = v.x * mu + float(surface[0]) + (corner ? (*corner)[0] : 0.0f);
+                o.pos[1] = v.y * mu + float(surface[1]) + (corner ? (*corner)[1] : 0.0f);
+                o.pos[2] = v.z * mu + float(surface[2]) + (corner ? (*corner)[2] : 0.0f);
                 for (float& ch : o.color) ch = colour / 255.0f;
                 SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(vv & 0xFF));
                 o.page += rowBase << 16; o.clut += rowBase << 16;
@@ -3840,6 +3848,7 @@ private:
         uint32_t cockpitMirrorCount = 0;
         uint32_t cockpitReflectionCount = 0;
         std::vector<size_t> cockpitExterior;
+        std::vector<gt2::CarDecalOutset> decalOutsets; // the body mesh's covered livery lift (CarDecalOutsets)
     };
 
     // The reflection pass of an external mesh (UseExternalCar with reflective triangles): the original's rule of
