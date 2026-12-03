@@ -41,10 +41,10 @@ std::array<double, 3> CarPolygonOutset(const CarLod& lod, size_t polygonIndex, d
     const double centreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
     if (n[0] * cx + n[1] * (cy - centreY) + n[2] * cz < 0)
         for (double& v : n) v = -v;
-    // Order dominates; the file rank only breaks ties inside one bucket (0..1 each).
-    const double orderRank = (15.0 - double((p.renderOrder >> 1) & 0xFu)) / 15.0;
+    // A whole bucket always outranks the fractional file-order tie breaker.
+    const double orderRank = 15.0 - double((p.renderOrder >> 1) & 0xFu);
     const double fileRank = double(lod.polygons.size() - 1 - polygonIndex) / double(lod.polygons.size());
-    const double scale = (orderRank + fileRank) * maxMetres / length;
+    const double scale = (orderRank + fileRank) * maxMetres / (16.0 * length);
     return {n[0] * scale, n[1] * scale, n[2] * scale};
 }
 
@@ -164,7 +164,8 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
         for (size_t j = 0; j < lod.polygons.size(); j++) {
             const CarPolygon& panel = lod.polygons[j];
             if (j == i || lampFace(panel) || (panel.primCode & CarPolygon::kCodeSemiTransparent) != 0) continue;
-            const bool authoredOnTop = panel.renderOrder > p.renderOrder || (panel.renderOrder == p.renderOrder && i < j);
+            const unsigned panelOrder=(panel.renderOrder >> 1) & 0xFu, decalOrder=(p.renderOrder >> 1) & 0xFu;
+            const bool authoredOnTop = panelOrder > decalOrder || (panelOrder == decalOrder && i < j);
             if (!authoredOnTop || frames[j].area <= frames[i].area) continue;
             // Stock car textures use CLUT 7 for headlight housings and CLUT 9 for glass; both can cut through a
             // flat decal. A glass pane lifts its whole banner by the deepest covered corner.
@@ -660,7 +661,7 @@ std::vector<CarMeshVertex> BuildCarMesh(const CarModel& model, const CarMeshOpti
     const double carCentreY = (lod.bbox[1] + lod.bbox[5]) * 0.5;
     // A sub-millimetre outward rank for every body layer: the console's bucket and file order decide coplanar
     // layers, and a depth-only tie can still flip them while the car turns. The reflection pass uses the same
-    // function so its EQUAL depth test still lands on the body.
+    // function so the reflection stays aligned with the body.
     auto lampFace = [](const CarPolygon& p) {
         return p.IsTextured() && (p.primCode & CarPolygon::kCodeRawTexture) != 0 && p.palette == 14;
     };

@@ -240,6 +240,17 @@ void Fixtures() {
         panel.renderOrder = 16;
         decal.renderOrder = 2;
         covered.lods[0].polygons = {panel, decal};
+        const auto nearer=gt2::CarPolygonOutset(covered.lods[0],1,gt2::kCarSurfaceOutset);
+        const auto farther=gt2::CarPolygonOutset(covered.lods[0],0,gt2::kCarSurfaceOutset);
+        auto length=[](const auto& v){return std::sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);};
+        Require(length(nearer)>length(farther) && length(nearer)<=gt2::kCarSurfaceOutset,
+            "polygon outset respects bucket order before file rank and stays within its bound");
+        covered.lods[0].polygons[0].renderOrder=4;
+        Require(length(gt2::CarPolygonOutset(covered.lods[0],1,gt2::kCarSurfaceOutset))>
+                length(gt2::CarPolygonOutset(covered.lods[0],0,gt2::kCarSurfaceOutset)),
+            "an adjacent nearer bucket beats an earlier polygon in the file");
+        covered.lods[0].polygons[0].renderOrder=16;
+
         // The decal is 7.8 mm inside the panel: the depth buffer would hide all of it.
         const auto outsets = gt2::CarDecalOutsets(covered.lods[0]);
         bool panelZero = true, decalLifted = true;
@@ -250,8 +261,8 @@ void Fixtures() {
         gt2::CarMeshOptions options;
         options.wheels = false;
         options.polygonOffsets = &outsets;
-        const auto mesh = gt2::BuildCarMesh(covered, options);
-        Require(mesh.size() == 12 && mesh[0].pos[2] == 0 && mesh[6].pos[2] > 0,
+        const auto coveredMesh = gt2::BuildCarMesh(covered, options);
+        Require(coveredMesh.size() == 12 && coveredMesh[0].pos[2] == 0 && coveredMesh[6].pos[2] > 0,
             "the renderer moves the decal while the body panel keeps its source surface");
         covered.lods[0].polygons[1].renderOrder = 20; // authored farther: meant to stay behind
         const auto behind = gt2::CarDecalOutsets(covered.lods[0]);

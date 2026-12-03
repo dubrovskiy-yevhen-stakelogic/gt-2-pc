@@ -1030,7 +1030,7 @@ public:
         }
         const CarLod& lod = s.model.lods[std::min(lodIndex, s.model.lods.size() - 1)];
         const float mu = static_cast<float>(CarBodyMetresPerUnit(lod));
-        // The opaque mesh lifts covered decals; the reflection must land at the same place (its pipeline compares EQUAL).
+        // The opaque mesh lifts covered decals; the reflection must use the same displaced surface.
         const std::vector<gt2::CarDecalOutset>* decalOutsets =
             !cockpit && lodIndex == 0 && s.decalOutsets.size() == lod.polygons.size() ? &s.decalOutsets : nullptr;
         // R = cameraAxes * worldRotation (rows of the result = camera axes expressed in car axes), at 4096.
@@ -1071,7 +1071,7 @@ public:
                     for(size_t j=0;j<3;++j)o.color[j]=float(gn[j])/512.f;
                 }
                 // The opaque pass biases this polygon by its authored bucket; the reflection must land at the same
-                // depth (its pipeline compares EQUAL) or it disappears behind the body it decorates.
+                // depth or it disappears behind the body it decorates.
                 if (!cockpit) o.flags |= kCarNear | (uint32_t(gt2::CarNearTier(p.renderOrder)) << kNearTierShift);
                 vertices.push_back(o);
             }

@@ -41,7 +41,6 @@ std::array<double, 3> CarPolygonOutset(const CarLod& lod, size_t polygonIndex, d
 // Only textured layers authored nearer than a covering opaque polygon are moved; layers more than `maxCoverDepth`
 // inside are treated as intentionally hidden, and 1-2 texel strips are seams rather than livery. Render-only:
 // exports and cockpit fitting keep the source surfaces.
-// shortcut: 2 cm keeps buried interior geometry in place; widen it if a car's livery is authored farther inside.
 using CarDecalOutset = std::array<std::array<float, 3>, 4>;
 std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDepth = 0.02);
 
