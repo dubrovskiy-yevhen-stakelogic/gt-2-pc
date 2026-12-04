@@ -68,6 +68,7 @@ bool CockpitCarGt4() { return cockpitCarRequiresGt4 || (gt2::gt4ModelSetEnabled 
 int raceOpponents = 5;
 int raceOpponentSource = 0;
 int careerLapsMultiplier = 1;
+int careerTyreWearScale = 0; // the "Career tyre wear" scale: 0 off (default), 1, 2, 4 or 8
 bool aiCatchUp = true; // "Rubber banding": gates the AI catch-up (rubber band) of arcade / career races
 bool& gt4ModelSet = gt2::gt4ModelSetEnabled;
 struct HudSetting { const char* label; const char* key; bool gt2view::HudVisibility::*member; };
@@ -363,6 +364,7 @@ void RememberRaceView(int view) {
 int RaceOpponentSource() { return raceOpponentSource; }
 int RaceOpponentCount() { return raceOpponents; }
 int CareerLapsMultiplier() { return careerLapsMultiplier; }
+int CareerTyreWearScale() { return careerTyreWearScale; }
 bool AiCatchUpEnabled() { return aiCatchUp; }
 void SetRaceOpponentCount(int count,bool persist) { raceOpponents=gt2::shell::ValidOpponentCount(count);if(persist)Save(); }
 bool OverlayGt4ModelSet() { return gt4ModelSet; }

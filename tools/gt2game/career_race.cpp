@@ -268,6 +268,7 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     if (p.dirt) shell.gameMode = 11; // a dirt event's race block: mode 11 (the ghost's own recording says 11)
     options.shell = &shell;
     options.eventSettings = &p.settings;
+    options.tyreWearScale = CareerTyreWearScale();
     LoadRaceTrack(disc, vol, RaceCourse(vol, p, race), options, out);
     out.simulationEvent = true;
     // The race overlay's "Start Race" (0x800178B0 -> 0x8001710C(loop, 1, 2)) runs every event race in game mode 2 (race block

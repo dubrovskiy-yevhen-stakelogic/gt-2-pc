@@ -185,9 +185,12 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     const std::span<const int16_t> table = sim::AtanTableOf(exe);
     std::copy(table.begin(), table.end(), atan.begin());
     sim::AtanTableOverride() = options.generatedAtan ? nullptr : atan.data();
-    const sim::RaceSettings settings = options.license ? SettingsFromBlock(options.license->settings)
-                                       : options.eventSettings ? SettingsFromBlock(*options.eventSettings)
-                                                               : sim::RaceSettings{};
+    sim::RaceSettings settings = options.license ? SettingsFromBlock(options.license->settings)
+                                 : options.eventSettings ? SettingsFromBlock(*options.eventSettings)
+                                                         : sim::RaceSettings{};
+    // The PC "Career tyre wear" option: the endurance profile into an event that carries no wear of its own, so the
+    // original enable gates (including the dirt exclusion below) apply as they do to an endurance event's row.
+    const bool injectedWear = !options.license && options.tyreWearScale > 0 && sim::InjectEnduranceTyreWear(settings);
     sim::ShellState shell = options.shell      ? *options.shell
                             : options.license  ? LicenseShellState()
                             : options.replay   ? ReplayShellState(*options.replay)
@@ -201,6 +204,8 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     if (options.eventSettings) data.raceSettings.assign(options.eventSettings->begin(), options.eventSettings->end());
     else data.raceSettings.assign(64, 0);
     data.constants = sim::LoadSimConstants(overlay, exe, settings, shell, dirt);
+    if (injectedWear) sim::ScaleTyreWearThresholds(data.constants.wear, options.tyreWearScale);
+    data.tyreWearScale = injectedWear && data.constants.wear.wearLimit != 0 ? options.tyreWearScale : 0;
     { // 0x8003C12C -> 0x80041E4C: the AI catch-up tuning from the settings block (enabled in game modes 2 / 4 / 0xC)
         const std::array<uint8_t, kLicenseSettingsSize>* block = options.license ? &options.license->settings : options.eventSettings;
         const uint8_t mode = data.constants.gameMode;
@@ -621,6 +626,7 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
     const std::string course = CourseNameOfId(vol, replay.CourseFileId());
     DataOptions o;
     o.replay = &replay;
+    o.tyreWearScale = replay.tyreWearScale; // the scale the race was recorded with, whatever the live option is
     // The race settings block (0x801C98A0) of a replay: the event row of the race block's event name (+0x10) in
     // carparam/usa_gtmode_race.dat + 0x44 - what the title overlay copies for the attract race (member 1 0x800109C0:
     // 0x8007830C(*0x80092E70, race block + 0x10), then the record + 0x44 .. + 0x84 to 0x801C98A0).
@@ -713,6 +719,7 @@ ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t c
     if (data.configs.size() < carCount) throw std::runtime_error("replay: no configuration for every car (RaceData::configs)");
     ReplayFile r;
     r.catchUpEnabled = data.catchUpEnabled;
+    r.tyreWearScale = data.tyreWearScale;
     auto& b = r.raceBlock;
     const sim::SimConstants& c = data.constants;
     b[0x4] = 1;                                   // 0x801D5860 / 0x801D5865: the mode flags of the dumps
