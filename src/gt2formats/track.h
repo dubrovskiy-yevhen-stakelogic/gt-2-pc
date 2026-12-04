@@ -191,11 +191,13 @@ struct Track {
 
 Track ParseTrack(std::span<const uint8_t> data);
 
-// The start-grid position of `slot` (0 = pole, 16 slots, 16.16 m world). Defined (non-zero) slots return the
-// stored position; a zero slot continues its column mechanically (the slots form two columns by parity, each at
-// the step of its own last two defined slots; a column with fewer than two defined slots borrows the other
-// column's step; a chain's first zero slot without a resolved predecessor mirrors its row partner). Tracks define
-// only the rows they need (6 on 102 of the 126 US-disc tracks); the 12-car grid mod continues them mechanically.
+// The start-grid position of `slot` (0 = pole, 16 slots, 16.16 m world). The original six-car field's slots
+// return the stored position. A later stored row is used only when it continues its column's step (the US data
+// has stale copies: Clubman slot 15, reversed Grand Valley East slots 6-7); otherwise, like a zero slot, it
+// continues its column mechanically (two columns by parity, each at the step of its own last two resolved slots;
+// a column with fewer than two borrows the other column's step; a chain's first zero slot without a resolved
+// predecessor mirrors its row partner). Tracks define only the rows they need (6 on 102 of the 126 US-disc
+// tracks); the extended field continues them.
 std::array<int32_t, 3> StartGridPosition(const Track& track, size_t slot);
 
 // Local vertex -> world metres (x, y up, z).

@@ -202,52 +202,73 @@ TrackSceneryModel ReadSceneryModel(const Reader& r, size_t s) {
 
 std::array<int32_t, 3> StartGridPosition(const Track& track, size_t slot) {
     if (slot >= track.startGrid.size()) throw std::runtime_error("track: start grid slot outside the list");
+    // Only the original six-car field's slots are authoritative. Later stored rows are trusted only when they
+    // continue their column's step: Clubman slot 15 and reversed Grand Valley East slots 6-7 are stale copies.
+    constexpr size_t kStockGridSlots = 6;
     const auto zero = [](const std::array<int32_t, 3>& p) { return p[0] == 0 && p[1] == 0 && p[2] == 0; };
-    if (!zero(track.startGrid[slot])) return track.startGrid[slot]; // a defined slot never needs the continuation
     const auto diff = [](const std::array<int32_t, 3>& a, const std::array<int32_t, 3>& b) {
         return std::array<int32_t, 3>{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
     };
     const auto add = [](const std::array<int32_t, 3>& a, const std::array<int32_t, 3>& b) {
         return std::array<int32_t, 3>{a[0] + b[0], a[1] + b[1], a[2] + b[2]};
     };
-    std::array<std::array<int32_t, 3>, 2> first{}, last{}, prev{};
+    const auto lengthSquared = [](const std::array<int32_t, 3>& p) {
+        return int64_t(p[0]) * p[0] + int64_t(p[1]) * p[1] + int64_t(p[2]) * p[2];
+    };
+    // The whole column: for the error and the synthetic empty front row.
+    std::array<std::array<int32_t, 3>, 2> first{}, tail{}, tailPrev{};
     std::array<size_t, 2> firstSlot{}, defined{};
     for (size_t s = 0; s < track.startGrid.size(); s++) {
         if (zero(track.startGrid[s])) continue;
         const size_t c = s % 2;
         if (defined[c] == 0) first[c] = track.startGrid[s], firstSlot[c] = s;
-        prev[c] = last[c];
-        last[c] = track.startGrid[s];
+        tailPrev[c] = tail[c];
+        tail[c] = track.startGrid[s];
         defined[c]++;
     }
-    if (defined[0] < 2 && defined[1] < 2) throw std::runtime_error("track: start grid has fewer than two defined slots");
-    std::array<std::array<int32_t, 3>, 2> resolved{};
-    std::array<bool, 2> hasResolved{};
+    if (defined[0] < 2 && defined[1] < 2) {
+        // A defined slot still wins when there is no chain to continue (the licence course has only slot 0).
+        if (!zero(track.startGrid[slot])) return track.startGrid[slot];
+        throw std::runtime_error("track: start grid has fewer than two defined slots");
+    }
+    std::array<std::array<int32_t, 3>, 2> prev{}, last{};
+    std::array<size_t, 2> resolvedCount{};
     std::array<int32_t, 3> out{};
     for (size_t s = 0; s <= slot; s++) {
         const size_t c = s % 2, other = 1 - c;
         std::array<int32_t, 3> value;
         if (!zero(track.startGrid[s])) {
             value = track.startGrid[s];
+            if (s >= kStockGridSlots && resolvedCount[c] >= 2) {
+                const std::array<int32_t, 3> step = diff(last[c], prev[c]);
+                const int64_t stepSquared = lengthSquared(step);
+                const std::array<int32_t, 3> expected = add(last[c], step);
+                // More than half the column's two-row step away: a stale copy, not this grid's next row.
+                if (stepSquared > 0 && lengthSquared(diff(value, expected)) * 4 > stepSquared) value = expected;
+            }
         } else {
-            const size_t stepFrom = defined[c] >= 2 ? c : other;
-            const std::array<int32_t, 3> step = diff(last[stepFrom], prev[stepFrom]);
-            if (hasResolved[c]) {
-                value = add(resolved[c], step);
+            const size_t stepFrom = resolvedCount[c] >= 2 ? c : other;
+            const std::array<int32_t, 3> step =
+                resolvedCount[stepFrom] >= 2 ? diff(last[stepFrom], prev[stepFrom]) : std::array<int32_t, 3>{};
+            if (resolvedCount[c] > 0) {
+                value = add(last[c], step);
             } else if (s != 0) {
-                value = resolved[other]; // the row partner (slot s - 1), resolved in slot order
+                value = last[other]; // the row partner (slot s - 1), resolved in slot order
             } else if (!zero(track.startGrid[1])) {
                 value = track.startGrid[1]; // slot 0 mirrors slot 1
             } else {
                 // Synthetic (no disc track needs it): the front row is empty - continue the chain backward.
+                const size_t stepTotal = defined[c] >= 2 ? c : other;
                 const size_t rootFrom = defined[c] >= 1 ? c : other;
                 const size_t back = (firstSlot[rootFrom] - s) / 2;
-                value = {first[rootFrom][0] - step[0] * int32_t(back), first[rootFrom][1] - step[1] * int32_t(back),
-                         first[rootFrom][2] - step[2] * int32_t(back)};
+                const std::array<int32_t, 3> rootStep = diff(tail[stepTotal], tailPrev[stepTotal]);
+                value = {first[rootFrom][0] - rootStep[0] * int32_t(back), first[rootFrom][1] - rootStep[1] * int32_t(back),
+                         first[rootFrom][2] - rootStep[2] * int32_t(back)};
             }
         }
-        resolved[c] = value;
-        hasResolved[c] = true;
+        prev[c] = last[c];
+        last[c] = value;
+        resolvedCount[c]++;
         out = value;
     }
     return out;

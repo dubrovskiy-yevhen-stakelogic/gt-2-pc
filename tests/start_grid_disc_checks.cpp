@@ -11,7 +11,7 @@ int main(int argc,char** argv){try{
     gt2::DiscImage disc(argv[1]);gt2::GtfsVolume vol(disc);
     const auto body=gt2::BodyDimensionsOf(gt2::ParseCarModel(vol.Read("carobj/nr32n.cdo")));
     const auto nose=gt2::sim::CarNoseOffset(body.bboxFront,body.scaleShift);
-    for(const char* name:{"Gtest","mountain","parma"}){
+    for(const char* name:{"Gtest","mountain","parma","shortway","Rshortway","rev_short","2p_shortway"}){
         const auto tro=vol.Read(std::string("crsobj/")+name+".tro");const auto track=gt2::ParseTrack(tro);
         const auto extras=gt2::sim::BuildCourseExtras(track,tro);const gt2::sim::NativeCourse course(track,extras);
         for(size_t count:{6u,8u,12u,16u}){
@@ -40,9 +40,13 @@ int main(int argc,char** argv){try{
                     const int64_t dx=int64_t(slot.x)-previous.x,dy=int64_t(slot.y)-previous.y;
                     if(dx*dx+dy*dy<int64_t(4*4096)*(4*4096))throw std::runtime_error("grid correction overlaps another car");
                 }
+                if(!slots.empty()){
+                    const int64_t dx=int64_t(slot.x)-slots.back().x,dy=int64_t(slot.y)-slots.back().y;
+                    if(dx*dx+dy*dy>int64_t(40*4096)*(40*4096))throw std::runtime_error("start grid rows are not continuous");
+                }
                 slots.push_back(slot);
             }
-            std::cout<<name<<" field="<<count<<": all footprints on asphalt, authored grid unchanged, no overlap\n";
+            std::cout<<name<<" field="<<count<<": all footprints on asphalt, authored grid unchanged, rows continuous, no overlap\n";
         }
     }
     return 0;

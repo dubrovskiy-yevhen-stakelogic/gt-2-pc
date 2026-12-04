@@ -109,6 +109,15 @@ int main() {
     mixed.startGrid[7] = {0x20000, 0x30000, -0x30000};
     Check(gt2::StartGridPosition(mixed, 7) == std::array<int32_t, 3>{0x20000, 0x30000, -0x30000});
     Check(gt2::StartGridPosition(mixed, 8) == std::array<int32_t, 3>{-0x2C000, 0x40000, -0x40000});
+    // A later stored row that does not continue its column is stale (US disc: Clubman slot 15, reversed Grand
+    // Valley East slots 6-7): continue the rows instead of trusting it.
+    gt2::Track stale = gridTrack;
+    stale.startGrid[6] = {-100 * 65536, 0, 4 * 65536};
+    stale.startGrid[7] = {-110 * 65536, 0, -4 * 65536};
+    stale.startGrid[15] = {-134 * 65536, 0, 4 * 65536};
+    Check(gt2::StartGridPosition(stale, 6) == std::array<int32_t, 3>{60 * 65536, 0, 4 * 65536});
+    Check(gt2::StartGridPosition(stale, 7) == std::array<int32_t, 3>{70 * 65536, 0, -4 * 65536});
+    Check(gt2::StartGridPosition(stale, 15) == std::array<int32_t, 3>{150 * 65536, 0, -4 * 65536});
     // A single defined column drives both columns' continuation.
     gt2::Track odd;
     odd.startGrid[0] = {0, 0, -0x10000};
@@ -121,6 +130,11 @@ int main() {
     };
     RejectRuntime([&] { (void)gt2::StartGridPosition(gridTrack, 16); });
     RejectRuntime([&] { (void)gt2::StartGridPosition(gt2::Track{}, 0); });
+    // A lone stored slot (the licence course) still returns its position; only a missing one cannot continue.
+    gt2::Track single;
+    single.startGrid[0] = {0x10000, 0x20000, -0x30000};
+    Check(gt2::StartGridPosition(single, 0) == std::array<int32_t, 3>{0x10000, 0x20000, -0x30000});
+    RejectRuntime([&] { (void)gt2::StartGridPosition(single, 1); });
     CarContactState legacy{};
     ExpandedCarContactState expanded{};
     std::array<Car, 16> cars{};
