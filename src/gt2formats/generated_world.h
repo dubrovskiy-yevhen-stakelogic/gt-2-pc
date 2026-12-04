@@ -44,6 +44,13 @@ inline std::filesystem::path CourseImagePath(const std::string& course,const std
     }
     return root/"_shared"/file;
 }
+inline std::filesystem::path PackForMode(const std::filesystem::path& textures,const std::string& mode) {
+    if(std::filesystem::is_directory(textures/mode))return textures/mode;
+    // A dataset install folder ("simulation-aspec", "arcade-plus") uses the
+    // pack of its retail mode unless the pack names the dataset itself.
+    const auto base=mode.substr(0,mode.find('-'));
+    return base!=mode && std::filesystem::is_directory(textures/base)?textures/base:textures;
+}
 inline void SetRoot(const std::string& discPath) {
     auto path = std::filesystem::path(discPath);
     if (!std::filesystem::is_directory(path)) path = path.parent_path();
@@ -51,9 +58,9 @@ inline void SetRoot(const std::string& discPath) {
     // to another HD pack. Original game textures remain the per-image fallback.
     const auto common=path.parent_path()/"textures";
     const auto local=path/"textures";
-    const auto mode=path.filename();
-    if(std::filesystem::is_directory(local))root=local;
-    else if(std::filesystem::is_directory(common))root=std::filesystem::is_directory(common/mode)?common/mode:common;
+    const auto mode=path.filename().string();
+    if(std::filesystem::is_directory(local))root=PackForMode(local,mode);
+    else if(std::filesystem::is_directory(common))root=PackForMode(common,mode);
     else root=path/"generated-world"; // existing development installs
 
 }

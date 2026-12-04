@@ -59,7 +59,7 @@ def build(source,output,png_only=False):
     files=payload(source,png_only);output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_STORED,allowZip64=True) as archive:
         for name,path in sorted(files.items()):archive.write(path,name)
-        archive.writestr('README.txt','Copy textures beside the arcade and simulation folders in the game data folder. Enable HD textures in the VR/graphics menu. Edit or delete PNG images; missing or invalid replacements use original game textures. Restart the game after file changes. Keep image dimensions and alpha. _gpu is an optional content-hash-checked Quest cache; edited images never use stale cache. Requires the matching updated player; public 0.9.2 is not compatible.\n')
+        archive.writestr('README.txt','Copy textures beside the arcade and simulation folders in the game data folder. Modified-dataset installs such as simulation-aspec use the same arcade/simulation folders. Enable HD textures in the VR/graphics menu. Edit or delete PNG images; missing or invalid replacements use original game textures. Restart the game after file changes. Keep image dimensions and alpha. _gpu is an optional content-hash-checked Quest cache; edited images never use stale cache. Requires the matching updated player; public 0.9.2 is not compatible.\n')
     with zipfile.ZipFile(output) as archive:
         if archive.testzip():raise ValueError('Corrupt texture archive')
     print(f'Pack verified: {len(files)} image/cache files, {output.stat().st_size} bytes: {output}')
