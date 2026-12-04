@@ -64,6 +64,16 @@ struct TyreWearConstants {
     int32_t kneeGripLoss = 0;   // 0x80046F60  grip loss at the knee
 };
 
+// The PC "Career tyre wear" scale (1 / 2 / 4 / 8): the same grip-loss curve, reached `scale` times sooner, by
+// dividing the accumulator thresholds. The loss factors and the pit threshold are the curve's shape, not its
+// rate, and stay. No-op for a disabled block (wearLimit 0) or scale 1.
+inline void ScaleTyreWearThresholds(TyreWearConstants& wear, int scale) {
+    if (scale <= 1 || wear.wearLimit == 0) return;
+    wear.coldLimit /= scale;
+    wear.wearKnee /= scale;
+    wear.wearLimit /= scale;
+}
+
 // The physics step's per-wheel work record in the scratchpad (0x1F800004 + car * 0x90 + wheel * 0x1C).
 #pragma pack(push, 1)
 struct WheelScratch {

@@ -26,6 +26,17 @@ inline int StepLapsMultiplier(int value, int direction) {
 inline int MultipliedLaps(int baseLaps, int multiplier) {
     return std::clamp(baseLaps * multiplier, 1, 98);
 }
+// The PC "Career tyre wear" scale (0 = OFF, then the endurance pace x1 / x2 / x4 / x8).
+inline constexpr std::array<int, 5> kTyreWearScaleChoices{0, 1, 2, 4, 8};
+inline int ValidTyreWearScale(int value) {
+    for (int n : kTyreWearScaleChoices) if (n == value) return n;
+    return 0;
+}
+inline int StepTyreWearScale(int value, int direction) {
+    int i = 0;
+    while (i < 4 && kTyreWearScaleChoices[i] != value) ++i;
+    return kTyreWearScaleChoices[(i + (direction < 0 ? 4 : 1)) % 5];
+}
 // The AI catch-up ("rubber band") is gated by the PC "Rubber banding" option in game modes 2 / 4 / 0xC
 // (arcade and career event races). Mode 0 (2 player Battle) keeps its own Slow Car Boost option; modes 1 / 6
 // have no AI catch-up.
