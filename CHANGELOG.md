@@ -2,21 +2,12 @@
 
 ## Unreleased
 
-### Controls
-
-- Clear the previous steering direction when the D-pad reverses, on analogue and digital pads, so a quick opposite press responds like the keyboard instead of holding both directions. ([#213](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/213))
-- Run the GT-mode map's **Demo** items as the event's full AI race (the event's opponents, no entry check, nothing applied to the career) instead of a solo Test Run. ([#201](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/201))
-### CPU Handicap
-
-- Add a **CPU Handicap** option (ON/OFF) in **F10 > Race settings**, turning off the AI catch-up that speeds up cars behind and slows cars ahead in Arcade and GT Mode races. ON keeps the original behaviour, and the two-player Battle's Slow Car Boost is unaffected. Replays record the setting, so a recorded race replays exactly as it was run.
-
-### Longer GT Mode races
-
-- Add a **Career laps** multiplier (x1 / x2 / x4 / x8) in **F10 > Race settings**, multiplying the laps of every GT Mode event and championship race for longer races. Licences, Test Runs and Arcade races keep their original lap counts.
-
-### Career tyre wear
-
-- Add a **Career tyre wear** option (OFF / x1 / x2 / x4 / x8) in **F10 > Race settings**, turning on endurance-style tyre consumption in every GT Mode event and championship race, scaled to wear the tyres out up to eight times faster. The 9 endurance races keep their own tyre wear; licences, Test Runs and Arcade races are unchanged. Replays record the setting, so a recorded race replays exactly as it was run.
+- Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))
+- Ignore stale start-grid rows beyond the original six and keep expanded grids on the road. ([#214](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/214))
+- Use the retail HD texture pack for modified datasets when no dataset-specific pack is installed. ([#210](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/210))
+- Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
+- Run GT Mode map Demo items as the event's AI race without changing the career. ([#205](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/205))
+- Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
 
 ## 1.1.1 - 2026-12-03
 
@@ -39,7 +30,6 @@
 
 - Let the D-pad steer on analogue gamepads and take priority over the stick in single-player and split-screen races. Preserve custom steering bindings. ([#204](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/204))
 - Fix the European Simulation disc installation check by following the disc's Racing Modification menu link instead of opening a fixed US page number. ([#207](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/207))
-- Run the macOS setup step through `GT2.app`, whose launcher forwards it to the bundled disc importer, so Quiver Launcher can find the setup program.
 
 ### Regression checks and builds
 

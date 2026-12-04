@@ -81,18 +81,42 @@ static void ScaleCodecRoundTrip() {
 }
 
 static void TrailerRoundTrip() {
-    gt2::ReplayPayload p = FixturePayload();
-    p.catchUpEnabled = false;
-    p.tyreWearScale = 8;
-    const gt2::ReplayPayload q = gt2::UnpackReplayPayload(gt2::PackReplayPayload(p));
-    Check(q.catchUpEnabled == false && q.tyreWearScale == 8, "trailer preserves catch-up and scale");
+    for (int scale : {0, 1, 2, 4, 8}) for (bool catchUp : {false, true}) {
+        auto p = FixturePayload();
+        p.catchUpEnabled = catchUp;
+        p.tyreWearScale = scale;
+        const auto q = gt2::UnpackReplayPayload(gt2::PackReplayPayload(p));
+        Check(q.catchUpEnabled == catchUp && q.tyreWearScale == scale, "recorded options round-trip together");
+    }
 }
 
-static void TrailerAbsentKeepsDefaults() {   // retail / legacy replay: the same bytes minus the 9-byte trailer
+static void TrailerBoundaryChecks() {
+    auto p = FixturePayload();
+    p.catchUpEnabled = false;
+    p.tyreWearScale = 8;
+    const auto complete = gt2::PackReplayPayload(p);
+    for (size_t dropped = 1; dropped <= 15; ++dropped) {
+        auto bytes = complete;
+        bytes.resize(bytes.size() - dropped);
+        const auto q = gt2::UnpackReplayPayload(bytes);
+        if (dropped <= 3)
+            Check(!q.catchUpEnabled && q.tyreWearScale == 8, "optional trailer padding can be absent");
+        else
+            Check(q.catchUpEnabled && q.tyreWearScale == 0, "incomplete trailer or stream padding keeps legacy defaults");
+    }
+    auto unknown = complete;
+    unknown[unknown.size() - 8] = 99;
+    const auto q = gt2::UnpackReplayPayload(unknown);
+    Check(q.catchUpEnabled && q.tyreWearScale == 0, "unknown trailer version keeps legacy defaults");
+    for (int mode : {1, 6, 11})
+        Check(!gt2::shell::AiCatchUpForMode(mode, true), "legacy replays retain modes without catch-up");
+}
+
+static void TrailerAbsentKeepsDefaults() {   // retail / legacy replay: the same bytes minus the aligned 12-byte trailer
     gt2::ReplayPayload p = FixturePayload();
     p.tyreWearScale = 8;
     std::vector<uint8_t> bytes = gt2::PackReplayPayload(p);
-    bytes.resize(bytes.size() - 9);
+    bytes.resize(bytes.size() - 12);
     const gt2::ReplayPayload q = gt2::UnpackReplayPayload(bytes);
     Check(q.catchUpEnabled == true && q.tyreWearScale == 0, "no trailer means catch-up on and no wear scale");
 }
@@ -116,6 +140,7 @@ int main() {
         ScaleDividesThresholdsExactly();
         ScaleCodecRoundTrip();
         TrailerRoundTrip();
+        TrailerBoundaryChecks();
         TrailerAbsentKeepsDefaults();
         TestRunDropsInjectedWearButKeepsItsOwn();
         std::cout << checks << " tyre wear scale checks passed\n";

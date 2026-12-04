@@ -1,6 +1,6 @@
 // The arcade races (arcade_race.h).
 #include "arcade_race.h"
-#include "pc_overlay.h"
+#include "race_options.h"
 #include "game/shell/opponent_diversity.h"
 #include "game/shell/race_field.h"
 

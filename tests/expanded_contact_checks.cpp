@@ -195,6 +195,7 @@ int main() {
     Check(gt2::shell::ValidLapsMultiplier(2) == 2 && gt2::shell::ValidLapsMultiplier(8) == 8 && gt2::shell::ValidLapsMultiplier(3) == 1);
     Check(gt2::shell::StepLapsMultiplier(1, 1) == 2 && gt2::shell::StepLapsMultiplier(8, 1) == 1 && gt2::shell::StepLapsMultiplier(1, -1) == 8);
     Check(gt2::shell::MultipliedLaps(2, 1) == 2 && gt2::shell::MultipliedLaps(2, 2) == 4 && gt2::shell::MultipliedLaps(9, 8) == 72);
+    Check(gt2::shell::MultipliedLaps(99, 1) == 99 && gt2::shell::MultipliedLaps(100, 1) == 100);
     Check(gt2::shell::MultipliedLaps(13, 8) == 98); // clamped: 99 and 0 are the race shell's sentinels
     // The PC "CPU Handicap" option gates the AI catch-up of game modes 2 / 4 / 0xC only.
     Check(!gt2::shell::AiCatchUpForMode(2, false) && !gt2::shell::AiCatchUpForMode(4, false) && !gt2::shell::AiCatchUpForMode(0xC, false));
@@ -237,16 +238,16 @@ int main() {
     }
     // Retail and legacy replay payloads carry no native trailer: the AI catch-up reads back as enabled.
     {
-        gt2::ReplayFile legacy;
-        legacy.raceBlock[0x5A] = 3; legacy.raceBlock[0xA] = 4;
+        gt2::ReplayFile legacyReplay;
+        legacyReplay.raceBlock[0x5A] = 3; legacyReplay.raceBlock[0xA] = 4;
         gt2::ReplayStream legacyStream(256);
         legacyStream.Record(gt2::ReplayFrame{}); legacyStream.End(false);
-        legacy.stream = legacyStream.Bytes();
+        legacyReplay.stream = legacyStream.Bytes();
         for (int i = 0; i < 3; ++i) {
             gt2::ReplayEntry e; e.carId = uint32_t(i + 1); e.slot[0x8E] = i ? kEntryAi : kEntryPlayer1;
-            legacy.cars.push_back(e);
+            legacyReplay.cars.push_back(e);
         }
-        auto packed = gt2::PackReplayPayload(gt2::PayloadOfReplay(legacy, {}, {}));
+        auto packed = gt2::PackReplayPayload(gt2::PayloadOfReplay(legacyReplay, {}, {}));
         packed.resize(packed.size() - 12); // drop the native trailer: the pre-extension layout
         Check(gt2::UnpackReplayPayload(packed).catchUpEnabled);
     }

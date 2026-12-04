@@ -320,7 +320,7 @@ ReplayPayload UnpackReplayPayload(std::span<const uint8_t> bytes) { // 0x80069AC
             p.extraCars.push_back(e);
         }
     }
-    if (bytes.size() - at >= 9 && std::memcmp(bytes.data() + at, "G2FX", 4) == 0) {
+    if (at <= bytes.size() && bytes.size() - at >= 9 && std::memcmp(bytes.data() + at, "G2FX", 4) == 0) {
         const std::vector<uint8_t> trailer = take(9);
         if (trailer[4] == 2) { // an unknown trailer version keeps the defaults
             p.catchUpEnabled = (trailer[8] & 1) != 0;

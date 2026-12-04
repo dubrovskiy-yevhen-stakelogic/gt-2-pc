@@ -740,8 +740,9 @@ int main(int argc, char** argv) {
                   "install folders carry the suffix");
         }
         { // a modified dataset's install folder reuses its retail mode's HD texture pack
-            const auto folder = std::filesystem::temp_directory_path() / "gt2-texture-pack-test";
-            std::filesystem::remove_all(folder);
+            const auto folder = std::filesystem::temp_directory_path() /
+                ("gt2-texture-pack-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            Check(std::filesystem::create_directory(folder), "create isolated texture pack fixture");
             std::filesystem::create_directories(folder / "textures" / "simulation");
             std::filesystem::create_directories(folder / "simulation-aspec");
             gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
@@ -749,6 +750,12 @@ int main(int argc, char** argv) {
             std::filesystem::create_directories(folder / "textures" / "simulation-aspec");
             gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
             Check(gt2::generated::root == folder / "textures" / "simulation-aspec", "a dataset-specific HD pack wins");
+            std::filesystem::create_directories(folder / "simulation-aspec" / "textures" / "simulation");
+            gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
+            Check(gt2::generated::root == folder / "simulation-aspec" / "textures" / "simulation", "local retail pack takes priority over common packs");
+            std::filesystem::create_directories(folder / "simulation-aspec" / "textures" / "simulation-aspec");
+            gt2::generated::SetRoot((folder / "simulation-aspec" / "disc.raw2352").string());
+            Check(gt2::generated::root == folder / "simulation-aspec" / "textures" / "simulation-aspec", "local dataset pack takes priority");
             gt2::generated::root.clear();
             Check(std::filesystem::remove_all(folder) > 0, "texture pack test folders removed");
         }

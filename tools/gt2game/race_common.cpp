@@ -1,6 +1,6 @@
 // The race building blocks of gt2game (see race_common.h), moved out of main.cpp unchanged in behaviour.
 #include "race_common.h"
-#include "pc_overlay.h"
+#include "race_options.h"
 
 #include <algorithm>
 #include <cmath>
@@ -667,7 +667,7 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
     // A replay re-simulates the race it recorded (replay.h): the catch-up enable comes from the recording, not from the
     // live "CPU Handicap" option (0x80041E4C; a mode-0 Battle rebuilds its Slow Car Boost from the race block above).
     if (o.eventSettings) {
-        data.catchUpEnabled = replay.GameMode() == 0 ? battleCatchUp : replay.catchUpEnabled;
+        data.catchUpEnabled = replay.GameMode() == 0 ? battleCatchUp : gt2::shell::AiCatchUpForMode(replay.GameMode(), replay.catchUpEnabled);
         data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, data.catchUpEnabled);
     }
     const CarParamTables tables = licence ? licence->Tables() : arcadeData ? arcadeData->Tables() : CarParamTables::Load(vol);

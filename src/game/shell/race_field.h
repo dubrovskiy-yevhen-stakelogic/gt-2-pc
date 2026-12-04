@@ -24,6 +24,7 @@ inline int StepLapsMultiplier(int value, int direction) {
 }
 // The laps of a race x the option, clamped to 1..98: 99 is the race shell's time-limited sentinel, 0 means 100 laps.
 inline int MultipliedLaps(int baseLaps, int multiplier) {
+    if (multiplier == 1) return baseLaps;
     return std::clamp(baseLaps * multiplier, 1, 98);
 }
 // The PC "Career tyre wear" scale (0 = OFF, then the endurance pace x1 / x2 / x4 / x8).
