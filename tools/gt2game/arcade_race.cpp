@@ -1,6 +1,8 @@
 // The arcade races (arcade_race.h).
 #include "arcade_race.h"
+#include "pc_overlay.h"
 #include "game/shell/opponent_diversity.h"
+#include "game/shell/race_field.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -253,12 +255,15 @@ size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<con
     std::copy(setup.settings.begin(), setup.settings.end(), settings.begin());
     // 0x8003C12C: the race load rewrites the settings of the mode (2 player Battle: Slow Car Boost = race block + 7, Tire Damage =
     // + 3) and enables the catch-up (race_sim.h RaceLoadSettings); the other modes' blocks of the menus are left as they are.
-    const bool catchUp = sim::RaceLoadSettings(block[0x0A], block[0x03], block[0x07], settings);
+    const uint8_t mode = block[0x0A];
+    const bool catchUp = sim::RaceLoadSettings(mode, block[0x03], block[0x07], settings);
     DataOptions o;
     o.shell = &shell;
     o.eventSettings = &settings;
     LoadRaceTrack(disc, vol, trackName, o, data);
-    data.constants.catchUp = sim::CatchUpFromSettings(settings, catchUp); // 0x80041E4C
+    // The "CPU Handicap" option gates the AI catch-up of modes 2 / 4 / 0xC; the mode-0 Battle keeps its Slow Car Boost.
+    data.catchUpEnabled = catchUp && (mode == 0 || gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled()));
+    data.constants.catchUp = sim::CatchUpFromSettings(settings, data.catchUpEnabled); // 0x80041E4C
     const bool arcade = arcadeTables ? *arcadeTables : ArcadeFlow();
     const CarParamTables tables = arcade ? ArcadeData::Load(vol).Tables() : CarParamTables::Load(vol);
     const CarInfoDirectory cars = CarInfoDirectory::Load(vol);

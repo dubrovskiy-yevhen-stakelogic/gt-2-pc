@@ -43,6 +43,21 @@ struct RaceSettings {
     uint8_t kneeGripLossPercent = 0;    // 0x801C98C3
 };
 
+// The PC "Career tyre wear" option's endurance profile (the 9 endurance events' wear bytes +0x1D..0x23 of
+// carparam/usa_gtmode_race.dat) into a block that carries no wear of its own: the original's enable gates then
+// treat it exactly like an endurance event's row. Returns whether the profile was written.
+inline bool InjectEnduranceTyreWear(RaceSettings& settings) {
+    if (settings.wearLimit != 0) return false;
+    settings.wearLimit = 80;
+    settings.wornGripLossPercent = 24;
+    settings.pitGripPercent = 9;
+    settings.coldLimit = 2;
+    settings.coldGripLossPercent = 10;
+    settings.wearKnee = 70;
+    settings.kneeGripLossPercent = 12;
+    return true;
+}
+
 // Shell globals the simulation reads that are not data files: set by the menus / the race shell at run time.
 // Defaults = a single-player GT-mode race; the RAM dump of the attract race (work/re/race_load) has gameMode 2,
 // flag800A951C 1 and control class 0 (see dev_dump_constants.cpp).

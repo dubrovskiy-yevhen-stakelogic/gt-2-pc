@@ -30,6 +30,9 @@ CockpitSettings OverlayCockpitSettings(const std::string& car, bool gt4);
 void SetOverlayCockpitCar(const std::string& car, bool requiredGt4 = false);
 int RaceOpponentSource(); // 0 mixed (default), 1 original GT2 catalogue, 2 imported GT4 catalogue
 int RaceOpponentCount();
+int CareerLapsMultiplier(); // GT Mode laps multiplier: 1 (default), 2, 4 or 8
+int CareerTyreWearScale(); // GT Mode tyre-wear scale: 0 off (default), 1, 2, 4 or 8 (the endurance pace x N)
+bool AiCatchUpEnabled(); // the "CPU Handicap" option (settings.txt.overlay ai_catch_up): gates the AI catch-up
 void SetRaceOpponentCount(int count, bool persist = false);
 int OverlayRaceView(); // -1 before the player has selected a view; 0 cockpit, 1/2 chase, 3 hidden car.
 void RememberRaceView(int view);

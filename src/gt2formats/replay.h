@@ -127,6 +127,14 @@ struct ReplayEntry {
     }
 };
 
+// The native trailer's tyre-wear scale code (bits 1..3 of the trailer's last byte): 0 / 1 / 2 / 4 / 8 -> 0..4.
+constexpr uint8_t EncodeTyreWearScale(int scale) {
+    return scale == 1 ? 1 : scale == 2 ? 2 : scale == 4 ? 3 : scale == 8 ? 4 : 0;
+}
+constexpr int DecodeTyreWearScale(uint8_t code) {
+    return code == 1 ? 1 : code == 2 ? 2 : code == 3 ? 4 : code == 4 ? 8 : 0;
+}
+
 struct ReplayFile {
     // 0x801D585C.. (+1 mode flag 0x801D585D, +4 mode flag 0x801D5860, +8 frame rate mode, +9 mode flag 0x801D5865, +0xA game
     // mode, +0xB / +0xC licence / test, +0xD countdown, +0xF laps, +0x10 event name, +0x20 course name, +0x40 course file id,
@@ -138,6 +146,12 @@ struct ReplayFile {
     // Game mode 0 (the 2 player Battle): player 2's stream object (0x801DA49C; the payload's second player, replay_card.h),
     // played by the car of pad slot 3 (0x80014030 -> 0x80013C90 with the pad object 0x800A95D8). Empty in the other modes.
     std::vector<uint8_t> stream2;
+    // The AI catch-up enable the race was recorded with (native trailer; true for retail / legacy files): a replay
+    // re-simulates the recording whatever the live "CPU Handicap" option is.
+    bool catchUpEnabled = true;
+    // The PC tyre-wear scale the race was recorded with (native trailer bits 1..3; 0 for retail / legacy files):
+    // a replay re-simulates with the recorded scale whatever the live "Career tyre wear" option is.
+    int tyreWearScale = 0;
 
     // Native-port extension: bit 7 of the car-damage option records Simulation damage.
     // Keep +9 = 1 so replay loading still uses GT event tables, not Arcade tables.

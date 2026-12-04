@@ -6,6 +6,17 @@
 
 - Clear the previous steering direction when the D-pad reverses, on analogue and digital pads, so a quick opposite press responds like the keyboard instead of holding both directions. ([#213](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/213))
 - Run the GT-mode map's **Demo** items as the event's full AI race (the event's opponents, no entry check, nothing applied to the career) instead of a solo Test Run. ([#201](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/201))
+### CPU Handicap
+
+- Add a **CPU Handicap** option (ON/OFF) in **F10 > Race settings**, turning off the AI catch-up that speeds up cars behind and slows cars ahead in Arcade and GT Mode races. ON keeps the original behaviour, and the two-player Battle's Slow Car Boost is unaffected. Replays record the setting, so a recorded race replays exactly as it was run.
+
+### Longer GT Mode races
+
+- Add a **Career laps** multiplier (x1 / x2 / x4 / x8) in **F10 > Race settings**, multiplying the laps of every GT Mode event and championship race for longer races. Licences, Test Runs and Arcade races keep their original lap counts.
+
+### Career tyre wear
+
+- Add a **Career tyre wear** option (OFF / x1 / x2 / x4 / x8) in **F10 > Race settings**, turning on endurance-style tyre consumption in every GT Mode event and championship race, scaled to wear the tyres out up to eight times faster. The 9 endurance races keep their own tyre wear; licences, Test Runs and Arcade races are unchanged. Replays record the setting, so a recorded race replays exactly as it was run.
 
 ## 1.1.1 - 2026-12-03
 

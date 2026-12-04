@@ -192,9 +192,26 @@ int main() {
     Check(board.count[0] == 16 && board.car[0][15] == 15 && board.times[0][15] == 1015);
     Check(gt2::shell::ValidOpponentCount(16) == 5);
     Check(gt2::shell::StepOpponentCount(5, -1) == 15);
+    Check(gt2::shell::ValidLapsMultiplier(2) == 2 && gt2::shell::ValidLapsMultiplier(8) == 8 && gt2::shell::ValidLapsMultiplier(3) == 1);
+    Check(gt2::shell::StepLapsMultiplier(1, 1) == 2 && gt2::shell::StepLapsMultiplier(8, 1) == 1 && gt2::shell::StepLapsMultiplier(1, -1) == 8);
+    Check(gt2::shell::MultipliedLaps(2, 1) == 2 && gt2::shell::MultipliedLaps(2, 2) == 4 && gt2::shell::MultipliedLaps(9, 8) == 72);
+    Check(gt2::shell::MultipliedLaps(13, 8) == 98); // clamped: 99 and 0 are the race shell's sentinels
+    // The PC "CPU Handicap" option gates the AI catch-up of game modes 2 / 4 / 0xC only.
+    Check(!gt2::shell::AiCatchUpForMode(2, false) && !gt2::shell::AiCatchUpForMode(4, false) && !gt2::shell::AiCatchUpForMode(0xC, false));
+    Check(gt2::shell::AiCatchUpForMode(2, true) && gt2::shell::AiCatchUpForMode(4, true) && gt2::shell::AiCatchUpForMode(0xC, true));
+    Check(!gt2::shell::AiCatchUpForMode(0, true)); // the 2 player Battle keeps its Slow Car Boost option
+    Check(!gt2::shell::AiCatchUpForMode(1, true) && !gt2::shell::AiCatchUpForMode(6, true)); // no AI catch-up in those modes
+    // The "CPU Handicap: OFF" state of the tuning (race_sim.h): zero gains, neutral scale, `chained` still read.
+    std::array<uint8_t, 0x1D> block{};
+    block[0x16] = 1; block[0x17] = 100; block[0x1A] = 100;
+    const gt2::sim::CatchUpTuning off = gt2::sim::CatchUpFromSettings(block, false);
+    Check(off.slowGain == 0 && off.fastGain == 0 && off.scale == 0x1000 && off.chained == 1);
+    const gt2::sim::CatchUpTuning on = gt2::sim::CatchUpFromSettings(block, true);
+    Check(on.slowGain == 0x1000 && on.fastGain == 0x1000 && on.scale == 0x1000); // the block's gains apply when enabled
     for (int count : {6, 8, 12, 16}) {
         gt2::ReplayFile replay;
         replay.raceBlock[0x5A] = uint8_t(count); replay.raceBlock[0xA] = 4;
+        replay.catchUpEnabled = false;
         if (count > 6) replay.nativeSettings.assign(64, 100);
         gt2::ReplayStream stream(4096);
         stream.Record(gt2::ReplayFrame{}); stream.End(false);
@@ -208,14 +225,30 @@ int main() {
         const auto parsed = gt2::ParseReplayFile(bytes);
         Check(parsed.cars.size() == size_t(count) && parsed.cars.back().carId == uint32_t(count));
         Check(parsed.nativeSettings == replay.nativeSettings && parsed.cars.front().gridSlot() == count - 1);
+        Check(!parsed.catchUpEnabled); // the recorded AI catch-up enable round-trips (replay playback fidelity)
         if (count > 6) {
             const auto payload = gt2::PayloadOfReplay(replay, {}, {});
             auto packed = gt2::PackReplayPayload(payload);
-            packed.resize(packed.size() - 4);
+            packed.resize(packed.size() - 16); // through the native trailer into the last car slot
             bool rejected = false;
             try { (void)gt2::UnpackReplayPayload(packed); } catch (const std::runtime_error&) { rejected = true; }
             Check(rejected);
         }
+    }
+    // Retail and legacy replay payloads carry no native trailer: the AI catch-up reads back as enabled.
+    {
+        gt2::ReplayFile legacy;
+        legacy.raceBlock[0x5A] = 3; legacy.raceBlock[0xA] = 4;
+        gt2::ReplayStream legacyStream(256);
+        legacyStream.Record(gt2::ReplayFrame{}); legacyStream.End(false);
+        legacy.stream = legacyStream.Bytes();
+        for (int i = 0; i < 3; ++i) {
+            gt2::ReplayEntry e; e.carId = uint32_t(i + 1); e.slot[0x8E] = i ? kEntryAi : kEntryPlayer1;
+            legacy.cars.push_back(e);
+        }
+        auto packed = gt2::PackReplayPayload(gt2::PayloadOfReplay(legacy, {}, {}));
+        packed.resize(packed.size() - 12); // drop the native trailer: the pre-extension layout
+        Check(gt2::UnpackReplayPayload(packed).catchUpEnabled);
     }
     auto record = std::make_unique<gt2::career::CareerRecord>();
     auto garage = std::make_unique<gt2::career::GarageBlock>();

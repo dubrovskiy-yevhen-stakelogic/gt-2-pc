@@ -38,6 +38,7 @@
 #include "gt2formats/replay_card.h"
 #include "gt2vfs/disc_image.h"
 #include "gt2vfs/gtfs.h"
+#include "game/shell/race_field.h"
 #include "game/shell/title_options.h"
 #include "game/shell/title_screens.h"
 #include "gt2formats/title_assets.h"
@@ -237,6 +238,10 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
 // 0x80017A28 between the races: course 0x8005E590(series id), laps, name 0x8005E548.
 std::string RaceCourse(const GtfsVolume& vol, const EventPlan& p, int32_t race) { return race == 0 ? p.firstCourse : CourseNameOfId(vol, p.series.courseId[race]); }
 uint8_t RaceLaps(const EventPlan& p, int32_t race) { return race == 0 ? p.event.Laps() : uint8_t(p.series.laps[race]); }
+// The event's laps (0 = the fallback) times the PC option (pc_overlay CareerLapsMultiplier), clamped 1..98.
+uint8_t EffectiveLaps(const EventPlan& p, int32_t race, uint8_t fallback) {
+    return uint8_t(gt2::shell::MultipliedLaps(RaceLaps(p, race) ? RaceLaps(p, race) : fallback, CareerLapsMultiplier()));
+}
 
 uint32_t PaintIndexOf(const career::CareerData& data, uint32_t carId, char paint) { // 0x80018350
     const CarInfoRecord* r = data.cars.Find(carId);
@@ -268,13 +273,15 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     if (p.dirt) shell.gameMode = 11; // a dirt event's race block: mode 11 (the ghost's own recording says 11)
     options.shell = &shell;
     options.eventSettings = &p.settings;
+    options.tyreWearScale = CareerTyreWearScale();
     LoadRaceTrack(disc, vol, RaceCourse(vol, p, race), options, out);
     out.simulationEvent = true;
     // The race overlay's "Start Race" (0x800178B0 -> 0x8001710C(loop, 1, 2)) runs every event race in game mode 2 (race block
     // + 0xA): the AI catch-up of 0x8003EBF0 by the event row's settings (0x8003C12C -> 0x80041E4C, enabled in modes 2 / 4 / 0xC),
     // the rear-view mirror (0x800294D4: mode != 0). Captured: CBM0001 race block + 0xA = 2 (work/re/testrun/ev_race.bin.setup;
-    // `--frames-compare` of that capture's race in mode 2: 1630 frames, 0 differ).
-    out.constants.catchUp = sim::CatchUpFromSettings(p.settings, true);
+    // `--frames-compare` of that capture's race in mode 2: 1630 frames, 0 differ). The PC "CPU Handicap" option gates the catch-up.
+    out.catchUpEnabled = AiCatchUpEnabled(); // recorded into the race's replay
+    out.constants.catchUp = sim::CatchUpFromSettings(p.settings, out.catchUpEnabled);
     for (const career::GridCar& car : p.grid) AddCarRecord(vol, data.tables, car.carId, car.config, PaintIndexOf(data, car.carId, car.paint), out);
     if (p.dirt && p.grid.size() == 2) { // car 1: the recorded opponent (entry kind 2, no contact), starting from its grid slot
         out.gridSlots = {0, p.ghostGridSlot}; // the player's slot and the recorded opponent's: they must not share a grid box
@@ -423,7 +430,7 @@ int RunEventHeadless(const DiscImage& disc, const GtfsVolume& vol, const career:
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, race, rd);
         RaceOptions ro = raceOptions;
-        ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
+        ro.laps = EffectiveLaps(*plan, race, ro.laps);
         ApplyIntroHold(disc, rd, ro); // 0x800299D8: the intro music raises the start hold (the live race does this too)
         std::printf("%s: %d m, %u lap(s), %zu car(s)%s\n", rd.trackName.c_str(), rd.track.lengthMetres, ro.laps, plan->grid.size(),
                     plan->settings[0] ? (", rolling start at " + std::to_string(plan->settings[0]) + " km/h").c_str() : "");
@@ -1510,6 +1517,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         RaceOptions ro = ctx.race;
         ro.laps = RaceLaps(*plan, 0);
         ro.aiPlayer = true; // the event's AI demonstrates the race: no player car from the garage
+
         const std::string course = CourseDisplayName(vol, rd);
         if (!ctx.window) { // headless: the AI runs the event's field
             std::printf("demo %s: race demonstration on %s, %zu car(s), %u lap(s)\n", name.c_str(), course.c_str(), plan->grid.size(), unsigned(ro.laps));
@@ -1568,7 +1576,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         BuildEventRace(disc, vol, data, *plan, race, rd);
         rd.dirtLevel = car.wordA2; // 0x80017784: race block + 0x58 = the garage car's + 0xA2 (+ 0x582 / + 0x584 >= 0)
         RaceOptions ro = ctx.race;
-        ro.laps = RaceLaps(*plan, race) ? RaceLaps(*plan, race) : ro.laps;
+        ro.laps = EffectiveLaps(*plan, race, ro.laps);
         RaceFlow flow;
         flow.raceStarted = [&] { AddRaceEntry(s.record); }; // 0x80017500: Test Run / Start Race, every race of a series
         flow.raceEnded = [&](const RaceViewResult& r) { // 0x80017964: the player's dirt back into the garage car

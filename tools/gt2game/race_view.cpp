@@ -566,6 +566,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     size_t activeCars = carCount;
     RaceOptions activeOptions = raceOptions;
     const uint8_t eventGameMode = data.constants.gameMode;
+    const gt2::sim::TyreWearConstants eventTyreWear = data.constants.wear;
+    const int eventTyreWearScale = data.tyreWearScale;
     bool testRun = false;
     std::optional<std::chrono::steady_clock::time_point> resultsStarted;
     // The TRANSMISSION bar's choice for the menus' races (race slot 0 + 0x8F; unset = RaceOptions::manual).
@@ -582,6 +584,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             activeOptions.countdown = kTestRunSetup.countdown;
         }
         data.constants.gameMode = test ? kTestRunSetup.gameMode : eventGameMode;
+        // A Test Run keeps the game's rules: wear the PC option injected does not apply (an endurance event's own
+        // wear does); "Start Race" restores the event's wear like its game mode above.
+        data.constants.wear = test ? gt2::sim::WearForTestRun(eventTyreWear, eventTyreWearScale) : eventTyreWear;
+        data.tyreWearScale = test ? 0 : eventTyreWearScale;
     };
     gt2::vr::BrakeReverse vrBrakeReverse;
     uint32_t vrControlsHeld = 0;

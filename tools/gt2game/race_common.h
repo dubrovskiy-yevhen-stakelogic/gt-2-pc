@@ -77,6 +77,8 @@ struct RaceData {
     int courseIndex = -1;                    // .crsinfo entry of the track
     std::string trackName;                   // crsobj/<name>.tro
     bool simulationEvent = false; // Native GT event; distinguishes its replay damage from Arcade.
+    bool catchUpEnabled = true;   // the AI catch-up enable the race was loaded with (recorded into its replay)
+    int tyreWearScale = 0;        // the tyre-wear scale the race actually ran with (0 = none); recorded into its replay
     gt2::sim::RaceShellOptions shell;        // the race shell's overlay tables and the course's point-to-point flag (race_shell.h)
     // Development cross-check (--dump): the same data as the original had it in memory.
     bool haveDump = false;
@@ -116,6 +118,7 @@ struct DataOptions {
     bool generatedAtan = false; // --generated-atan: trig.h's generated arc-tangent table instead of the executable's (0x800A4AC8)
     const gt2::ReplayFile* replay = nullptr; // --replay: the shell state of the replay's race block (game mode, countdown, ...)
     const gt2::sim::ShellState* shell = nullptr; // an explicit shell state (the arcade races, a capture's race block: arcade_race.h)
+    int tyreWearScale = 0; // the PC "Career tyre wear" scale (0 off, else 1 / 2 / 4 / 8): the endurance profile into a block without wear
 };
 
 // How the race is run: the shell's options (laps, start countdown) and who drives slot 0.
