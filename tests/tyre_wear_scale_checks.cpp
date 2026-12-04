@@ -97,6 +97,17 @@ static void TrailerAbsentKeepsDefaults() {   // retail / legacy replay: the same
     Check(q.catchUpEnabled == true && q.tyreWearScale == 0, "no trailer means catch-up on and no wear scale");
 }
 
+static void TestRunDropsInjectedWearButKeepsItsOwn() {
+    gt2::sim::TyreWearConstants injected;
+    injected.wearLimit = 800000; injected.wearKnee = 700000; injected.coldLimit = -20000;
+    const gt2::sim::TyreWearConstants run = gt2::sim::WearForTestRun(injected, 2);
+    Check(run.wearLimit == 0 && run.wearKnee == 0 && run.coldLimit == 0, "a Test Run drops wear the option injected");
+    gt2::sim::TyreWearConstants own;
+    own.wearLimit = 800000; own.wearKnee = 700000; // an endurance event's own wear (no injection)
+    const gt2::sim::TyreWearConstants kept = gt2::sim::WearForTestRun(own, 0);
+    Check(kept.wearLimit == 800000 && kept.wearKnee == 700000, "a Test Run keeps the event's own wear");
+}
+
 int main() {
     try {
         ScaleChoicesValidateAndStep();
@@ -106,6 +117,7 @@ int main() {
         ScaleCodecRoundTrip();
         TrailerRoundTrip();
         TrailerAbsentKeepsDefaults();
+        TestRunDropsInjectedWearButKeepsItsOwn();
         std::cout << checks << " tyre wear scale checks passed\n";
         return 0;
     } catch (const std::exception& e) {

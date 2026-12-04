@@ -74,6 +74,12 @@ inline void ScaleTyreWearThresholds(TyreWearConstants& wear, int scale) {
     wear.wearLimit /= scale;
 }
 
+// The wear a Test Run (the event's practice) runs with: the game's rules, so wear the PC option injected (the
+// recorded scale != 0) does not apply there; an event's own wear (the endurance races) is kept as it is.
+inline TyreWearConstants WearForTestRun(const TyreWearConstants& eventWear, int injectedScale) {
+    return injectedScale != 0 ? TyreWearConstants{} : eventWear;
+}
+
 // The physics step's per-wheel work record in the scratchpad (0x1F800004 + car * 0x90 + wheel * 0x1C).
 #pragma pack(push, 1)
 struct WheelScratch {

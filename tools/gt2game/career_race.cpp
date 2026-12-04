@@ -1513,6 +1513,10 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         ro.laps = testRun->laps;
         ro.countdown = testRun->countdown;
         rd.constants.gameMode = testRun->gameMode;
+        // A Test Run keeps the game's rules: wear the PC option injected does not apply here (race_view's Test Run
+        // does the same for the event menu's row); an endurance event's own wear stays.
+        rd.constants.wear = sim::WearForTestRun(rd.constants.wear, rd.tyreWearScale);
+        rd.tyreWearScale = 0;
         const std::string course = CourseDisplayName(vol, rd);
         if (!ctx.window) { // headless: the AI drives the solo test run
             std::printf("demo %s: test run on %s, 100 laps\n", name.c_str(), course.c_str());
