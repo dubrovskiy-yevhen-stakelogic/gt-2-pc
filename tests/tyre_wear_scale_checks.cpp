@@ -3,6 +3,8 @@
 #include "game/shell/race_field.h"
 #include "game/sim/disc_data.h"
 #include "game/sim/tyres.h"
+#include "gt2formats/replay.h"
+#include "gt2formats/replay_card.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -56,12 +58,54 @@ static void ScaleDividesThresholdsExactly() {
     Check(x1.wearLimit == 800000 && x1.wearKnee == 700000 && x1.coldLimit == -20000, "x1 is the profile verbatim");
 }
 
+// The native trailer round trip of the recorded tyre-wear scale (and the catch-up enable beside it).
+static gt2::ReplayPayload FixturePayload() {
+    gt2::ReplayFile f;
+    f.raceBlock[9] = 1;             // a GT-mode race (the loader's GT tables flag)
+    f.raceBlock[0xA] = 2;           // game mode 2: the GT-mode event race (one player)
+    f.raceBlock[0x5A] = 1;          // one car
+    gt2::ReplayEntry e;
+    e.carId = 0x00012345;           // any non-zero id
+    e.slot[0x8E] = 3;               // entry kind: player 1
+    f.cars.push_back(e);
+    f.stream.assign(gt2::ReplayStream::kHeaderSize, 0); // no run-length data (used count 0)
+    return gt2::PayloadOfReplay(f, {}, {});
+}
+
+static void ScaleCodecRoundTrip() {
+    for (int scale : {0, 1, 2, 4, 8})
+        Check(gt2::DecodeTyreWearScale(gt2::EncodeTyreWearScale(scale)) == scale, "the codec round-trips 0/1/2/4/8");
+    Check(gt2::DecodeTyreWearScale(5) == 0 && gt2::DecodeTyreWearScale(6) == 0 && gt2::DecodeTyreWearScale(7) == 0,
+          "an unknown trailer code keeps no scale");
+    Check(gt2::EncodeTyreWearScale(3) == 0 && gt2::EncodeTyreWearScale(-1) == 0, "an invalid scale encodes as none");
+}
+
+static void TrailerRoundTrip() {
+    gt2::ReplayPayload p = FixturePayload();
+    p.catchUpEnabled = false;
+    p.tyreWearScale = 8;
+    const gt2::ReplayPayload q = gt2::UnpackReplayPayload(gt2::PackReplayPayload(p));
+    Check(q.catchUpEnabled == false && q.tyreWearScale == 8, "trailer preserves catch-up and scale");
+}
+
+static void TrailerAbsentKeepsDefaults() {   // retail / legacy replay: the same bytes minus the 9-byte trailer
+    gt2::ReplayPayload p = FixturePayload();
+    p.tyreWearScale = 8;
+    std::vector<uint8_t> bytes = gt2::PackReplayPayload(p);
+    bytes.resize(bytes.size() - 9);
+    const gt2::ReplayPayload q = gt2::UnpackReplayPayload(bytes);
+    Check(q.catchUpEnabled == true && q.tyreWearScale == 0, "no trailer means catch-up on and no wear scale");
+}
+
 int main() {
     try {
         ScaleChoicesValidateAndStep();
         InjectWritesTheEnduranceProfile();
         InjectSkipsAnEventWithItsOwnWear();
         ScaleDividesThresholdsExactly();
+        ScaleCodecRoundTrip();
+        TrailerRoundTrip();
+        TrailerAbsentKeepsDefaults();
         std::cout << checks << " tyre wear scale checks passed\n";
         return 0;
     } catch (const std::exception& e) {
