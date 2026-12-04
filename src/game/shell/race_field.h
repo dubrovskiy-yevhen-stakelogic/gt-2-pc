@@ -37,7 +37,7 @@ inline int StepTyreWearScale(int value, int direction) {
     while (i < 4 && kTyreWearScaleChoices[i] != value) ++i;
     return kTyreWearScaleChoices[(i + (direction < 0 ? 4 : 1)) % 5];
 }
-// The AI catch-up ("rubber band") is gated by the PC "Rubber banding" option in game modes 2 / 4 / 0xC
+// The AI catch-up ("rubber band") is gated by the PC "CPU Handicap" option in game modes 2 / 4 / 0xC
 // (arcade and career event races). Mode 0 (2 player Battle) keeps its own Slow Car Boost option; modes 1 / 6
 // have no AI catch-up.
 inline bool AiCatchUpForMode(int gameMode, bool rubberBanding) {

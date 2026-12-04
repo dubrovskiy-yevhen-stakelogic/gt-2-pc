@@ -69,7 +69,7 @@ int raceOpponents = 5;
 int raceOpponentSource = 0;
 int careerLapsMultiplier = 1;
 int careerTyreWearScale = 0; // the "Career tyre wear" scale: 0 off (default), 1, 2, 4 or 8
-bool aiCatchUp = true; // "Rubber banding": gates the AI catch-up (rubber band) of arcade / career races
+bool aiCatchUp = true; // "CPU Handicap": gates the AI catch-up (rubber band) of arcade / career races
 bool& gt4ModelSet = gt2::gt4ModelSetEnabled;
 struct HudSetting { const char* label; const char* key; bool gt2view::HudVisibility::*member; };
 constexpr HudSetting hudSettings[] = {
@@ -1247,7 +1247,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"),
                 "Career laps: x"+std::to_string(careerLapsMultiplier),
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
-                "Rubber banding: "+std::string(aiCatchUp ? "ON" : "OFF"), "Back"};
+                "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"), "Back"};
         }
         if (page == 3) {
             title = std::string(catalogueGt4 ? "GT4 CARS / PAGE " : "ALL CARS / PAGE ") + std::to_string(carPage + 1);
@@ -1508,7 +1508,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."
                         : selected==2 ? "Saved. Career laps apply to the next GT Mode event or championship race."
                         : selected==3 ? "Saved. Career tyre wear applies to the next GT Mode event or championship race."
-                        : "Saved. Rubber banding applies to the next Arcade race or GT Mode race.";
+                        : "Saved. CPU Handicap applies to the next Arcade race or GT Mode race.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;

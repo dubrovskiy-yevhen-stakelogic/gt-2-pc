@@ -264,7 +264,7 @@ std::vector<uint8_t> PackReplayPayload(const ReplayPayload& p) { // 0x80069948
         for (const auto& car : p.extraCars) put(car.slot, kReplayCarStride);
     }
     // The native trailer (a PC extension at the end of the payload): the AI catch-up enable the race was recorded with,
-    // so a replay re-simulates the recording whatever the live "Rubber banding" option is, and the tyre-wear scale in
+    // so a replay re-simulates the recording whatever the live "CPU Handicap" option is, and the tyre-wear scale in
     // bits 1..3. The original's parser (0x80069AC4) stops before it, and a payload without it (retail / legacy) reads
     // back as enabled with no wear scale.
     const std::array<uint8_t, 9> trailer{'G', '2', 'F', 'X', 2, 0, 0, 0,

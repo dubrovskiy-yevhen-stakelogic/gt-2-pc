@@ -665,7 +665,7 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
     LoadRaceTrack(disc, vol, course, o, data);
     data.sourceRaceBlock.assign(replay.raceBlock.begin(), replay.raceBlock.end());
     // A replay re-simulates the race it recorded (replay.h): the catch-up enable comes from the recording, not from the
-    // live "Rubber banding" option (0x80041E4C; a mode-0 Battle rebuilds its Slow Car Boost from the race block above).
+    // live "CPU Handicap" option (0x80041E4C; a mode-0 Battle rebuilds its Slow Car Boost from the race block above).
     if (o.eventSettings) {
         data.catchUpEnabled = replay.GameMode() == 0 ? battleCatchUp : replay.catchUpEnabled;
         data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, data.catchUpEnabled);

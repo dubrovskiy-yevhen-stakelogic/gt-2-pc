@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Rubber banding
+### CPU Handicap
 
-- Add a **Rubber banding** option (ON/OFF) in **F10 > Race settings**, turning off the AI catch-up that speeds up cars behind and slows cars ahead in Arcade and GT Mode races. ON keeps the original behaviour, and the two-player Battle's Slow Car Boost is unaffected. Replays record the setting, so a recorded race replays exactly as it was run.
+- Add a **CPU Handicap** option (ON/OFF) in **F10 > Race settings**, turning off the AI catch-up that speeds up cars behind and slows cars ahead in Arcade and GT Mode races. ON keeps the original behaviour, and the two-player Battle's Slow Car Boost is unaffected. Replays record the setting, so a recorded race replays exactly as it was run.
 
 ### Longer GT Mode races
 

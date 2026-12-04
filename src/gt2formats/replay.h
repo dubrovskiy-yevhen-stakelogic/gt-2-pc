@@ -147,7 +147,7 @@ struct ReplayFile {
     // played by the car of pad slot 3 (0x80014030 -> 0x80013C90 with the pad object 0x800A95D8). Empty in the other modes.
     std::vector<uint8_t> stream2;
     // The AI catch-up enable the race was recorded with (native trailer; true for retail / legacy files): a replay
-    // re-simulates the recording whatever the live "Rubber banding" option is.
+    // re-simulates the recording whatever the live "CPU Handicap" option is.
     bool catchUpEnabled = true;
     // The PC tyre-wear scale the race was recorded with (native trailer bits 1..3; 0 for retail / legacy files):
     // a replay re-simulates with the recorded scale whatever the live "Career tyre wear" option is.

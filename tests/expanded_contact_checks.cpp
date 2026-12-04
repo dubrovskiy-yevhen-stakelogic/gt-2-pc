@@ -182,12 +182,12 @@ int main() {
     Check(gt2::shell::StepLapsMultiplier(1, 1) == 2 && gt2::shell::StepLapsMultiplier(8, 1) == 1 && gt2::shell::StepLapsMultiplier(1, -1) == 8);
     Check(gt2::shell::MultipliedLaps(2, 1) == 2 && gt2::shell::MultipliedLaps(2, 2) == 4 && gt2::shell::MultipliedLaps(9, 8) == 72);
     Check(gt2::shell::MultipliedLaps(13, 8) == 98); // clamped: 99 and 0 are the race shell's sentinels
-    // The PC "Rubber banding" option gates the AI catch-up of game modes 2 / 4 / 0xC only.
+    // The PC "CPU Handicap" option gates the AI catch-up of game modes 2 / 4 / 0xC only.
     Check(!gt2::shell::AiCatchUpForMode(2, false) && !gt2::shell::AiCatchUpForMode(4, false) && !gt2::shell::AiCatchUpForMode(0xC, false));
     Check(gt2::shell::AiCatchUpForMode(2, true) && gt2::shell::AiCatchUpForMode(4, true) && gt2::shell::AiCatchUpForMode(0xC, true));
     Check(!gt2::shell::AiCatchUpForMode(0, true)); // the 2 player Battle keeps its Slow Car Boost option
     Check(!gt2::shell::AiCatchUpForMode(1, true) && !gt2::shell::AiCatchUpForMode(6, true)); // no AI catch-up in those modes
-    // The "Rubber banding: OFF" state of the tuning (race_sim.h): zero gains, neutral scale, `chained` still read.
+    // The "CPU Handicap: OFF" state of the tuning (race_sim.h): zero gains, neutral scale, `chained` still read.
     std::array<uint8_t, 0x1D> block{};
     block[0x16] = 1; block[0x17] = 100; block[0x1A] = 100;
     const gt2::sim::CatchUpTuning off = gt2::sim::CatchUpFromSettings(block, false);
