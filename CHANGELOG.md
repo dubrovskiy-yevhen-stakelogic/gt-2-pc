@@ -10,6 +10,10 @@
 
 - Add a **Career laps** multiplier (x1 / x2 / x4 / x8) in **F10 > Race settings**, multiplying the laps of every GT Mode event and championship race for longer races. Licences, Test Runs and Arcade races keep their original lap counts.
 
+### Career tyre wear
+
+- Add a **Career tyre wear** option (OFF / x1 / x2 / x4 / x8) in **F10 > Race settings**, turning on endurance-style tyre consumption in every GT Mode event and championship race, scaled to wear the tyres out up to eight times faster. The 9 endurance races keep their own tyre wear; licences, Test Runs and Arcade races are unchanged. Replays record the setting, so a recorded race replays exactly as it was run.
+
 ## 1.1.1 - 2026-12-03
 
 ### Quest and VR
