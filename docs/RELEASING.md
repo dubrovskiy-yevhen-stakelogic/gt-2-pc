@@ -25,6 +25,9 @@ Quiver Launcher (quiverlauncher.com) picks one release file per platform:
 RecompLauncher reads `recomplauncher.json` from the top of each platform ZIP. It runs
 the program for the player's OS from `start.program`, and `prepare.program` sets up
 the disc's `.cue` before Play; keep that file at the top of every platform ZIP.
+On macOS the setup entry is `GT2.app` itself: Quiver only recognises a `.app` as a
+macOS setup program, and the app's launcher forwards `prepare` to the bundled
+`gt2install` without opening a window.
 
 Do not replace assets on an already-published release: Quiver pins their SHA-256 and refuses changed files. Publish a new tag instead.
 

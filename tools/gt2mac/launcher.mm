@@ -2,6 +2,7 @@
 #import <Cocoa/Cocoa.h>
 #include "launch_protocol.h"
 #include <fcntl.h>
+#include <mach-o/dyld.h>
 #include <sys/file.h>
 #include <sys/wait.h>
 #include <spawn.h>
@@ -138,6 +139,25 @@ bool Import(NSString* helper, const std::filesystem::path& root) {
 }
 int main(int argc, char** argv) {
     @autoreleasepool {
+        // Quiver Launcher only accepts a .app as a macOS setup program, so the
+        // manifest starts this bundle; hand the step to the bundled importer.
+        if (argc > 1 && std::strcmp(argv[1], "prepare") == 0) {
+            uint32_t size = 0;
+            _NSGetExecutablePath(nullptr, &size);
+            std::string executable(size, '\0');
+            if (_NSGetExecutablePath(executable.data(), &size) != 0) {
+                std::fprintf(stderr, "cannot locate the gt2install helper\n");
+                return 1;
+            }
+            executable.resize(std::strlen(executable.c_str()));
+            const std::string installer = (std::filesystem::path(executable).parent_path() / "gt2install").string();
+            std::vector<char*> arguments{const_cast<char*>(installer.c_str())};
+            for (int i = 1; i < argc; ++i) arguments.push_back(argv[i]);
+            arguments.push_back(nullptr);
+            execv(installer.c_str(), arguments.data());
+            std::fprintf(stderr, "cannot run %s: %s\n", installer.c_str(), std::strerror(errno));
+            return 1;
+        }
         try {
             [NSApplication sharedApplication];
             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
