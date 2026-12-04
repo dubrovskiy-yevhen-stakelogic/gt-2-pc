@@ -1,10 +1,8 @@
 #pragma once
-// What a GT-mode menu race request runs (0x801EF5F5): race path 3 is the map's Demo, which runs the event's Test Run
-// (ovl0 0x80017098) instead of the scored event race. race_view.cpp also uses kTestRunSetup for the event menu's
-// Test Run row, so both entries prepare the same block.
+// What a GT-mode menu race request runs (0x801EF5F5): race path 3 is the map's Demo, a full event race with the
+// event's AI field (ovl0 sub-mode 12, 0x80017500 / 0x80017784), not the event menu's Test Run (0x80017098).
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 
 namespace gt2game {
 
@@ -17,10 +15,8 @@ struct TestRunSetup {
 };
 inline constexpr TestRunSetup kTestRunSetup{};
 
-// The menu result 0x801EF5F5: 3 is the map's Demo (no entry check), which runs a Test Run; nullopt = the checked
-// event race (2).
-constexpr std::optional<TestRunSetup> TestRunOfMenuRace(int racePath) {
-    return racePath == 3 ? std::optional<TestRunSetup>(kTestRunSetup) : std::nullopt;
-}
+// The menu result 0x801EF5F5: 3 is the map's Demo (no entry check), a demonstration race of the event; 2 is the
+// checked event race (the event's Start Race / Test Run menu).
+constexpr bool IsMapDemoRace(int racePath) { return racePath == 3; }
 
 } // namespace gt2game

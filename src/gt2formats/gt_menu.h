@@ -44,7 +44,7 @@ constexpr uint32_t kCarPrice = 1u << 26;      // set on all type-6 items (not te
 constexpr uint32_t kEvent = 1u << 27;         // +0x0C is an event / licence-test name: cross starts it (0x8001973C / 0x80019B88)
 constexpr uint32_t kWheel = 1u << 28;         // +0x0C is a wheel code ("bb001--s"): buy wheels (0x80013A28, price 2000)
 constexpr uint32_t kHidePrice = 1u << 29;     // type 6: no price text
-constexpr uint32_t kRacePath3 = 1u << 30;     // event item: the race starts with 0x801EF5F5 = 3 (the map's Demo, a Test Run, no entry check)
+constexpr uint32_t kRacePath3 = 1u << 30;     // event item: the race starts with 0x801EF5F5 = 3 (the map's Demo: the event's full AI race, no entry check)
 constexpr uint32_t kSecondFont = 1u << 31;    // text in the second font (0x8005129C / 0x80052040: 28-px digits)
 } // namespace menu_item_flag
 

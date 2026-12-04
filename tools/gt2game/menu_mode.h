@@ -44,7 +44,7 @@ struct MenuModeOptions {
 // Hands an event / licence test over to the race path (career_race.h RunMenuRace) with the menus' window and panels
 // (window null = run it headless); returns false when it did not run. The career is changed in place (day, prizes,
 // results, licence records). `racePath` = the menu result 0x801EF5F5: 2 after the menus' entry check, 3 for items with
-// flag bit 30 (the map's Demo: the event's Test Run, no entry check).
+// flag bit 30 (the map's Demo: the event's full AI race demonstration, no entry check).
 using MenuRaceHook = std::function<bool(gt2::career::CareerSave& save, const std::string& eventName, int racePath, gt2game::GameWindow* window,
                                         gt2game::Panels* panels)>;
 

@@ -975,15 +975,15 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         // ---- panels' input
         bool leave = false;
         // The race of the licence menu's Start when the selector named another test (the caller built it): no menu (0x8004E320).
-        // The map's Demo item: the event menu's Test Run starts at once.
+        // The map's Demo item: the event's full race starts at once.
         if (phase == Phase::kPreRace && flow && flow->startAtOnce && !racedOnce && steps == 0 && frame == 1) {
             if (manualChoice && flow->transmission) manualChoice = *flow->transmission != 0; // 0x8004E320: race block + 0xEB = career + 0x7C8E
-            if (overlayMenus || flow->mapDemo) selectRace(flow->mapDemo);
+            if (overlayMenus || flow->mapDemo) selectRace(false); // a map Demo is a full race, not the event menu's Test Run
             if (flow->raceStarted) flow->raceStarted();
             resetRace();
             phase = Phase::kRacing;
             std::printf("race: start (%s, %s)\n", flow->title.c_str(),
-                        flow->mapDemo ? "the map's Demo test run" : "from the licence menu's selector");
+                        flow->mapDemo ? "the map's Demo race" : "from the licence menu's selector");
         }
         if (phase == Phase::kPreRace && overlayMenus) { // the view manager's update (0x800474F4) with the pad block
             gt2::MenuListPad pad = menuPad.Read(window);
@@ -1145,8 +1145,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     result.exit = RaceExit::kExited;
                     std::printf("race: exit from the pause menu (the race ends: %d lap(s) kept, new record %u)\n", int(s.results[0].count), unsigned(s.newRecord));
                     leave = true;
-                } else if (flow && flow->mapDemo) { // the map's Demo: the Test Run is left (no replay, no result)
-                    std::printf("race: exit from the pause menu (the demo run ends: back to the GT-mode menus)\n");
+                } else if (flow && flow->mapDemo) { // the map's Demo: the demonstration race is left (no replay, no result)
+                    std::printf("race: exit from the pause menu (the demo race ends: back to the GT-mode menus)\n");
                     result.exit = RaceExit::kExited;
                     result.steps = steps;
                     leave = true;
@@ -1539,6 +1539,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 PrintPlayerResults(race);
                 racedOnce = true;
                 accumulator = 0;
+                if (flow && flow->mapDemo) { // the map's Demo: the race demonstration ended, back to the GT-mode map (nothing applied)
+                    result.exit = RaceExit::kFinished;
+                    break;
+                }
                 if (overlayMenus) { // 0x80017964: flag 0x800A8D68 < 2 -> M+0x240 / + 0x241 = 1, the replay at once (state 11 -> 12)
                     keepRace();
                     result.recordedStream = lastStream;
@@ -1558,10 +1562,6 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                             playLast(AfterReplay::kLicenceResult);
                         }
                     } else {
-                        if (flow->mapDemo) { // the map's Demo: the Test Run ended, back to the GT-mode map (nothing applied)
-                            result.exit = RaceExit::kFinished;
-                            break;
-                        }
                         resultLines = flow->finished ? flow->finished(result) : std::vector<std::string>{};
                         if (skipReplay) {
                             if (testRun) { // a Test Run goes back to the event menu (as state 13 -> 6)
