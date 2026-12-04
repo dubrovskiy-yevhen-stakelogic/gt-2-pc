@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(gt2pc VERSION 1.1.0 LANGUAGES C CXX)
+project(gt2pc VERSION 1.1.1 LANGUAGES C CXX)
 configure_file(src/game/version.in.h ${CMAKE_CURRENT_BINARY_DIR}/release-version/gt2_version.h @ONLY)
 include_directories(${CMAKE_CURRENT_BINARY_DIR}/release-version)
 option(GT2_COCKPIT_PREVIEW "Enable garage cockpit inspection" ON)

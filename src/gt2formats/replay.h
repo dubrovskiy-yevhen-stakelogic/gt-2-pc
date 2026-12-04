@@ -46,6 +46,12 @@ struct LogicalPad {
 constexpr uint32_t kPadLeft = 0x1, kPadRight = 0x2, kPadThrottle = 0x4, kPadBrake = 0x8, kPadHandbrake = 0x10, kPadReverse = 0x20,
                    kPadShiftUp = 0x40, kPadShiftDown = 0x80, kPadStickCurve = 0x400;
 
+// A held digital steering button (the D-pad, the keyboard) overrides the analogue stick: PadOfFrame reads the buttons
+// only when the steering axis flag is clear.
+inline void PreferDigitalSteering(LogicalPad& pad) {
+    if (pad.buttons & (kPadLeft | kPadRight)) pad.analog = uint16_t(pad.analog & ~1u);
+}
+
 // 0x80013C90, record side: the frame of a logical pad state.
 ReplayFrame FrameOfPad(const LogicalPad& pad);
 // 0x80013C90, both sides: the physics' pad record of a frame. `pedalTable` = the race overlay's u16[16] at 0x8002F4D4
