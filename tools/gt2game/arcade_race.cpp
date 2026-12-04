@@ -262,7 +262,8 @@ size_t LoadRaceBlock(const DiscImage& disc, const GtfsVolume& vol, std::span<con
     o.eventSettings = &settings;
     LoadRaceTrack(disc, vol, trackName, o, data);
     // The "Rubber banding" option gates the AI catch-up of modes 2 / 4 / 0xC; the mode-0 Battle keeps its Slow Car Boost.
-    data.constants.catchUp = sim::CatchUpFromSettings(settings, catchUp && (mode == 0 || gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled()))); // 0x80041E4C
+    data.catchUpEnabled = catchUp && (mode == 0 || gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled()));
+    data.constants.catchUp = sim::CatchUpFromSettings(settings, data.catchUpEnabled); // 0x80041E4C
     const bool arcade = arcadeTables ? *arcadeTables : ArcadeFlow();
     const CarParamTables tables = arcade ? ArcadeData::Load(vol).Tables() : CarParamTables::Load(vol);
     const CarInfoDirectory cars = CarInfoDirectory::Load(vol);

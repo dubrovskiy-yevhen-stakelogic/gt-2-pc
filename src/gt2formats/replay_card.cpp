@@ -263,6 +263,11 @@ std::vector<uint8_t> PackReplayPayload(const ReplayPayload& p) { // 0x80069948
         put(p.nativeSettings, 64);
         for (const auto& car : p.extraCars) put(car.slot, kReplayCarStride);
     }
+    // The native trailer (a PC extension at the end of the payload): the AI catch-up enable the race was recorded with,
+    // so a replay re-simulates the recording whatever the live "Rubber banding" option is. The original's parser
+    // (0x80069AC4) stops before it, and a payload without it (retail / legacy) reads back as enabled.
+    const std::array<uint8_t, 9> trailer{'G', '2', 'F', 'X', 2, 0, 0, 0, uint8_t(p.catchUpEnabled ? 1 : 0)};
+    put(trailer, trailer.size());
     return out;
 }
 
@@ -313,6 +318,10 @@ ReplayPayload UnpackReplayPayload(std::span<const uint8_t> bytes) { // 0x80069AC
             p.extraCars.push_back(e);
         }
     }
+    if (bytes.size() - at >= 9 && std::memcmp(bytes.data() + at, "G2FX", 4) == 0) {
+        const std::vector<uint8_t> trailer = take(9);
+        if (trailer[4] == 2) p.catchUpEnabled = (trailer[8] & 1) != 0; // an unknown trailer version keeps the default
+    }
     return p;
 }
 
@@ -330,6 +339,7 @@ ReplayFile ReplayPayload::ToReplayFile() const {
     if (size_t(r.CarCount()) != r.cars.size() + extraCars.size()) throw std::runtime_error("replay: missing expanded cars");
     r.cars.insert(r.cars.end(), extraCars.begin(), extraCars.end());
     r.nativeSettings = nativeSettings;
+    r.catchUpEnabled = catchUpEnabled;
     r.stream = players[0].stream;
     if (GameMode() == 0 && players.size() > 1) r.stream2 = players[1].stream; // 0x80069AC4: the second player of mode 0
     return r;
@@ -341,6 +351,7 @@ ReplayPayload PayloadOfReplay(const ReplayFile& replay, std::span<const uint8_t>
         throw std::runtime_error("replay: inconsistent car count");
     if (replay.CarCount() > kReplayCars) p.extraCars.assign(replay.cars.begin() + kReplayCars, replay.cars.begin() + replay.CarCount());
     p.nativeSettings = replay.nativeSettings;
+    p.catchUpEnabled = replay.catchUpEnabled;
     std::memcpy(p.race.data(), replay.raceBlock.data(), kReplayRaceBlockSize);
     for (size_t i = 0; i < replay.cars.size() && i < kReplayCars; i++)
         std::memcpy(p.race.data() + kReplayRaceBlockSize + i * kReplayCarStride, replay.cars[i].slot.data(), kReplayCarStride);

@@ -197,6 +197,7 @@ int main() {
     for (int count : {6, 8, 12, 16}) {
         gt2::ReplayFile replay;
         replay.raceBlock[0x5A] = uint8_t(count); replay.raceBlock[0xA] = 4;
+        replay.catchUpEnabled = false;
         if (count > 6) replay.nativeSettings.assign(64, 100);
         gt2::ReplayStream stream(4096);
         stream.Record(gt2::ReplayFrame{}); stream.End(false);
@@ -210,14 +211,30 @@ int main() {
         const auto parsed = gt2::ParseReplayFile(bytes);
         Check(parsed.cars.size() == size_t(count) && parsed.cars.back().carId == uint32_t(count));
         Check(parsed.nativeSettings == replay.nativeSettings && parsed.cars.front().gridSlot() == count - 1);
+        Check(!parsed.catchUpEnabled); // the recorded AI catch-up enable round-trips (replay playback fidelity)
         if (count > 6) {
             const auto payload = gt2::PayloadOfReplay(replay, {}, {});
             auto packed = gt2::PackReplayPayload(payload);
-            packed.resize(packed.size() - 4);
+            packed.resize(packed.size() - 16); // through the native trailer into the last car slot
             bool rejected = false;
             try { (void)gt2::UnpackReplayPayload(packed); } catch (const std::runtime_error&) { rejected = true; }
             Check(rejected);
         }
+    }
+    // Retail and legacy replay payloads carry no native trailer: the AI catch-up reads back as enabled.
+    {
+        gt2::ReplayFile legacy;
+        legacy.raceBlock[0x5A] = 3; legacy.raceBlock[0xA] = 4;
+        gt2::ReplayStream legacyStream(256);
+        legacyStream.Record(gt2::ReplayFrame{}); legacyStream.End(false);
+        legacy.stream = legacyStream.Bytes();
+        for (int i = 0; i < 3; ++i) {
+            gt2::ReplayEntry e; e.carId = uint32_t(i + 1); e.slot[0x8E] = i ? kEntryAi : kEntryPlayer1;
+            legacy.cars.push_back(e);
+        }
+        auto packed = gt2::PackReplayPayload(gt2::PayloadOfReplay(legacy, {}, {}));
+        packed.resize(packed.size() - 12); // drop the native trailer: the pre-extension layout
+        Check(gt2::UnpackReplayPayload(packed).catchUpEnabled);
     }
     auto record = std::make_unique<gt2::career::CareerRecord>();
     auto garage = std::make_unique<gt2::career::GarageBlock>();

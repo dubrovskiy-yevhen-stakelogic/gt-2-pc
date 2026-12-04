@@ -204,7 +204,10 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     { // 0x8003C12C -> 0x80041E4C: the AI catch-up tuning from the settings block (enabled in game modes 2 / 4 / 0xC)
         const std::array<uint8_t, kLicenseSettingsSize>* block = options.license ? &options.license->settings : options.eventSettings;
         const uint8_t mode = data.constants.gameMode;
-        if (block) data.constants.catchUp = sim::CatchUpFromSettings(*block, gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled()));
+        if (block) {
+            data.catchUpEnabled = gt2::shell::AiCatchUpForMode(mode, gt2game::AiCatchUpEnabled());
+            data.constants.catchUp = sim::CatchUpFromSettings(*block, data.catchUpEnabled);
+        }
     }
     data.course = sim::BuildRaceCourseData(data.track, data.extras, source.race, overlay, dirt);
     // The race shell's tables of the overlay: championship points by finishing position (0x8002F4CC) and the HUD
@@ -655,7 +658,12 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
     }
     LoadRaceTrack(disc, vol, course, o, data);
     data.sourceRaceBlock.assign(replay.raceBlock.begin(), replay.raceBlock.end());
-    if (replay.GameMode() == 0 && o.eventSettings) data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, battleCatchUp); // 0x80041E4C
+    // A replay re-simulates the race it recorded (replay.h): the catch-up enable comes from the recording, not from the
+    // live "Rubber banding" option (0x80041E4C; a mode-0 Battle rebuilds its Slow Car Boost from the race block above).
+    if (o.eventSettings) {
+        data.catchUpEnabled = replay.GameMode() == 0 ? battleCatchUp : replay.catchUpEnabled;
+        data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, data.catchUpEnabled);
+    }
     const CarParamTables tables = licence ? licence->Tables() : arcadeData ? arcadeData->Tables() : CarParamTables::Load(vol);
     std::optional<CarParamTables> gtTables;
     const CarInfoDirectory carInfo = CarInfoDirectory::Load(vol);
@@ -704,6 +712,7 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
 ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t carCount, const RaceOptions& options, const ReplayStream& stream) {
     if (data.configs.size() < carCount) throw std::runtime_error("replay: no configuration for every car (RaceData::configs)");
     ReplayFile r;
+    r.catchUpEnabled = data.catchUpEnabled;
     auto& b = r.raceBlock;
     const sim::SimConstants& c = data.constants;
     b[0x4] = 1;                                   // 0x801D5860 / 0x801D5865: the mode flags of the dumps

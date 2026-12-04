@@ -274,7 +274,8 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     // + 0xA): the AI catch-up of 0x8003EBF0 by the event row's settings (0x8003C12C -> 0x80041E4C, enabled in modes 2 / 4 / 0xC),
     // the rear-view mirror (0x800294D4: mode != 0). Captured: CBM0001 race block + 0xA = 2 (work/re/testrun/ev_race.bin.setup;
     // `--frames-compare` of that capture's race in mode 2: 1630 frames, 0 differ). The PC "Rubber banding" option gates the catch-up.
-    out.constants.catchUp = sim::CatchUpFromSettings(p.settings, AiCatchUpEnabled());
+    out.catchUpEnabled = AiCatchUpEnabled(); // recorded into the race's replay
+    out.constants.catchUp = sim::CatchUpFromSettings(p.settings, out.catchUpEnabled);
     for (const career::GridCar& car : p.grid) AddCarRecord(vol, data.tables, car.carId, car.config, PaintIndexOf(data, car.carId, car.paint), out);
     if (p.dirt && p.grid.size() == 2) { // car 1: the recorded opponent (entry kind 2, no contact), starting from its grid slot
         out.gridSlots = {0, p.ghostGridSlot}; // the player's slot and the recorded opponent's: they must not share a grid box

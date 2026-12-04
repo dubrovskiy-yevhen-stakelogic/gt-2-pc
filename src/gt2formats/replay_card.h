@@ -123,6 +123,7 @@ struct ReplayPayload {
     std::vector<ReplayEntry> extraCars; // native slots 6..15
     std::vector<uint8_t> nativeSettings;
     std::vector<Player> players;      // game mode 0: 2, 6: none, else 1
+    bool catchUpEnabled = true;       // the AI catch-up enable recorded with the race (native trailer; true without one)
     // Game mode 6 (the arcade Time Trial): the results record and the ghosts {0xE0 bytes, stream object}.
     std::vector<uint8_t> results6;
     std::vector<std::pair<std::vector<uint8_t>, std::vector<uint8_t>>> ghosts;

@@ -132,6 +132,9 @@ struct ReplayFile {
     // Game mode 0 (the 2 player Battle): player 2's stream object (0x801DA49C; the payload's second player, replay_card.h),
     // played by the car of pad slot 3 (0x80014030 -> 0x80013C90 with the pad object 0x800A95D8). Empty in the other modes.
     std::vector<uint8_t> stream2;
+    // The AI catch-up enable the race was recorded with (native trailer; true for retail / legacy files): a replay
+    // re-simulates the recording whatever the live "Rubber banding" option is.
+    bool catchUpEnabled = true;
 
     // Native-port extension: bit 7 of the car-damage option records Simulation damage.
     // Keep +9 = 1 so replay loading still uses GT event tables, not Arcade tables.
