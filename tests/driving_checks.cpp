@@ -239,12 +239,15 @@ int main(){try{
         gt2::PreferDigitalSteering(stick);
         Check((stick.analog & 1) && stick.steerAxis == 200,"an idle D-pad leaves the analogue stick alone");
         gt2::input::Ps1PadFrame rawPad; rawPad.type = gt2::input::kTypeAnalog; rawPad.buttons = gt2::input::ps1::kLeft;
-        gt2::LogicalPad analogPad; analogPad.analog = 1; analogPad.steerAxis = 200;
+        gt2::LogicalPad analogPad; analogPad.analog = 1; analogPad.steerAxis = 200; analogPad.buttons = gt2::kPadRight;
         ApplyDpadSteering(analogPad, rawPad);
-        Check((analogPad.buttons & gt2::kPadLeft) && !(analogPad.analog & 1),"an analogue pad's D-pad overrides the stick");
-        rawPad.type = gt2::input::kTypeDigital; gt2::LogicalPad digitalPad; digitalPad.steerAxis = 200;
+        Check(analogPad.buttons == gt2::kPadLeft && !(analogPad.analog & 1),"an analogue pad's D-pad clears the previous direction");
+        rawPad.type = gt2::input::kTypeDigital; gt2::LogicalPad digitalPad; digitalPad.steerAxis = 200; digitalPad.buttons = gt2::kPadRight;
         ApplyDpadSteering(digitalPad, rawPad);
-        Check(digitalPad.buttons == 0 && digitalPad.steerAxis == 200,"a digital pad keeps its key-table mapping");
+        Check(digitalPad.buttons == gt2::kPadLeft && digitalPad.steerAxis == 200,"a digital pad's D-pad clears the previous direction");
+        rawPad.buttons = 0; digitalPad.buttons = gt2::kPadLeft;
+        ApplyDpadSteering(digitalPad, rawPad);
+        Check(digitalPad.buttons == gt2::kPadLeft,"an idle D-pad keeps the key-table mapping");
     }
     gt2::input::AssignKeyboardKey(keyboard,gt2::input::KeyboardAction::kAccelerate,'R');
     Check(keyboard[gt2::input::KeyboardAction::kAccelerate]=='R' && keyboard[gt2::input::KeyboardAction::kReverse]==0,

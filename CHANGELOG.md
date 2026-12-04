@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Controls
+
+- Clear the previous steering direction when the D-pad reverses, on analogue and digital pads, so a quick opposite press responds like the keyboard instead of holding both directions. ([#213](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/213))
+
 ## 1.1.1 - 2026-12-03
 
 ### Quest and VR
