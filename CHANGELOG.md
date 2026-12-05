@@ -7,8 +7,8 @@
 - Use the retail HD texture pack for modified datasets when no dataset-specific pack is installed. ([#210](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/210))
 - Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
 - Run GT Mode map Demo items as the event's AI race without changing the career. ([#205](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/205))
-- Show GT Mode map Demo races with the original's TV trackside cameras and replay camera controls (the demo's rules: no race music, REPLAY countdown).
-- Add a Hood camera to the race camera cycle (cockpit -> hood -> chase near -> chase far -> hidden car): the eye rides the car body above the windshield header, pitched over the hood, and stays rigid over curbs.
+- Show GT Mode map Demo races with the original's TV trackside cameras and replay camera controls (the demo's rules: no race music, REPLAY countdown). ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
+- Add a Hood camera to the race camera cycle (cockpit -> hood -> chase near -> chase far -> hidden car): the eye rides the car body above the windshield header, pitched over the hood, and stays rigid over curbs. ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
 
 ## 1.1.1 - 2026-12-03
