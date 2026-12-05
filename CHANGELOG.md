@@ -8,6 +8,7 @@
 - Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
 - Run GT Mode map Demo items as the event's AI race without changing the career. ([#205](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/205))
 - Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
+- Build cleanly with recent Clang versions that warn about memcpy into the career state block. ([#225](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/225))
 
 ## 1.1.1 - 2026-12-03
 

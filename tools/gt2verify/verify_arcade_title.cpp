@@ -234,7 +234,7 @@ int VerifyArcadeTitle(Guest& guest, const std::vector<uint8_t>& pristine, std::m
             std::memcpy(At(guest.Ram(), kImage + 0x8000), header.data(), header.size());
             guest.Call(kSavePack, kImage + 0x8000, kImage);
             career::CareerSave save;
-            std::memcpy(&save.state, At(guest.Ram(), kCareer), career::kSavedStateSize);
+            std::memcpy(static_cast<void*>(&save.state), At(guest.Ram(), kCareer), career::kSavedStateSize);
             save.header = header;
             const std::vector<uint8_t> file = career::BuildCareerSaveFile(save);
             cases++;
