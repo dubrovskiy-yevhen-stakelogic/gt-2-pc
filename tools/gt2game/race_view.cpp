@@ -1240,7 +1240,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             if (race.HasGhost() && ((!window.XrPaced() && window.PadPressed(input::ps1::kSelect)) || window.KeyPressed('G'))) // 0x80015B64: generic 0x20000
                 ghostToggle = sim::GhostDisplayToggle(ghostToggle, 0x20000u);
-            if (replaying) { // the replay controls (camera + 0x6C): O = onboard view 0x400, I = Replay Info 0x200
+            if (replaying || data.constants.flag800A951C != 0) { // the replay controls (camera + 0x6C; replays and the map's Demo): O = onboard view 0x400, I = Replay Info 0x200
                 if (window.Pressed('O')) replayButtons |= 0x400;
                 if (window.Pressed('I')) replayButtons |= 0x200;
                 // 0x800109FC's other buttons as keys: Up / Down = the followed car (generic 1 / 2), T = triangle (game mode 0:
@@ -2046,8 +2046,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             hf.licenseByte = licenceIndex;                                          // 0x801D5867: no course map on licences 1..5
             const camera::RaceCamera& replayCamera = raceCamera.Camera();
             const size_t followedCar = std::min<size_t>(replayCamera.target, race.CarCount() - 1); // the followed car's entry (0x8002E818)
-            hf.replay = config.replayHud || replaying;
-            hf.replayView = replaying && !config.replayViewGiven ? replayCamera.replayInfo : config.replayView; // camera + 0x107: Cross / I cycles it in replays
+            hf.replay = config.replayHud || replaying || data.constants.flag800A951C != 0;
+            hf.replayView = (replaying || data.constants.flag800A951C != 0) && !config.replayViewGiven ? replayCamera.replayInfo : config.replayView; // camera + 0x107: Cross / I cycles it in replays
             hf.carName = config.replay && followedCar < config.replay->cars.size() ? config.replay->cars[followedCar].name()
                          : flow && flow->licence ? std::string() // a licence car's slot has no name (0x8004C7A0; captured replays show "Replay" alone)
                          : flow && followedCar < flow->carNames.size() ? flow->carNames[followedCar] // the race slot's name (+ 0x90) in the replays of the menus' races
