@@ -28,7 +28,7 @@ CarShape CarShapeOf(const CarModel& model);
 class GameCamera {
 public:
     struct Options {
-        uint8_t cameraPosition = 0; // Camera Position option (career + 0xAF): 0 Driver, 1 Chase 1, 2 Chase 2
+        uint8_t cameraPosition = 0; // Camera Position option (career + 0xAF): 0 Driver, 1 Chase 1, 2 Chase 2, 3 Hood (PC)
         uint8_t viewAngle = 1;      // View Angle option (career + 0xB2): 0 Narrow, 1 Standard, 2 Wide
         uint8_t replayInfo = 0;     // Replay Info option (career + 0xAE)
         uint8_t gameMode = 2;       // 0x801D5866
@@ -49,7 +49,7 @@ public:
 
     const RaceCamera& Camera() const { return camera_; }
     RaceCamera& Camera() { return camera_; }
-    void SetPosition(uint8_t position) { options_.cameraPosition = camera_.position = position > 2 ? 0 : position; }
+    void SetPosition(uint8_t position) { options_.cameraPosition = camera_.position = position > 3 ? 0 : position; }
     const Options& GetOptions() const { return options_; }
     // A replay of the race (0x800A951C set: 0x800109FC's replay cameras from the next Start) or the race again.
     void SetReplay(bool replay) { options_.replay = replay ? 1 : 0; }

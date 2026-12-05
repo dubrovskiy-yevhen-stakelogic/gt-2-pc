@@ -77,7 +77,7 @@ struct RaceCamera {
     uint8_t external;                         // 0x10B  camera not attached to the car (trackside) - sound
     uint8_t target;                           // 0x10C  followed car index
     uint8_t reserved10D;
-    uint8_t position;                         // 0x10E  Camera Position: 0 Driver, 1 Chase 1, 2 Chase 2
+    uint8_t position;                         // 0x10E  Camera Position: 0 Driver, 1 Chase 1, 2 Chase 2, 3 Hood (PC extension)
     uint8_t lookBack;                         // 0x10F  look-back button held this frame
 };
 static_assert(sizeof(RaceCamera) == 0x110);
@@ -194,6 +194,11 @@ void UpdateCamera(RaceCamera& camera, const CameraPad& pad, const CameraWorld& w
 void SetProjection(RaceCamera& camera, int32_t H, int32_t centreX, int32_t centreY);   // 0x80010088
 void SetViewAngleProjection(RaceCamera& camera, const CameraWorld& world);             // 0x80010298
 void LoadTarget(RaceCamera& camera, const CameraWorld& world);                         // 0x800101FC
+// The hood camera (PC extension, RaceView position 3 - not in the original): the car's frame above the windshield
+// header (the roof's front edge), pitched 15 degrees down over the hood; the car body (hood + a roof strip) is drawn.
+constexpr int32_t kHoodEyeUp = 0x17333;  // 1.45 m: roof (~1.30 m) + 0.15 m
+constexpr int32_t kHoodEyeBack = 0x1999; // 0.10 m behind the car origin's z (positive z is rearward in the car's frame)
+constexpr int32_t kHoodPitch = 171;      // 15 degrees down (4096 units per turn)
 void RaceView(RaceCamera& camera, uint8_t position, const CameraWorld& world);         // 0x800103C0
 void PlayerCamera(RaceCamera& camera, const CameraPad& pad, const CameraWorld& world);  // 0x800102D8
 void StartIntro(RaceCamera& camera, const CameraWorld& world);                         // 0x80010608

@@ -21,7 +21,7 @@ def main():
     env = dict(os.environ, GT2_WINDOW='hidden', GT2_NO_FOCUS='1', GT2_AUDIT_BACKDROP_ORDER='1')
     for key in ('GT2_RENDER_CAPTURE', 'GT2_AUDIT_SKY_FIRST'):
         env.pop(key, None)
-    for camera, negative in ((2, True), (0, False), (2, False), (3, False)):
+    for camera, negative in ((3, True), (0, False), (3, False), (4, False)):
         dest = out/('negative' if negative else 'camera-'+str(camera));dest.mkdir()
         (dest/'settings.txt').write_text('draw_distance=all\ntexture_filter=smooth\nmsaa=2\n')
         runenv = dict(env)
