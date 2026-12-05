@@ -350,8 +350,8 @@ void PrepareList(MenuPopupList& list, const MenuPage& page, const ListOptions& o
             if (!o.card.empty()) {
                 const career::CareerSave save = career::LoadCareer(o.card);
                 const career::GarageBlock& g = save.state.garage;
-                for (int i = 0; i < g.count && i < int(career::kGarageCapacity); i++) {
-                    const career::GarageCar& s = g.cars[i];
+                for (int i = 0; i < g.count && i < int(career::kExpandedGarageCapacity); i++) {
+                    const career::GarageCar& s = career::GarageCarAt(g,i);
                     rows.push_back({s.carId, s.paint, s.modelId, s.powerFlags});
                 }
                 current = g.currentCar;

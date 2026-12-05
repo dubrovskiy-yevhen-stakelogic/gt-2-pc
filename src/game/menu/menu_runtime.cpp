@@ -144,11 +144,11 @@ career::TuneSheet& CareerMenuActions::SheetOf(int index) {
     career::GarageBlock& g = state_.garage;
     if (!sheet_) sheet_ = std::make_unique<career::TuneSheet>();
     const int16_t cur = int16_t(index >= 0 && index < g.count ? index : -1);
-    const uint32_t id = cur >= 0 ? g.cars[cur].carId : 0;
-    if (cur != sheetCar_ || id != sheetCarId_ || (cur >= 0 && std::memcmp(&sheetConfig_, &g.cars[cur].config, sizeof(CarConfig)) != 0)) {
+    const uint32_t id = cur >= 0 ? gt2::career::GarageCarAt(g, cur).carId : 0;
+    if (cur != sheetCar_ || id != sheetCarId_ || (cur >= 0 && std::memcmp(&sheetConfig_, &gt2::career::GarageCarAt(g, cur).config, sizeof(CarConfig)) != 0)) {
         if (cur >= 0) {
-            career::LoadCarSheet(*sheet_, g.cars[cur], data_.career.tables); // 0x800173E8: clear 0xFF, rows, configuration
-            sheetConfig_ = g.cars[cur].config;
+            career::LoadCarSheet(*sheet_, gt2::career::GarageCarAt(g, cur), data_.career.tables); // 0x800173E8: clear 0xFF, rows, configuration
+            sheetConfig_ = gt2::career::GarageCarAt(g, cur).config;
         } else {
             career::ClearTuneSheet(*sheet_);
         }
@@ -165,7 +165,7 @@ PartFigures CareerMenuActions::PreviewPart(int32_t kind) { // 0x8001DB90 (the cu
     PartFigures f;
     if (g.currentCar < 0) return f; // the part pages are reached only with a current car (0x98 / 0xAD checks)
     const career::TuneSheet& sheet = SheetOf(g.currentCar);
-    const career::PartPreview p = career::PreviewPart(g.cars[g.currentCar], sheet, kind, data_.career);
+    const career::PartPreview p = career::PreviewPart(gt2::career::GarageCarAt(g, g.currentCar), sheet, kind, data_.career);
     f.price = p.price;
     f.owned = p.owned;
     f.powerBefore = p.powerBefore;
@@ -184,10 +184,10 @@ bool CareerMenuActions::CarStages(int index, std::array<int16_t, 27>& stages) { 
     const career::GarageBlock& g = state_.garage;
     if (index < 0 || index >= g.count) return false;
     if (!listSheet_) listSheet_ = std::make_unique<career::TuneSheet>();
-    if (index != listSheetCar_ || std::memcmp(&listSheetConfig_, &g.cars[index].config, sizeof(CarConfig)) != 0) {
-        career::LoadCarSheet(*listSheet_, g.cars[index], data_.career.tables);
+    if (index != listSheetCar_ || std::memcmp(&listSheetConfig_, &gt2::career::GarageCarAt(g, index).config, sizeof(CarConfig)) != 0) {
+        career::LoadCarSheet(*listSheet_, gt2::career::GarageCarAt(g, index), data_.career.tables);
         listSheetCar_ = index;
-        listSheetConfig_ = g.cars[index].config;
+        listSheetConfig_ = gt2::career::GarageCarAt(g, index).config;
     }
     std::copy(std::begin(listSheet_->stage), std::end(listSheet_->stage), stages.begin());
     return true;
@@ -195,7 +195,7 @@ bool CareerMenuActions::CarStages(int index, std::array<int16_t, 27>& stages) { 
 
 int CareerMenuActions::WheelColour(uint32_t wheelId) { // 0x80021BEC(wheel, slot car id != slot model id)
     const career::GarageBlock& g = state_.garage;
-    const bool modified = g.currentCar >= 0 && g.cars[g.currentCar].carId != g.cars[g.currentCar].modelId;
+    const bool modified = g.currentCar >= 0 && gt2::career::GarageCarAt(g, g.currentCar).carId != gt2::career::GarageCarAt(g, g.currentCar).modelId;
     return career::WheelColour(data_.career, wheelId, modified);
 }
 
@@ -340,8 +340,8 @@ public:
         const career::CareerState& s = actions_.Career();
         if (list_.kind == MenuListKind::kGarage) { // 0x800204EC: the garage slots
             std::vector<MenuGarageRow> rows;
-            for (int i = 0; i < s.garage.count && i < career::kGarageCapacity; i++) {
-                const career::GarageCar& c = s.garage.cars[i];
+            for (int i = 0; i < s.garage.count && i < career::kExpandedGarageCapacity; i++) {
+                const career::GarageCar& c = gt2::career::GarageCarAt(s.garage, i);
                 MenuGarageRow r;
                 r.carId = c.carId;
                 r.paint = c.paint;
@@ -488,7 +488,7 @@ void MenuRuntime::LoadPage(uint32_t id, uint32_t argument) { // 0x8001D2CC
         if (it.Has(kWheel)) { // wheel shop: 0x8001AB6C (the current car shown unless it is) + 0x8001DAF0 (state 5, price 0)
             const int cur = s.garage.currentCar;
             if (cur >= 0 && !(car_.shown && car_.current)) {
-                const career::GarageCar& c = s.garage.cars[cur];
+                const career::GarageCar& c = gt2::career::GarageCarAt(s.garage, cur);
                 DoShowCar(PendingShow{cur, c.carId, c.modelId, PaintIndexOf(c.modelId, c.paint), 1}, false); // 0x8001AC20 directly
             }
             transaction_.state = Transaction::kWheels;
@@ -504,7 +504,7 @@ void MenuRuntime::LoadPage(uint32_t id, uint32_t argument) { // 0x8001D2CC
             transaction_.partKind = type - 0x14;
             transaction_.partSlot = s.garage.currentCar;
             transaction_.price = s.garage.currentCar >= 0
-                                     ? career::PartPrice(data_.career.tables, s.garage.cars[s.garage.currentCar].carId, type - 0x14)
+                                     ? career::PartPrice(data_.career.tables, gt2::career::GarageCarAt(s.garage, s.garage.currentCar).carId, type - 0x14)
                                      : 0;
             type = uint16_t(type - 0x14); // the original compares the part kind with 9 / 0x50 below (kind 9 loads the garage list)
         }
@@ -722,7 +722,7 @@ void MenuRuntime::DoShowCar(const PendingShow& show, bool resetCamera) { // 0x80
             if (!c) throw std::runtime_error("not in the catalogue");
             config = *c;
         } else {                // 0x8001B10C: the garage car's configuration and its built record
-            config = s.garage.cars[garageIndex].config;
+            config = gt2::career::GarageCarAt(s.garage, garageIndex).config;
             if (config.word00 & 0xFFFFE0FFu) car_.wheelId = config.word00; // 0x8001AC20: bought wheels (0x800615E8)
         }
         const auto& chassis = t.RowAs<ChassisRow>(3, config.chassis);
@@ -787,7 +787,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
         NewPageRequest(page, 0);
     };
     auto showGarageCar = [&](int i) {
-        const career::GarageCar& car = g.cars[i];
+        const career::GarageCar& car = gt2::career::GarageCarAt(g, i);
         ShowCarOf(i, car.carId, car.modelId, PaintIndexOf(car.modelId, car.paint));
     };
     bool afterBlock = false; // LAB_8001482C reached without a request
@@ -795,7 +795,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
         if (type == 0x9C) {
             uint32_t page;
             if (cur < 0) page = 0x80000002u;
-            else if (career::PartOwned(g.cars[cur], 0x22)) page = 0x8000001Au;
+            else if (career::PartOwned(gt2::career::GarageCarAt(g, cur), 0x22)) page = 0x8000001Au;
             else if (racingBodies_ <= 0) page = 0x80000019u; // 0x800174AC
             else {
                 page = it.Target();
@@ -807,7 +807,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
             if (cur < 0) {
                 transaction_.state = Transaction::kNone;
                 request(0x80000002u);
-            } else if (std::find(data_.unqualifiedCars.begin(), data_.unqualifiedCars.end(), g.cars[cur].carId) != data_.unqualifiedCars.end()) { // 0x80018210
+            } else if (std::find(data_.unqualifiedCars.begin(), data_.unqualifiedCars.end(), gt2::career::GarageCarAt(g, cur).carId) != data_.unqualifiedCars.end()) { // 0x80018210
                 transaction_.state = Transaction::kNone;
                 request(0x8000001Eu);
             } else {
@@ -868,7 +868,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
             if (cur < 0) {
                 transaction_.state = Transaction::kNone;
                 request(0x80000002u);
-            } else if (g.cars[cur].config.byte79 != page_.Maker()) { // slot +0x81 = config +0x79 (the maker)
+            } else if (gt2::career::GarageCarAt(g, cur).config.byte79 != page_.Maker()) { // slot +0x81 = config +0x79 (the maker)
                 transaction_.state = Transaction::kNone;
                 request(0x8000001Du);
             } else {
@@ -987,7 +987,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
         log.push_back("  exit GT mode (0x801EF5F5 = 0)");
         return result;
     case 0x0D: // car wash: 50 credits when the car is dirty (slot +0xA2)
-        if (g.money > 0x31 && cur >= 0 && g.cars[cur].wordA2 != 0) {
+        if (g.money > 0x31 && cur >= 0 && gt2::career::GarageCarAt(g, cur).wordA2 != 0) {
             g.money -= 50;
             popup_ = 3;
             washTimer_ = 0x40; // 0x8001D104
@@ -1051,7 +1051,7 @@ bool MenuRuntime::Action(int index, bool cross) { // 0x80014380
             transaction_.state = Transaction::kBuyPart;
             transaction_.partKind = type - 0x14;
             transaction_.partSlot = cur;
-            transaction_.price = cur >= 0 ? career::PartPrice(data_.career.tables, g.cars[cur].carId, type - 0x14) : 0;
+            transaction_.price = cur >= 0 ? career::PartPrice(data_.career.tables, gt2::career::GarageCarAt(g, cur).carId, type - 0x14) : 0;
             NewPageRequest(actions_.CheckTransaction(transaction_), 0);
             backAllowed_ = 0;
             break;
@@ -1102,7 +1102,7 @@ void MenuRuntime::Update(const PadState& pad) {
             CursorUpdate(nullptr);
             if (washTimer_ == 0) {
                 career::GarageBlock& g = actions_.Career().garage;
-                if (g.currentCar >= 0) g.cars[g.currentCar].wordA2 = 0;
+                if (g.currentCar >= 0) gt2::career::GarageCarAt(g, g.currentCar).wordA2 = 0;
                 popup_ = 0;
                 actions_.Sound(kSoundAccept);
             }
@@ -1172,7 +1172,7 @@ bool MenuRuntime::DrawDynamic(const MenuAssets& assets, const MenuItem& it, std:
         return true;
     case 0x47: { // 0x8001B818(carId, x0, y1, left, prefix = slot +0x98 bit 15, no grade)
         if (g.currentCar < 0) return true;
-        const career::GarageCar& car = g.cars[g.currentCar];
+        const career::GarageCar& car = gt2::career::GarageCarAt(g, g.currentCar);
         int x = it.x0;
         if (car.powerFlags & 0x8000) x += text.Left(data_.racingPrefix, false, second, x, it.y1, kTextColour);
         const std::optional<CarCatalogueRow> cat = Catalogue(car.carId);
@@ -1322,7 +1322,7 @@ bool MenuRuntime::DrawDynamic(const MenuAssets& assets, const MenuItem& it, std:
     case 0xC2: right8(Format(ReadAscii(o4, kFormatInt), g.count)); return true;
     case 0xC3: { // 0x80019E2C: the garage's value (slot +0x90), hundreds of millions carried once
         int32_t hi = 0, sum = 0;
-        for (int i = 0; i < g.count && i < career::kGarageCapacity; i++) sum += g.cars[i].value;
+        for (int i = 0; i < g.count && i < career::kExpandedGarageCapacity; i++) sum += gt2::career::GarageCarAt(g, i).value;
         if (sum > 100000000) {
             hi++;
             sum -= 100000000;

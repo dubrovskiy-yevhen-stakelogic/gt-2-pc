@@ -653,7 +653,11 @@ int CardStatus(const CardSlot& slot, std::vector<uint8_t>* image) {
     } catch (const std::exception&) {
         return 4;
     }
-    if (bytes.size() != kCardSize) return 4;
+    if (bytes.size() < kCardSize) return 4;
+    if (bytes.size() > kCardSize) {
+        try { (void)career::LoadCareerFromCard(bytes); }
+        catch (const std::exception&) { return 4; }
+    }
     if (bytes[0] != 'M' || bytes[1] != 'C') return 3; // 0x8007EDC4
     if (image) *image = std::move(bytes);
     return 0;
@@ -1160,9 +1164,7 @@ int CardManager::Step() {
         const std::string path = slots_[size_t(slot_)].path;
         if (state_ == 0x1E) { // 0x8007D658(7): the file image (header, block, CRC) into the card's blocks
             try {
-                std::vector<uint8_t> card = career::ReadFileBytes(path);
-                career::StoreCareerOnCard(card, image_);
-                career::WriteFileBytes(path, card);
+                career::SaveCareer(path, image_);
                 saved_ = true;
                 log.push_back("saved " + path);
                 return 0x10;

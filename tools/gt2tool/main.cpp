@@ -1183,7 +1183,7 @@ int CmdCareerCars(const GtfsVolume& vol, const career::CareerData& d, const std:
     static const char* const kSettings[] = {"springs", "ride height", "dampers bump", "dampers rebound", "camber", "toe", "anti-roll", "brake balance", "gears",
                                             "gear auto", "LSD initial", "LSD accel", "LSD decel", "LSD rear initial", "ASM", "TCS", "downforce"};
     for (int32_t i = 0; i < g.count; i++) {
-        const career::GarageCar& car = g.cars[i];
+        const career::GarageCar& car = career::GarageCarAt(g,i);
         PrintCarSummary(vol, d, car, ("car " + std::to_string(i)).c_str());
         std::printf("  parts owned:");
         for (int32_t k = 0; k < 0x32; k++)
@@ -1213,7 +1213,7 @@ int CmdCareerAdd(const career::CareerData& d, int argc, char** argv) {
     if (!f.save.CrcOk()) throw std::runtime_error("Source save CRC mismatch; original retained");
     const CareerState before = f.save.state;
     auto& g = f.save.state.garage;
-    if (g.count < 0 || g.count > kGarageCapacity) throw std::runtime_error("Invalid garage count");
+    if (g.count < 0 || g.count > kExpandedGarageCapacity) throw std::runtime_error("Invalid garage count");
     auto sheet = std::make_unique<TuneSheet>();
     std::array<uint8_t, 0x400> scratch{};
     for (int i = 5; i < argc; ++i) {
@@ -1222,11 +1222,11 @@ int CmdCareerAdd(const career::CareerData& d, int argc, char** argv) {
         if (index < 0 || FirstRowOfCar(d.tables, 30, id) < 0) throw std::runtime_error("Unknown drivable car: " + std::string(argv[i]));
         const auto& info = d.cars.At(size_t(index));
         if (info.paintIds.empty()) throw std::runtime_error("Car has no paint");
-        if (std::any_of(g.cars, g.cars + g.count, [&](const career::GarageCar& c) { return c.carId == id && c.modelId == id; })) {
+        if ([&] { for (int n=0;n<g.count;++n) { const auto& c=GarageCarAt(g,n);if(c.carId==id && c.modelId==id)return true; }return false; }()) {
             std::printf("already present: %s\n", argv[i]);
             continue;
         }
-        if (g.count >= kGarageCapacity) throw std::runtime_error("Garage full; original retained");
+        if (g.count >= GaragePurchaseCapacity()) throw std::runtime_error("Garage full; original retained");
         if (BuyCar(g, id, info.paintIds.front(), 0, d, *sheet, {scratch.data()}) != 1)
             throw std::runtime_error("Cannot add car; original retained");
         std::printf("added: %s at slot %d\n", argv[i], g.count - 1);
@@ -1234,11 +1234,11 @@ int CmdCareerAdd(const career::CareerData& d, int argc, char** argv) {
     // Check every byte outside the appended slots and count, including money and current car.
     CareerState unchanged = f.save.state;
     unchanged.garage.count = before.garage.count;
-    for (int i = before.garage.count; i < g.count; ++i) unchanged.garage.cars[i] = before.garage.cars[i];
-    if (std::memcmp(&unchanged, &before, sizeof(before)) != 0) throw std::runtime_error("Unexpected career modification");
+    for (int i = before.garage.count; i < g.count; ++i) gt2::career::GarageCarAt(unchanged.garage, i) = gt2::career::GarageCarAt(before.garage, i);
+    if (!CareerStatesEqual(unchanged,before)) throw std::runtime_error("Unexpected career modification");
     f.Write(argv[4]);
     const auto reread = LoadCareer(argv[4]);
-    if (!reread.CrcOk() || std::memcmp(&reread.state, &f.save.state, sizeof(CareerState)) != 0)
+    if (!reread.CrcOk() || !gt2::career::CareerStatesEqual(reread.state, f.save.state))
         throw std::runtime_error("Output verification failed");
     return 0;
 }
@@ -1264,7 +1264,7 @@ int CmdCareerBuy(const GtfsVolume& vol, const career::CareerData& d, int argc, c
     std::printf("buy %s at %d cr: %d\n", argv[4], price, r);
     if (r != 1) return 1;
     if (g.currentCar < 0) SelectCar(g, int16_t(g.count - 1)); // 0x8001DDAC case 0: the first car becomes current
-    PrintCarSummary(vol, d, g.cars[g.count - 1], "bought");
+    PrintCarSummary(vol, d, gt2::career::GarageCarAt(g, g.count - 1), "bought");
     f.Write(argv[5]);
     return 0;
 }
@@ -1281,7 +1281,7 @@ int CmdCareerPart(const GtfsVolume& vol, const career::CareerData& d, int argc, 
     if (index < 0 || index >= g.count) throw std::runtime_error("no garage car " + std::to_string(index));
     bool buy = false, remove = false;
     int16_t body = 1;
-    uint32_t paint = g.cars[index].paint;
+    uint32_t paint = gt2::career::GarageCarAt(g, index).paint;
     for (int i = 7; i < argc; i++) {
         const std::string a = argv[i];
         if (a == "--buy") buy = true;
@@ -1289,7 +1289,7 @@ int CmdCareerPart(const GtfsVolume& vol, const career::CareerData& d, int argc, 
         else if (a == "--body" && i + 1 < argc) body = int16_t(std::atoi(argv[++i]));
         else if (a == "--paint" && i + 1 < argc) paint = uint8_t(argv[++i][0]);
     }
-    const career::GarageCar before = g.cars[index];
+    const career::GarageCar before = gt2::career::GarageCarAt(g, index);
     std::vector<uint8_t> scratch(0x400);
     PrintCarSummary(vol, d, before, "before");
     if (buy) {
@@ -1307,7 +1307,7 @@ int CmdCareerPart(const GtfsVolume& vol, const career::CareerData& d, int argc, 
         std::printf("fit part %02X (0x80017D6C): %d (1 fitted, -4 not owned, -8 no such part)\n", kind, r);
     }
     if (r != 1) return 1;
-    const career::GarageCar& after = g.cars[index];
+    const career::GarageCar& after = gt2::career::GarageCarAt(g, index);
     PrintCarSummary(vol, d, after, "after");
     for (const std::string& line : DiffCarConfig(before.config, after.config)) std::printf("  config %s\n", line.c_str());
     CarConfig cb = before.config, ca = after.config;
@@ -1326,7 +1326,7 @@ int CmdCareerSet(const GtfsVolume& vol, const career::CareerData& d, int argc, c
     const int32_t index = std::atoi(argv[4]), setting = std::atoi(argv[5]), entry = std::atoi(argv[6]), delta = std::atoi(argv[7]);
     if (index < 0 || index >= g.count) throw std::runtime_error("no garage car " + std::to_string(index));
     const bool reset = argc > 9 && std::string(argv[9]) == "--reset";
-    const career::GarageCar before = g.cars[index];
+    const career::GarageCar before = gt2::career::GarageCarAt(g, index);
     std::vector<uint8_t> scratch(0x400);
     if (reset) {
         ResetSetting(g, index, setting, d, BuildScratch{scratch.data()});
@@ -1336,8 +1336,8 @@ int CmdCareerSet(const GtfsVolume& vol, const career::CareerData& d, int argc, c
         std::printf("setting %d entry %d %+d: %d%s\n", setting, entry, delta, v, v < 0 ? " (not available with the car's parts)" : "");
         if (v < 0) return 1;
     }
-    for (const std::string& line : DiffCarConfig(before.config, g.cars[index].config)) std::printf("  config %s\n", line.c_str());
-    CarConfig cb = before.config, ca = g.cars[index].config;
+    for (const std::string& line : DiffCarConfig(before.config, gt2::career::GarageCarAt(g, index).config)) std::printf("  config %s\n", line.c_str());
+    CarConfig cb = before.config, ca = gt2::career::GarageCarAt(g, index).config;
     const sim::CarParams rb = BuildCarParams(vol, d.tables, cb), ra = BuildCarParams(vol, d.tables, ca);
     for (const std::string& line : DiffCarParams(rb, ra)) std::printf("  record %s\n", line.c_str());
     f.Write(argv[8]);

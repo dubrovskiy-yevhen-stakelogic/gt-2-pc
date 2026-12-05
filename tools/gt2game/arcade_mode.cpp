@@ -951,7 +951,7 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
         if (!options.card1Path.empty() && std::filesystem::exists(options.card1Path)) {
             try {
                 const career::CareerSave save = career::LoadCareer(options.card1Path);
-                menus.SetCareer(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(&save.state), sizeof save.state));
+                menus.SetCareer(career::CareerStateBytes(save.state));
                 std::printf("arcade: race setup on the career of %s (CRC %s)\n", options.card1Path.c_str(), save.CrcOk() ? "ok" : "MISMATCH");
             } catch (const std::exception& e) {
                 std::printf("arcade: race setup on the new game's career (%s)\n", e.what());

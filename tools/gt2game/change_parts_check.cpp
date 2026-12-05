@@ -158,7 +158,7 @@ int RunChangePartsCheck(const DiscImage& disc, const GtfsVolume& vol, int argc, 
     career::GarageBlock block{};
     if (garage == 0 || garage == 1) { // the home garage (career + 0x3C74) / the guest's (behind the career)
         const uint32_t careerAt = address(career::kStateAddress);
-        std::memcpy(&block, at32(careerAt + 0x3C74 + uint32_t(garage) * 0x4028u), sizeof block);
+        std::memcpy(&block, at32(careerAt + 0x3C74 + uint32_t(garage) * 0x4028u), 0x4028);
         if (index >= 0 && index < block.count) c.garageCar = &block.cars[index];
     }
     std::printf("change-parts-check: %s, garage %d car %d, power limit %d, flags %u, sheet stages", profile.arcade ? "arcade" : "simulation", int(garage), int(index),

@@ -102,7 +102,7 @@ int VerifyTitleTransfer(Guest& guest, const std::vector<uint8_t>& pristine, std:
         RandomCareer(Loaded(guest.Ram()), rng);
         std::memcpy(ours.data(), guest.Ram(), ours.size());
     };
-    auto sameCareer = [&] { return std::memcmp(At(guest.Ram(), kCareer), At(ours.data(), kCareer), sizeof(career::CareerState)) == 0; };
+    auto sameCareer = [&] { return std::memcmp(At(guest.Ram(), kCareer), At(ours.data(), kCareer), career::kSavedStateSize) == 0; };
 
     { // 0x8001E014
         size_t cases = 0, bad = 0;

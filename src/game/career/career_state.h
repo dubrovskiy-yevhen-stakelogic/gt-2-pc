@@ -1,7 +1,6 @@
 #pragma once
 // GT-mode career state: the block the original keeps at RAM 0x801C98E0 ("GameState"; the first 0x7C9C bytes are the
-// save game), laid out exactly like the original so that the same struct works on a RAM image (gt2verify) and on a
-// save file. Derived from US Simulation v1.2 (SCUS_944.88, EXE SHA-1 3030aa271c0a4022fc69ce09d76a6bc75e69a32a): our
+// save game). The retail prefix keeps its original offsets; overflow storage is native-only. Derived from US Simulation v1.2 (SCUS_944.88, EXE SHA-1 3030aa271c0a4022fc69ce09d76a6bc75e69a32a): our
 // disassembly of the new-game initialiser (EXE 0x800104A0, runs once at boot before the title overlay overwrites it),
 // the record initialisers 0x8005DD68 / 0x8005DE1C / 0x8005E07C / 0x800107B4 / 0x80010798, the save class
 // 0x80069FF8..0x8006A31C and the GT-mode overlay's garage code. Evidence: docs/research/menus_gtmode.md sections 3-5.
@@ -10,6 +9,10 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <stdexcept>
+#include <cstring>
+#include <utility>
+#include "game/pc_features.h"
 #include <vector>
 
 #include "gt2formats/car_params.h"
@@ -28,6 +31,8 @@ constexpr size_t kSavedStateSize = 0x7C9C;        // bytes of the block that the
 constexpr size_t kCourseRecordSlots = 0x80;       // room for course records (+0x218 .. +0x1418, 0x24 each)
 constexpr size_t kLicenceCount = 6, kLicenceTests = 10;
 constexpr int kGarageCapacity = 100;
+constexpr int kExpandedGarageCapacity = 4096;
+inline int GaragePurchaseCapacity() { return gt2::pc::expandedGarage ? kExpandedGarageCapacity : kGarageCapacity; }
 constexpr int32_t kMoneyLimit = 99999999;         // 0x8005E7B0 clamps the money to 0..99,999,999
 constexpr int32_t kNewGameMoney = 10000;          // 0x80010798
 
@@ -51,9 +56,33 @@ static_assert(sizeof(GarageCar) == 0xA4);
 static_assert(offsetof(GarageCar, config) == 0x08 && offsetof(GarageCar, modelId) == 0x8C && offsetof(GarageCar, weightDrive) == 0x94);
 static_assert(offsetof(GarageCar, partsOwned) == 0x9A && offsetof(GarageCar, wordA2) == 0xA2);
 
-// The garage of one player (0x4028 bytes; RAM 0x801CD554 + player * 0x4028).
+// Byte-aligned ownership keeps the retail prefix usable in packed PS1 layouts.
+class GarageOverflow {
+    using Cars = std::array<GarageCar, kExpandedGarageCapacity-kGarageCapacity>;
+    uint8_t handle_[sizeof(Cars*)]{};
+    Cars* Get() const { Cars* p=nullptr;std::memcpy(&p,handle_,sizeof(p));return p; }
+    void Set(Cars* p) { std::memcpy(handle_,&p,sizeof(p)); }
+public:
+    GarageOverflow() = default;
+    GarageOverflow(const GarageOverflow& other) { if (other.Get()) Set(new Cars(*other.Get())); }
+    GarageOverflow(GarageOverflow&& other) noexcept { Set(other.Get());other.Set(nullptr); }
+    GarageOverflow& operator=(const GarageOverflow& other) {
+        if (this != &other) { auto* p=other.Get() ? new Cars(*other.Get()) : nullptr;delete Get();Set(p); }
+        return *this;
+    }
+    GarageOverflow& operator=(GarageOverflow&& other) noexcept {
+        if (this != &other) {delete Get();Set(other.Get());other.Set(nullptr);}return *this;
+    }
+    ~GarageOverflow() { delete Get(); }
+    GarageCar& operator[](size_t i) { if (!Get()) Set(new Cars{});return Get()->at(i); }
+    const GarageCar& operator[](size_t i) const { static const GarageCar empty{};return Get() ? Get()->at(i) : empty; }
+    const uint8_t* Data() const { return reinterpret_cast<const uint8_t*>(Get()); }
+    static constexpr size_t Bytes() { return sizeof(Cars); }
+};
+
+// The original 0x4028-byte garage prefix, followed by native overflow storage.
 struct GarageBlock {
-    int16_t count;               // +0000 cars in use (0..100)
+    int16_t count;               // +0000 cars in use (retail 0..100; native up to 4096)
     uint16_t pad0002;
     GarageCar cars[kGarageCapacity]; // +0004
     int32_t money;               // +4014 credits (RAM 0x801D1568)
@@ -61,8 +90,18 @@ struct GarageBlock {
     uint8_t byte401A;
     uint8_t byte401B;            // +401B cleared on a new game
     uint8_t tail[0x0C];
+    // Native-only slots follow the unchanged PS1 garage prefix.
+    GarageOverflow extraCars;
 };
-static_assert(sizeof(GarageBlock) == 0x4028);
+static_assert(offsetof(GarageBlock, extraCars) == 0x4028);
+inline GarageCar& GarageCarAt(GarageBlock& g, int index) {
+    if (index < 0 || index >= kExpandedGarageCapacity) throw std::out_of_range("Garage car index");
+    return index < kGarageCapacity ? g.cars[index] : g.extraCars[index - kGarageCapacity];
+}
+inline const GarageCar& GarageCarAt(const GarageBlock& g, int index) {
+    if (index < 0 || index >= kExpandedGarageCapacity) throw std::out_of_range("Garage car index");
+    return index < kGarageCapacity ? g.cars[index] : g.extraCars[index - kGarageCapacity];
+}
 static_assert(offsetof(GarageBlock, money) == 0x4014 && offsetof(GarageBlock, currentCar) == 0x4018 && offsetof(GarageBlock, byte401B) == 0x401B);
 
 // Career record (state + 0xB8, 0x160 bytes; RAM 0x801C9998).
@@ -111,7 +150,7 @@ struct MachineTestRecord {
     uint8_t bytes[0xA4];
 };
 
-// The saved part of the career block (0x7C9C bytes = file + 0x200 of "BASCUS-94455GAME").
+// Retail career prefix (0x7C9C bytes at file + 0x200), followed by native garage ownership.
 struct CareerState {
     uint8_t language;            // +0000 1 = USA (the carparam file column of EXE 0x800925A4)
     uint8_t options[0xB7];       // +0001 options, button tables, pad configurations (docs/research/menus_gtmode.md section 3)
@@ -122,9 +161,23 @@ struct CareerState {
     GarageBlock garage;          // +3C74
 };
 #pragma pack(pop)
-static_assert(sizeof(CareerState) == kSavedStateSize);
+static_assert(sizeof(CareerState) == kSavedStateSize + sizeof(GarageOverflow));
 static_assert(offsetof(CareerState, record) == 0xB8 && offsetof(CareerState, courses) == 0x218 && offsetof(CareerState, licences) == 0x1418);
 static_assert(offsetof(CareerState, machineTests) == 0x3A88 && offsetof(CareerState, garage) == 0x3C74);
+
+inline std::vector<uint8_t> CareerStateBytes(const CareerState& state) {
+    std::vector<uint8_t> bytes(kSavedStateSize + (state.garage.extraCars.Data() ? GarageOverflow::Bytes() : 0));
+    std::memcpy(bytes.data(),&state,kSavedStateSize);
+    if (state.garage.extraCars.Data()) std::memcpy(bytes.data()+kSavedStateSize,state.garage.extraCars.Data(),GarageOverflow::Bytes());
+    return bytes;
+}
+
+inline bool CareerStatesEqual(const CareerState& a, const CareerState& b) {
+    if (std::memcmp(&a,&b,kSavedStateSize)) return false;
+    for (int i=kGarageCapacity;i<kExpandedGarageCapacity;++i)
+        if (std::memcmp(&GarageCarAt(a.garage,i),&GarageCarAt(b.garage,i),sizeof(GarageCar))) return false;
+    return true;
+}
 
 // Bytes of the executable the new-game initialiser copies (read from the disc's SCUS_944.88, never stored here):
 // four 11-byte button tables (EXE 0x80091570, 0x8009157C, 0x80091588, 0x80091594) and a 20-byte pad configuration

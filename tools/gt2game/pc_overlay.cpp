@@ -207,6 +207,7 @@ void Save() {
         out << "vr_foveation=" << foveation << "\n";
         out << "vr_refresh=" << vrRefresh << "\nunlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
+            << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
             << "\nskip_race_replays=" << int(gt2::pc::skipRaceReplays)
             << "\nturbo_section=" << int(gt2::pc::turboSectionFix) << "\n";
         out.flush();
@@ -255,6 +256,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::pc::unlockSimulationEvents = false;
     gt2::pc::simulationDamage = false;
     gt2::pc::skipRaceReplays = false;
+    gt2::pc::expandedGarage = false;
     gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix::kAuto;
     settingsPath = basePath + ".overlay";
     std::istringstream in(gt2::shell::ReadPreferences(settingsPath)+"\n"+
@@ -325,6 +327,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "vr_render_scale") vrScale = std::clamp(std::atoi(value.c_str()), 50, 200);
         else if (key == "unlock_sim_events") gt2::pc::unlockSimulationEvents = value == "1";
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
+        else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
         else if (key == "skip_race_replays") gt2::pc::skipRaceReplays = value == "1";
         else if (key == "turbo_section") gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix(std::clamp(std::atoi(value.c_str()), 0, 2));
         else if (key == "unlock_courses") courses = value == "1";
@@ -495,9 +498,10 @@ std::string ApplySimulationCheat(int action, size_t carIndex = 0) {
     if (cheatPath.empty()) return "No career save path. No changes made.";
     try {
         auto candidate = *cheatSave;
-        ApplyCheat(candidate, cheatData, action == 0 ? Cheat::GoldLicences : action == 1 ? Cheat::MaxCredits : Cheat::AddCar, carIndex);
+        ApplyCheat(candidate, cheatData, action == 0 ? Cheat::GoldLicences : action == 1 ? Cheat::MaxCredits : action == 3 ? Cheat::AddAllCars : Cheat::AddCar, carIndex);
         SaveCheat(cheatPath, *cheatSave, candidate);
         *cheatSave = std::move(candidate);
+        if (action == 3) return "Missing catalogue cars added. Garage: " + std::to_string(cheatSave->state.garage.count) + " / 4096. Saved.";
         return action == 0 ? "All licences: GOLD. Saved." : action == 1 ? "99,999,999 credits. Saved." : "Car added to garage. Saved.";
     } catch (const std::exception& e) { return std::string("Cheat failed: ") + e.what(); }
 }
@@ -1234,10 +1238,11 @@ void ShowSettingsMenu(GameWindow& window) {
             rows = {"Arcade - all tracks: " + std::string(gt2::pc::unlockCourses ? "ON" : "OFF"),
                 "Arcade - all cars: " + std::string(gt2::pc::unlockCars ? "ON" : "OFF"),
                 "Simulation - all licences GOLD", "Simulation - 99,999,999 credits", "Simulation - all cars catalogue",
-                "Simulation - event unlock: " + std::string(gt2::pc::unlockSimulationEvents ? "ON" : "OFF"), "Simulation - GT4 cars catalogue", "Arcade - add all cars to garage",
+                "Simulation - event unlock: " + std::string(gt2::pc::unlockSimulationEvents ? "ON" : "OFF"), "Simulation - GT4 cars catalogue", "Add all cars to garage",
                 "Simulation - car damage: " + std::string(gt2::pc::simulationDamage ? "ON" : "OFF"),
                 "Auto replay: " + std::string(gt2::pc::skipRaceReplays ? "OFF" : "ON"),
-                "Turbo section fix: " + std::string(TurboSectionLabel()), "Back"};
+                "Turbo section fix: " + std::string(TurboSectionLabel()),
+                "Expanded garage: " + std::string(gt2::pc::expandedGarage ? "ON" : "OFF"), "Back"};
         }
         if (page == 16) {
             title="GT2 VR / RACE SETTINGS";
@@ -1479,7 +1484,7 @@ void ShowSettingsMenu(GameWindow& window) {
                     }
                     if (selected == 5 && page == 2 && direction) gt2::pc::unlockSimulationEvents = !gt2::pc::unlockSimulationEvents;
                     if (selected == 7 && accept) {
-                        try {status=arcadeGarageCheat ? arcadeGarageCheat() : "Available in Arcade menus. Cheats are disabled in races.";}
+                        try {status=cheatSave ? ApplySimulationCheat(3) : arcadeGarageCheat ? arcadeGarageCheat() : "Available in Arcade or GT Mode menus. Cheats are disabled in races.";}
                         catch (const std::exception& e) {status=e.what();}
                     }
                     if (selected == 8 && page == 2 && direction) {
@@ -1494,7 +1499,11 @@ void ShowSettingsMenu(GameWindow& window) {
                         gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix((int(gt2::pc::turboSectionFix) + direction + 3) % 3);
                         status = std::string("Saved. Turbo section: ") + TurboSectionLabel() + ".";
                     }
-                    if (selected == 11 && page == 2 && accept) { page = 0; selected = kMainOptions; }
+                    if (selected == 11 && page == 2 && (direction || accept)) {
+                        gt2::pc::expandedGarage = !gt2::pc::expandedGarage;
+                        status = "Existing cars are always kept. OFF only limits new purchases to 100.";
+                    }
+                    if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;

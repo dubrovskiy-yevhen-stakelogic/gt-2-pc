@@ -149,14 +149,14 @@ public:
 
     // The race context + selection (RAM 0x801C2EB0..) as the menus filled it; valid after Update returned kRace.
     const std::array<uint8_t, kMenuRegionSize>& Region() const { return region_; }
-    std::span<const uint8_t> Career() const { return career_; }
+    std::span<const uint8_t> Career() const { SyncNativeGarage(); return career_; }
     // The career write of the race's RESULTS setup (game/arcade/arcade_results.h ApplyArcadeRaceResult) on the menus' career;
     // the unlocks are recomputed at the next Reset (the root view's first init). Returns true when a flag byte changed.
     bool ApplyRaceResult(std::span<const uint8_t> raceBlock, int32_t place);
     // The career block (0x7C9C bytes) - replaced by a loaded save (the title's Load); Reset recomputes the unlocks.
     void SetCareer(std::span<const uint8_t> career);
     // The career block for the race's writes (Time Trial / Rally course records, arcade_results.h SetCourseRecord).
-    std::span<uint8_t> MutableCareer() { return career_; }
+    std::span<uint8_t> MutableCareer() { SyncNativeGarage(); return career_; }
     // After kRace: the race cannot run natively (Rally / Time Trial: the race shell's mode 6 is not ported). The final view
     // becomes a notice page; leaving it goes back to COURSE SELECTION.
     void RaceNotAvailable(const std::string& title);
@@ -213,7 +213,10 @@ private:
     const ArcadeMenuAssets& a_;
     const ArcadeData& data_;
     const CarInfoDirectory& cars_;
-    std::vector<uint8_t> career_;
+    void LoadNativeGarage();
+    void SyncNativeGarage() const;
+    mutable std::vector<uint8_t> career_;
+    std::vector<uint8_t> nativeGarage_;
     std::vector<uint8_t> guestGarage_;
     std::vector<uint8_t> expandedGarage_;
     std::string expandedGaragePath_;

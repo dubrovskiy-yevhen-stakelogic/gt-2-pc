@@ -142,7 +142,7 @@ int main(int argc,char** argv){try {
     std::cout<<"Name layout: "<<catalogue.size()<<" cars, "<<textualLogos<<" textual titles, "<<shortened<<" bounded labels\n";
     auto arcadeData=ArcadeData::Load(vol);auto cars=CarInfoDirectory::Load(vol);
     auto state=career::NewCareer({});
-    const auto stateBytes=std::span(reinterpret_cast<const uint8_t*>(&state),sizeof(state));
+    const auto stateBytes=career::CareerStateBytes(state);
     arcade::ArcadeMenus menus(menuAssets,arcadeData,cars,stateBytes);
     menus.SetExpandedGaragePath((output/"menu.arcade-garage").string());menus.Reset();
     std::cout<<menus.AddAllCarsToGarage()<<'\n';
@@ -151,6 +151,19 @@ int main(int argc,char** argv){try {
     const auto filled=std::vector<uint8_t>(menus.GarageBlock(0).begin(),menus.GarageBlock(0).end());
     (void)menus.AddAllCarsToGarage();
     Check(std::equal(filled.begin(),filled.end(),menus.GarageBlock(0).begin()),"menu cheat duplicated cars");
+    {
+        auto importedState=career::NewCareer({});importedState.garage.count=151;importedState.garage.currentCar=150;
+        auto source=filled;
+        for(int i=0;i<151;++i) career::GarageCarAt(importedState.garage,i)=arcade::ExpandedGarageCar(source,i);
+        const auto packed=career::CareerStateBytes(importedState);
+        arcade::ArcadeMenus imported(menuAssets,arcadeData,cars,packed);
+        Check(arcade::ExpandedGarageCount(imported.GarageBlock(0))==151,"Simulation overflow missing in Arcade");
+        arcade::ExpandedGarageCar(imported.MutableGarageBlock(0),150).value=123456;
+        const auto changed=std::vector<uint8_t>(imported.Career().begin(),imported.Career().end());
+        imported.SetCareer(changed);
+        Check(arcade::ExpandedGarageCar(imported.MutableGarageBlock(0),150).value==123456,"Arcade changes to Simulation overflow lost");
+        Check(std::equal(packed.begin()+0x3c74+0x4014,packed.begin()+career::kSavedStateSize,changed.begin()+0x3c74+0x4014),"Arcade changed money or current car");
+    }
     if(argc==4){
         gt4ModelSetRoot=argv[3];const auto models=AuthoredCockpitCars();Check(models.size()>1,"restored authored cockpit set missing");
         auto filterGarage=filled;

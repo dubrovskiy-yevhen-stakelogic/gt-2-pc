@@ -46,8 +46,14 @@ ArcadeTitleScreens::ArcadeTitleScreens(const TitleAssets& arcadeTitle, const Gtf
 ArcadeTitleScreens::~ArcadeTitleScreens() = default;
 
 void ArcadeTitleScreens::SetCareer(std::span<const uint8_t> career) {
-    if (career.size() < sizeof(career_)) throw std::invalid_argument("arcade title: the career block is shorter than 0x7C9C bytes");
-    std::memcpy(&career_, career.data(), sizeof(career_));
+    if (career.size() < career::kSavedStateSize) throw std::invalid_argument("arcade title: the career block is shorter than 0x7C9C bytes");
+    career_ = {};
+    std::memcpy(&career_, career.data(), career::kSavedStateSize);
+    if (career.size() > career::kSavedStateSize) {
+        if (career.size() != career::kSavedStateSize+career::GarageOverflow::Bytes()) throw std::runtime_error("Incomplete expanded career");
+        for (int i=100;i<career::kExpandedGarageCapacity;++i)
+            std::memcpy(&career::GarageCarAt(career_.garage,i),career.data()+career::kSavedStateSize+size_t(i-100)*sizeof(career::GarageCar),sizeof(career::GarageCar));
+    }
     SyncSettings();
 }
 

@@ -245,7 +245,7 @@ int32_t EntryCheck(const CareerState& s, const GarageBlock& g, const EventMenuDa
         if (!allWon(menu.goldListB)) return -10; // 0x8001850C
     }
     const EventInfo& info = infos.infos.at(size_t(MenuEventIndex(menu, name)));
-    const GarageCar& c = g.cars[current];
+    const GarageCar& c = gt2::career::GarageCarAt(g, current);
     const uint16_t power = c.powerFlags;
     const uint32_t carId = c.carId;
     const uint32_t drive = uint32_t(c.weightDrive >> 13);

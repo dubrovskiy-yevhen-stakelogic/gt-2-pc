@@ -92,13 +92,13 @@ void AddMoney(GarageBlock& g, int32_t amount) { // 0x8005E7B0
 
 int32_t CanBuy(const GarageBlock& g, int32_t price) { // 0x80017914
     if (g.money < price) return -1;
-    if (g.count == kGarageCapacity) return -2;
+    if (g.count >= GaragePurchaseCapacity()) return -2;
     return 1;
 }
 
 int32_t AddPreparedCar(GarageBlock& g, const GarageCar& car) { // 0x8005E7F0
-    if (g.count > 99) return 0;
-    std::memcpy(&g.cars[g.count], &car, sizeof(GarageCar));
+    if (g.count < 0 || g.count >= GaragePurchaseCapacity()) return 0;
+    std::memcpy(&gt2::career::GarageCarAt(g, g.count), &car, sizeof(GarageCar));
     g.count = int16_t(g.count + 1);
     return 1;
 }
@@ -106,19 +106,19 @@ int32_t AddPreparedCar(GarageBlock& g, const GarageCar& car) { // 0x8005E7F0
 void RemoveCar(GarageBlock& g, int32_t index) { // 0x8001EDAC
     if (g.currentCar == index) g.currentCar = -1;
     if (index < g.currentCar) g.currentCar = int16_t(g.currentCar - 1);
-    for (int32_t i = index; i < g.count - 1; i++) std::memmove(&g.cars[i], &g.cars[i + 1], sizeof(GarageCar));
+    for (int32_t i = index; i < g.count - 1; i++) std::memmove(&gt2::career::GarageCarAt(g, i), &gt2::career::GarageCarAt(g, i + 1), sizeof(GarageCar));
     g.count = int16_t(g.count - 1);
 }
 
 void MoveCar(GarageBlock& g, int32_t from, int32_t to) { // 0x8001EF10
     GarageCar moving;
-    std::memcpy(&moving, &g.cars[from], sizeof(GarageCar));
+    std::memcpy(&moving, &gt2::career::GarageCarAt(g, from), sizeof(GarageCar));
     if (to < from) {
-        for (int32_t i = from - 1; i >= to; i--) std::memcpy(&g.cars[i + 1], &g.cars[i], sizeof(GarageCar));
+        for (int32_t i = from - 1; i >= to; i--) std::memcpy(&gt2::career::GarageCarAt(g, i + 1), &gt2::career::GarageCarAt(g, i), sizeof(GarageCar));
     } else if (from < to) {
-        for (int32_t i = from; i < to; i++) std::memcpy(&g.cars[i], &g.cars[i + 1], sizeof(GarageCar));
+        for (int32_t i = from; i < to; i++) std::memcpy(&gt2::career::GarageCarAt(g, i), &gt2::career::GarageCarAt(g, i + 1), sizeof(GarageCar));
     }
-    std::memcpy(&g.cars[to], &moving, sizeof(GarageCar));
+    std::memcpy(&gt2::career::GarageCarAt(g, to), &moving, sizeof(GarageCar));
     const int32_t current = g.currentCar;
     if (current >= 0) {
         if (current < from && to <= current) g.currentCar = int16_t(g.currentCar + 1);
@@ -585,8 +585,8 @@ void BuildGarageCar(GarageCar& slot, uint32_t carId, uint32_t modelId, uint32_t 
 bool AppendGarageCar(GarageBlock& g, uint32_t carId, uint32_t paint, const CarConfig& config, int32_t value, bool flag15, bool flag14, const uint8_t* parts,
                      const CarParamTables& t, BuildScratch scratch) { // 0x8001EE78
     const int32_t count = g.count;
-    if (count >= kGarageCapacity) return false;
-    BuildGarageCar(g.cars[count], carId, carId, paint, config, value, flag15, flag14, parts, t, scratch);
+    if (count < 0 || count >= GaragePurchaseCapacity()) return false;
+    BuildGarageCar(gt2::career::GarageCarAt(g, count), carId, carId, paint, config, value, flag15, flag14, parts, t, scratch);
     g.count = int16_t(g.count + 1);
     return true;
 }
@@ -606,13 +606,13 @@ int32_t BuyCar(GarageBlock& g, uint32_t carId, uint32_t paint, int32_t price, co
 }
 
 void SellCar(GarageBlock& g, int32_t index, const CarParamTables& t) { // 0x80017A70
-    const int32_t price = CataloguePrice(t, g.cars[index].carId);
+    const int32_t price = CataloguePrice(t, gt2::career::GarageCarAt(g, index).carId);
     RemoveCar(g, index);
     AddMoney(g, price / 4); // `if (v < 0) v += 3; v >> 2`
 }
 
 int32_t PartPurchaseCheck(const GarageBlock& g, int32_t index, int32_t kind, const CarParamTables& t) { // 0x80017B40
-    const GarageCar& car = g.cars[index];
+    const GarageCar& car = gt2::career::GarageCarAt(g, index);
     const int32_t price = PartPrice(t, car.carId, kind);
     if (PartRow(t, kind, car.carId) < 0) return -8;
     if (!(price <= g.money)) return -1;
@@ -626,10 +626,10 @@ int32_t PartPurchaseCheck(const GarageBlock& g, int32_t index, int32_t kind, con
 }
 
 int32_t BuyPart(GarageBlock& g, int32_t index, int32_t kind, const CarParamTables& t) { // 0x80017C98
-    const int32_t price = PartPrice(t, g.cars[index].carId, kind);
+    const int32_t price = PartPrice(t, gt2::career::GarageCarAt(g, index).carId, kind);
     const int32_t check = PartPurchaseCheck(g, index, kind, t);
     if (check == 1) {
-        AddPart(g.cars[index], kind, price);
+        AddPart(gt2::career::GarageCarAt(g, index), kind, price);
         g.money = int32_t(uint32_t(g.money) - uint32_t(price));
     }
     return check;

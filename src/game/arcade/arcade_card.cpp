@@ -366,6 +366,11 @@ int ArcadeGuestLoad::Step() {
             }
             const uint8_t* state = reinterpret_cast<const uint8_t*>(&save.state);
             garage_.assign(state + (kFileGarage - 0x200), state + (kFileGarage - 0x200) + kGarageSize);
+            if (save.state.garage.count > career::kGarageCapacity) {
+                garage_.resize(4 + size_t(save.state.garage.count)*sizeof(career::GarageCar));
+                for (int i=0;i<save.state.garage.count;++i)
+                    std::memcpy(garage_.data()+4+size_t(i)*sizeof(career::GarageCar), &career::GarageCarAt(save.state.garage,i), sizeof(career::GarageCar));
+            }
             log.push_back("guest garage loaded from " + slots_[size_t(slot_)].path);
             return kLoaded;
         } catch (const std::exception& e) {

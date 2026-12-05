@@ -103,12 +103,12 @@ inline void Replace(const std::string& path, const CareerSave& before, const Car
     if (exists) WriteVerified(backup / "original.bin", old);
     WriteVerified(backup / "campaign.sav", snapshot);
     const auto reread = LoadCareer((backup / "campaign.sav").string());
-    if (!reread.CrcOk() || std::memcmp(&reread.state, &before.state, sizeof(CareerState)))
+    if (!reread.CrcOk() || !gt2::career::CareerStatesEqual(reread.state, before.state))
         throw std::runtime_error("Campaign backup is invalid. No changes made.");
     const auto temporary = backup / "replacement.tmp";
     WriteVerified(temporary, replacement);
     const auto verified = LoadCareer(temporary.string());
-    if (!verified.CrcOk() || std::memcmp(&verified.state, &candidate.state, sizeof(CareerState)))
+    if (!verified.CrcOk() || !gt2::career::CareerStatesEqual(verified.state, candidate.state))
         throw std::runtime_error("New campaign verification failed. No changes made.");
     WriteVerified(backup / "ready", {'O', 'K'});
     if (!SyncDirectory(backup) || !SyncDirectory(root) || !SyncDirectory(destination.parent_path()))
