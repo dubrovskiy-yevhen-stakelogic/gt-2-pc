@@ -154,7 +154,9 @@ void RestoreGarageExtension(CareerSave& save, std::span<const uint8_t> bytes, si
     if (tail.size() != 20 + kExtendedStateBytes || Le32(tail.data()+8) != kExtendedStateBytes ||
         Le32(tail.data()+12) != Crc32(tail.subspan(20)) || Le32(tail.data()+16) != Crc32(BuildGameSaveFile(save.header,std::span(reinterpret_cast<const uint8_t*>(&save.state),kSavedStateSize))))
         throw std::runtime_error("Expanded garage checksum failed; save retained.");
-    std::memcpy(&save.state, tail.data()+20, kSavedStateSize);
+    // The cast: only the trivially-copyable retail prefix moves (the non-trivial GarageOverflow sits past
+    // kSavedStateSize, restored per car below).
+    std::memcpy(static_cast<void*>(&save.state), tail.data()+20, kSavedStateSize);
     for (int i=kGarageCapacity;i<kExpandedGarageCapacity;++i)
         std::memcpy(&GarageCarAt(save.state.garage,i),tail.data()+20+kSavedStateSize+size_t(i-kGarageCapacity)*sizeof(GarageCar),sizeof(GarageCar));
     const auto& g = save.state.garage;
@@ -196,7 +198,7 @@ CareerSave LoadCareerSaveFile(std::span<const uint8_t> file) {
     const GameSave g = ParseGameSave(file);
     CareerSave s;
     s.header = g.header;
-    std::memcpy(&s.state, g.state.data(), kSavedStateSize);
+    std::memcpy(static_cast<void*>(&s.state), g.state.data(), kSavedStateSize);
     s.storedCrc = g.storedCrc;
     s.computedCrc = g.computedCrc;
     RestoreGarageExtension(s,file,kSaveFileSize);
@@ -210,7 +212,7 @@ CareerSave LoadCareerFromCard(std::span<const uint8_t> card) {
             const auto parsed = ParseGameSave(f.bytes);
             CareerSave save;
             save.header=parsed.header;save.storedCrc=parsed.storedCrc;save.computedCrc=parsed.computedCrc;
-            std::memcpy(&save.state,parsed.state.data(),kSavedStateSize);
+            std::memcpy(static_cast<void*>(&save.state),parsed.state.data(),kSavedStateSize);
             RestoreGarageExtension(save,card,kCardSize);
             return save;
         }
