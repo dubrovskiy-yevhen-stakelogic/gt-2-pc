@@ -38,6 +38,21 @@ class Panels;
 class SettingsScreen;
 class OnlineRace;
 
+// The PC race camera views (`RaceViewConfig::cameraPosition` selects one at the race start, C cycles them): 0 cockpit,
+// 1 hood, 2 chase near, 3 chase far, 4 hidden car. Camera-object positions: the original's 0/1/2 plus the hood's 3 (PC
+// extension); hidden car reuses the driver camera without the cockpit overlay. Cycles that keep the original 0/1/2
+// sequence (--old-camera, the 2-player Battle) never take the hood position.
+inline uint8_t ObjectPositionOfView(int view, bool originalCycle) {
+    static constexpr uint8_t kPositions[] = {0, 3, 1, 2, 0};
+    const uint8_t position = (view >= 0 && view <= 4) ? kPositions[view] : 0;
+    return originalCycle && position == 3 ? 0 : position;
+}
+// The Camera Position option (career + 0xAF: 0 Driver, 1 Chase 1, 2 Chase 2) as a PC view.
+inline int ViewOfCameraPosition(int position) {
+    static constexpr int kViews[] = {0, 2, 3};
+    return (position >= 0 && position <= 2) ? kViews[position] : 0;
+}
+
 // Presentation options of the race (command line).
 struct RaceViewConfig {
     OnlineRace* online = nullptr;
@@ -61,7 +76,7 @@ struct RaceViewConfig {
     bool deterministic = false;        // one simulation step per two frames (scripted runs, shots)
     // The race camera (game/camera: the original's cameras; C = the camera button, V held = look back). -1 = the
     // options (settings.txt: Camera Position / View Angle; new-game defaults Driver / Standard).
-    int cameraPosition = -1;           // --camera N: 0 Cockpit, 1 Chase 1, 2 Chase 2, 3 Hidden car
+    int cameraPosition = -1;           // --camera N: 0 Cockpit, 1 Hood, 2 Chase 1, 3 Chase 2, 4 Hidden car
     int viewAngle = -1;                // --view-angle N: 0 Narrow, 1 Standard, 2 Wide
     bool lookBack = false;             // --look-back: the look-back button held (screenshots)
     bool oldCamera = false;            // --old-camera: gt2game's former chase / bonnet / high camera (debugging only)

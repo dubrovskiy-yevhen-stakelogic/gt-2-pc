@@ -523,22 +523,21 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             o.viewAngle = settings->options.viewAngle;
             o.replayInfo = settings->options.replayInfo;
         }
-        selectedView = OverlayRaceView() >= 0 ? OverlayRaceView() : o.cameraPosition;
+        selectedView = OverlayRaceView() >= 0 ? OverlayRaceView() : ViewOfCameraPosition(o.cameraPosition);
         if (config.cameraPosition >= 0) selectedView = config.cameraPosition;
-        if (selectedView < 0 || selectedView > 3) selectedView = 0;
-        o.cameraPosition = uint8_t(selectedView == 3 ? 0 : selectedView);
+        if (selectedView < 0 || selectedView > 4) selectedView = 0;
+        o.cameraPosition = ObjectPositionOfView(selectedView, config.oldCamera);
         if (config.viewAngle >= 0) o.viewAngle = uint8_t(config.viewAngle);
-        if (o.cameraPosition > 2) o.cameraPosition = 0;
         if (o.viewAngle > 2) o.viewAngle = 1;
         o.gameMode = online ? 2 : data.constants.gameMode;
         o.replay = uint8_t(data.constants.flag800A951C != 0 || replaying ? 1 : 0); // the attract race / a replay: the trackside cameras
         raceCamera.Setup(cameraConstants, data.track, replayCameras, std::move(shapes), o);
-        raceCamera.SetPosition(uint8_t(selectedView == 3 ? 0 : selectedView));
+        raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
         raceCamera.Start(race);
         std::printf("camera: position %u, view angle %u (H %d)%s\n", unsigned(o.cameraPosition), unsigned(o.viewAngle), int(raceCamera.Camera().H),
                     o.replay ? ", trackside replay cameras" : "");
     }
-    std::printf("camera: selected view %d (0 cockpit, 1 chase near, 2 chase far, 3 hidden car)\n", selectedView);
+    std::printf("camera: selected view %d (0 cockpit, 1 hood, 2 chase near, 3 chase far, 4 hidden car)\n", selectedView);
     bool cameraPressed = false; // C since the last step: the camera button (logical 0x100, 0x800 in a replay)
     uint32_t replayButtons = 0; // O / I since the last step: the replay controls 0x400 / 0x200 (camera + 0x6C)
     bool replayEndLogged = false;
@@ -600,7 +599,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         AttachNativeRace(race,disc,vol,data,simulationMode);
         startInput();
         raceCamera.SetReplay(replaying || data.constants.flag800A951C != 0);
-        raceCamera.SetPosition(uint8_t(selectedView == 3 ? 0 : selectedView));
+        raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
         raceCamera.Start(race);
         shellLog.Attach(race);
         raceMusic = initRaceMusic(&race.Shell().State());
@@ -834,6 +833,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         FitRaceCarRoadContact(assets,slot,race.Course(),uint16_t(race.CarAt(i).body.chunkIndex),model,wheels);
         return wheels;
     };
+    // The hood (camera position 3, PC extension) is car-attached like the driver camera; its eye is placed on the
+    // fitted shell (PlaceHoodEye) so it rides the body the renderer draws. Gated like CockpitShown: the intro's
+    // fly-around (hold >= 60) and the replays' cameras are not car-attached.
+    auto hoodRides = [&](const camera::RaceCamera& c) {
+        return c.position == 3 && c.target == uint8_t(localCar) && !c.hideTarget && !c.external &&
+            !replaying && data.constants.flag800A951C == 0 && race.HoldFrames() < 60;
+    };
     auto rigCameraAt = [&](double alpha) {
         gt2::vr::Camera rc;
         const bool interp = alpha >= 0 && previous.valid && previous.poses.size() == race.CarCount();
@@ -847,6 +853,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             float model[16];
             carRenderPose(localCar,carSlot,alpha,model);
             PlaceCockpitEye(p, model, fit, OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)));
+        } else if (hoodRides(cam)) {
+            float model[16];
+            carRenderPose(localCar,carSlot,alpha,model);
+            PlaceHoodEye(p, model);
         }
         for (int k = 0; k < 3; k++) {
             rc.eye[k] = p.eye[k];
@@ -1471,8 +1481,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 camera::CameraPad cameraPad;
                 if (cameraPressed) {
                     if (!replaying && data.constants.flag800A951C == 0 && !config.oldCamera) {
-                        selectedView = (selectedView + 1) % 4;
-                        raceCamera.SetPosition(uint8_t(selectedView == 3 ? 0 : selectedView));
+                        selectedView = (selectedView + 1) % 5;
+                        raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
                         RememberRaceView(selectedView);
                         previous.valid = false;
                         std::printf("camera: selected view %d\n", selectedView);
@@ -1697,13 +1707,17 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 carModel(localCar, cockpitModel);
                 PlaceCockpitEye(p, cockpitModel, cockpitFit, OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)), !stereoActive);
                 if (!stereoActive) FrameDesktopCockpit(p);
+            } else if (hoodRides(cam)) {
+                float hoodModel[16];
+                carModel(localCar, hoodModel);
+                PlaceHoodEye(p, hoodModel);
             }
             eye = {p.eye[0], p.eye[1], p.eye[2]};
             cf = {p.forward[0], p.forward[1], p.forward[2]};
             cs = {p.right[0], p.right[1], p.right[2]};
             cu = {p.up[0], p.up[1], p.up[2]};
             if (inCockpit) ClipMatrixOf(p, aspect, 0.03f, vp);
-            else if (cameraInterp) ClipMatrixOf(p, aspect, 0.1f, vp);
+            else if (cameraInterp || hoodRides(cam)) ClipMatrixOf(p, aspect, 0.1f, vp);
             else camera::ClipMatrix(cam, aspect, 0.1f, vp); // the original's vertical field of view, widened for the aspect
             projectionDistance = p.H;
             cameraChunk = cam.chunk;

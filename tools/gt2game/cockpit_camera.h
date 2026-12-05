@@ -69,6 +69,18 @@ inline void PlaceCockpitEye(gt2::camera::CameraProjection& camera, const float m
         camera.rows[row][3] = -(camera.rows[row][0] * camera.eye[0] + camera.rows[row][1] * camera.eye[1] + camera.rows[row][2] * camera.eye[2]);
 }
 
+// The hood (camera position 3, PC extension): the eye rides the same fitted car body matrix the renderer draws - the
+// road contact fit lifts the shell above the simulation's pose, and without this the car visibly swims under a camera
+// that stays at the simulation's height (curbs, elevation changes). The camera object's rotation is kept: the fit only
+// lifts the body.
+inline void PlaceHoodEye(gt2::camera::CameraProjection& camera, const float model[16]) {
+    const float local[] = {0, gt2::camera::kHoodEyeUp / 65536.0f, gt2::camera::kHoodEyeBack / 65536.0f};
+    for (int row = 0; row < 3; ++row)
+        camera.eye[row] = model[12 + row] + model[row] * local[0] + model[4 + row] * local[1] + model[8 + row] * local[2];
+    for (int row = 0; row < 3; ++row)
+        camera.rows[row][3] = -(camera.rows[row][0] * camera.eye[0] + camera.rows[row][1] * camera.eye[1] + camera.rows[row][2] * camera.eye[2]);
+}
+
 inline void FrameDesktopCockpit(gt2::camera::CameraProjection& camera) {
     // A monitor frames the dashboard; headset orientation and FOV stay runtime-owned.
     constexpr float angle = .1396263402f;

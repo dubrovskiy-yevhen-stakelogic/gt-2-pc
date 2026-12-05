@@ -281,7 +281,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "gt4_model_set") gt4ModelSet = value == "1";
         else if (key == "cockpit") legacyOpenView = value == "0";
         else if (key == "race_view") {
-            if (value.size()==1 && value[0]>='0' && value[0]<='3') raceView=value[0]-'0';
+            if (value.size()==1 && value[0]>='0' && value[0]<='4') raceView=value[0]-'0';
         }
         else if (key.starts_with("cockpit_car_height_")) {
             const auto id=key.substr(19);
@@ -337,7 +337,7 @@ void LoadOverlaySettings(const std::string& basePath) {
             if (!hudKey) graphics.Parse(key, value);
         }
     }
-    if (raceView < 0 && legacyOpenView) raceView = 3;
+    if (raceView < 0 && legacyOpenView) raceView = 4;
     SetGraphicsFromOverlay(graphics);
     gt2::pc::SetUnlocks(courses, cars);
 }
@@ -359,7 +359,7 @@ void SetOverlayCockpitCar(const std::string& car,bool requiredGt4) {
 }
 int OverlayRaceView() { return raceView; }
 void RememberRaceView(int view) {
-    if (view < 0 || view > 3 || raceView == view) return;
+    if (view < 0 || view > 4 || raceView == view) return;
     raceView = view;
     Save();
 }

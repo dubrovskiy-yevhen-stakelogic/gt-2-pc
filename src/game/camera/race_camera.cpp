@@ -493,7 +493,13 @@ void RaceView(RaceCamera& camera, uint8_t position, const CameraWorld& world) { 
         camera.inCarSound = 1;
         return;
     }
-    if (position > 2) throw std::out_of_range("race camera: camera position out of range");
+    if (position == 3) { // Hood (PC extension, not in the original): above the windshield header, over the hood
+        Translate(camera.view, 0, kHoodEyeUp, kHoodEyeBack);
+        if (camera.lookBack) RotateY(camera.view, 0x800); // look back 180 degrees about the car's vertical axis, like Driver
+        Rotate(camera.view, 0, kHoodPitch, 0);            // then the downward tilt (kept when looking back)
+        return;
+    }
+    if (position > 3) throw std::out_of_range("race camera: camera position out of range");
     const int32_t x = camera.view.t[0], y = camera.view.t[1], z = camera.view.t[2];
     int32_t yaw = int32_t(camera.angles[0]) - car.viewYawOffset;
     int32_t pitch = int32_t(camera.angles[1]) + car.viewPitchOffset;
