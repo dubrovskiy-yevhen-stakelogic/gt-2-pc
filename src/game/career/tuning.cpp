@@ -241,7 +241,7 @@ uint32_t NextRacingBody(const TuneSheet& s, int16_t& racingBody) { // 0x80017530
 
 int32_t FitPart(GarageBlock& g, int32_t index, int32_t partKind, uint32_t paint, TuneSheet& sheet, int16_t racingBody, const CareerData& d,
                 BuildScratch scratch) { // 0x80017D6C
-    GarageCar& car = g.cars[index];
+    GarageCar& car = gt2::career::GarageCarAt(g, index);
     if (!PartOwned(car, partKind)) return -4;
     if (PartRow(d.tables, partKind, car.carId) < 0) return -8;
     if (partKind == 0x22) {
@@ -262,20 +262,20 @@ int32_t FitPart(GarageBlock& g, int32_t index, int32_t partKind, uint32_t paint,
 
 int32_t FitPartToCar(GarageBlock& g, int32_t index, int32_t partKind, uint32_t paint, int16_t racingBody, const CareerData& d, BuildScratch scratch) {
     auto sheet = std::make_unique<TuneSheet>();
-    LoadCarSheet(*sheet, g.cars[index], d.tables);
+    LoadCarSheet(*sheet, gt2::career::GarageCarAt(g, index), d.tables);
     return FitPart(g, index, partKind, paint, *sheet, racingBody, d, scratch);
 }
 
 void PrepareRaceTyres(GarageBlock& g, int32_t index, bool dirtEvent, TuneSheet& sheet, const CareerData& d, BuildScratch scratch) { // 0x80018004
-    LoadCarSheet(sheet, g.cars[index], d.tables);
-    if (dirtEvent && PartOwned(g.cars[index], 0x2D)) {
+    LoadCarSheet(sheet, gt2::career::GarageCarAt(g, index), d.tables);
+    if (dirtEvent && PartOwned(gt2::career::GarageCarAt(g, index), 0x2D)) {
         FitPart(g, index, 0x2D, 0, sheet, 0, d, scratch); // 0x80017D6C(index, 45, 0, 0): paint / body unused for tyres
         return;
     }
     if (sheet.stage[kTuneTyresFront] == 7 || sheet.stage[kTuneTyresRear] == 7) {
         SetTuneStage(sheet, kTuneTyresFront, 0, d);
         SetTuneStage(sheet, kTuneTyresRear, 0, d);
-        StoreCarSheet(g.cars[index], sheet, d.tables, scratch);
+        StoreCarSheet(gt2::career::GarageCarAt(g, index), sheet, d.tables, scratch);
     }
 }
 
@@ -293,13 +293,13 @@ int32_t BuyWheels(GarageBlock& g, int32_t index, uint32_t wheelId, int32_t price
     const int32_t row = SearchRowById(d.tables, kCarProfileTable, wheelId); // 0x80021B0C
     if (row < 0) throw std::logic_error("0x80018100: wheel id not in table 29 (the original indexes the table with -1)");
     SetWheelRow(sheet, row, d.tables);
-    StoreCarSheet(g.cars[index], sheet, d.tables, scratch);
+    StoreCarSheet(gt2::career::GarageCarAt(g, index), sheet, d.tables, scratch);
     g.money = int32_t(uint32_t(g.money) - uint32_t(price));
     return 1;
 }
 
 int32_t ChangePartStage(GarageBlock& g, int32_t index, int32_t tuneKind, int32_t stage, const CareerData& d, BuildScratch scratch) {
-    GarageCar& car = g.cars[index];
+    GarageCar& car = gt2::career::GarageCarAt(g, index);
     if (stage > 0) {
         const int32_t part = PartKindOfStage(tuneKind, stage);
         if (part < 0 || !PartOwned(car, part)) return -4;
@@ -686,21 +686,21 @@ void CommitSettings(TuneSheet& s, const CarParamTables& t, BuildScratch scratch,
 
 int32_t AdjustSetting(GarageBlock& g, int32_t index, int32_t setting, int32_t entry, int32_t delta, const CareerData& d, BuildScratch scratch) {
     auto sheet = std::make_unique<TuneSheet>();
-    LoadCarSheet(*sheet, g.cars[index], d.tables);
+    LoadCarSheet(*sheet, gt2::career::GarageCarAt(g, index), d.tables);
     SettingValue values[9]{};
     const int32_t count = GetSetting(*sheet, setting, values, d);
     if (count < 1 || entry < 0 || entry >= count) return -1;
     values[entry].value = SliderStep(values[entry].value, values[entry].min, values[entry].max, delta);
     SetSetting(*sheet, setting, values, count, d);
-    StoreSettings(g.cars[index], *sheet, d.tables, scratch);
+    StoreSettings(gt2::career::GarageCarAt(g, index), *sheet, d.tables, scratch);
     return values[entry].value;
 }
 
 void ResetSetting(GarageBlock& g, int32_t index, int32_t setting, const CareerData& d, BuildScratch scratch) {
     auto sheet = std::make_unique<TuneSheet>();
-    LoadCarSheet(*sheet, g.cars[index], d.tables);
+    LoadCarSheet(*sheet, gt2::career::GarageCarAt(g, index), d.tables);
     DefaultSetting(*sheet, setting, d);
-    StoreSettings(g.cars[index], *sheet, d.tables, scratch);
+    StoreSettings(gt2::career::GarageCarAt(g, index), *sheet, d.tables, scratch);
 }
 
 bool HasTurboKit(const TuneSheet& s, bool stockKitCounts) {

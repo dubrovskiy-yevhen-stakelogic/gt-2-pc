@@ -80,7 +80,7 @@ int main(int argc,char** argv) {
             Check(BuyCar(save.state.garage,packed,paint[0],price,data,*sheet,BuildScratch{scratch.data()})==1,prefix+"purchase");
             Check(save.state.garage.count==1 && save.state.garage.money==kMoneyLimit-price,prefix+"money and garage");
             const auto loaded=LoadCareerSaveFile(BuildCareerSaveFile(save));
-            Check(loaded.CrcOk() && std::memcmp(&loaded.state,&save.state,sizeof(CareerState))==0,prefix+"save reload");
+            Check(loaded.CrcOk() && !gt2::career::CareerStatesEqual(loaded.state, save.state)==0,prefix+"save reload");
             auto raceCfg=loaded.state.garage.cars[0].config;
             const auto race=BuildCarParams(vol,data.tables,raceCfg);
             Check(race.weightKg==params.weightKg && race.gearCount==params.gearCount,prefix+"saved race configuration");

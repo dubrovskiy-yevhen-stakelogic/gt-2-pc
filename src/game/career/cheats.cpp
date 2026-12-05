@@ -3,6 +3,7 @@
 #include <cstring>
 #include <filesystem>
 #include <stdexcept>
+#include <set>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -16,13 +17,22 @@ std::vector<size_t> CheatCatalogue(const CareerData& data) {
     return cars;
 }
 void ApplyCheat(CareerSave& candidate, const CareerData* data, Cheat action, size_t carIndex) {
-    if (action == Cheat::GoldLicences) {
+    if (action == Cheat::AddAllCars) {
+        if (!data) throw std::runtime_error("Enter GT Mode first.");
+        if (!gt2::pc::expandedGarage) throw std::runtime_error("Enable Expanded garage first.");
+        std::set<uint32_t> owned;
+        for (int i=0;i<candidate.state.garage.count;++i) owned.insert(GarageCarAt(candidate.state.garage,i).carId);
+        for (size_t index : CheatCatalogue(*data)) {
+            const auto id=data->cars.At(index).carId;
+            if (owned.insert(id).second) ApplyCheat(candidate,data,Cheat::AddCar,index);
+        }
+    } else if (action == Cheat::GoldLicences) {
         for (auto& licence : candidate.state.licences) for (auto& test : licence) test.passed = 4;
     } else if (action == Cheat::MaxCredits) candidate.state.garage.money = kMoneyLimit;
     else {
         if (!data) throw std::runtime_error("Enter GT Mode first.");
         auto& garage = candidate.state.garage;
-        if (garage.count < 0 || garage.count >= kGarageCapacity) throw std::runtime_error("Garage full (100). Sell a car first.");
+        if (garage.count < 0 || garage.count >= GaragePurchaseCapacity()) throw std::runtime_error("Garage full. Enable expanded garage or sell a car first.");
         const auto& car = data->cars.At(carIndex);
         if (car.paintIds.empty() || FirstRowOfCar(data->tables, 30, car.carId) < 0) throw std::runtime_error("No drivable car configuration.");
         TuneSheet sheet{}; std::array<uint8_t, 0x230> scratch{};
@@ -41,7 +51,7 @@ void SaveCheat(const std::string& path, const CareerSave& before, const CareerSa
         if (exists) WriteFileBytes(backup.string(), oldBytes);
         else WriteFileBytes(backup.string(), BuildCareerSaveFile(before));
     }
-    auto bytes = oldBytes.size() == 128 * 1024 ? oldBytes : FormatMemoryCard();
+    auto bytes = oldBytes.size() >= 128 * 1024 ? oldBytes : FormatMemoryCard();
     std::string extension = destination.extension().string();
     for (char& c : extension) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
     if (extension == ".mcd") StoreCareerOnCard(bytes, candidate);
@@ -49,7 +59,7 @@ void SaveCheat(const std::string& path, const CareerSave& before, const CareerSa
     const fs::path temporary(path + ".cheat-tmp");
     WriteFileBytes(temporary.string(), bytes);
     const auto reread = LoadCareer(temporary.string());
-    if (!reread.CrcOk() || std::memcmp(&reread.state, &candidate.state, sizeof(CareerState)) != 0)
+    if (!reread.CrcOk() || !gt2::career::CareerStatesEqual(reread.state, candidate.state))
         throw std::runtime_error("Save verification failed; original retained.");
 #ifdef _WIN32
     if (!MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))

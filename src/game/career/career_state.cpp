@@ -1,6 +1,12 @@
 #include "game/career/career_state.h"
 
 #include <cstdio>
+#include <algorithm>
+#include <filesystem>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include <cstring>
 #include <stdexcept>
 
@@ -118,34 +124,102 @@ void InitNewCareer(CareerState& s, GarageBlock* guestGarage, const NewGameDefaul
 }
 
 CareerState NewCareer(const NewGameDefaults& defaults) {
-    CareerState s;
-    std::memset(&s, 0, sizeof(s)); // the block is BSS (0x8005E73C clears 0x15A5C bytes)
+    CareerState s{};
     InitNewCareer(s, nullptr, defaults);
     return s;
 }
 
 // ---------------------------------------------------------------- save game
 
+namespace {
+constexpr size_t kExtendedStateBytes = kSavedStateSize + GarageOverflow::Bytes();
+constexpr std::array<uint8_t, 8> kGarageMagic = {'G','T','2','G','A','R','0','1'};
+bool HasGarageExtension(const CareerSave& save) {
+    if (!save.state.garage.extraCars.Data()) return save.state.garage.count > kGarageCapacity;
+    const auto extra = std::span(save.state.garage.extraCars.Data(),GarageOverflow::Bytes());
+    return save.state.garage.count > kGarageCapacity || std::any_of(extra.begin(),extra.end(),[](uint8_t b) { return b != 0; });
+}
+std::vector<uint8_t> RetailSaveFile(const CareerSave& save);
+void RestoreGarageExtension(CareerSave& save, std::span<const uint8_t> bytes, size_t offset) {
+    const bool required = save.header.size() >= 0x4c && std::equal(kGarageMagic.begin(),kGarageMagic.end(),save.header.begin()+0x44);
+    if (bytes.size() <= offset) {
+        if (required) throw std::runtime_error("Expanded garage is missing; save retained.");
+        return;
+    }
+    const auto tail = bytes.subspan(offset);
+    if (tail.size() < 8 || !std::equal(kGarageMagic.begin(), kGarageMagic.end(), tail.begin())) {
+        if (required || bytes.size() > offset + 8192) throw std::runtime_error("Unrecognised expanded garage; save retained.");
+        return;
+    }
+    if (tail.size() != 20 + kExtendedStateBytes || Le32(tail.data()+8) != kExtendedStateBytes ||
+        Le32(tail.data()+12) != Crc32(tail.subspan(20)) || Le32(tail.data()+16) != Crc32(BuildGameSaveFile(save.header,std::span(reinterpret_cast<const uint8_t*>(&save.state),kSavedStateSize))))
+        throw std::runtime_error("Expanded garage checksum failed; save retained.");
+    std::memcpy(&save.state, tail.data()+20, kSavedStateSize);
+    for (int i=kGarageCapacity;i<kExpandedGarageCapacity;++i)
+        std::memcpy(&GarageCarAt(save.state.garage,i),tail.data()+20+kSavedStateSize+size_t(i-kGarageCapacity)*sizeof(GarageCar),sizeof(GarageCar));
+    const auto& g = save.state.garage;
+    if (g.count < 0 || g.count > kExpandedGarageCapacity || g.currentCar < -1 || g.currentCar >= g.count)
+        throw std::runtime_error("Expanded garage has invalid indices; save retained.");
+}
+void AppendGarageExtension(std::vector<uint8_t>& bytes, const CareerSave& save) {
+    const auto& g = save.state.garage;
+    if (!HasGarageExtension(save)) return;
+    if (g.count < 0 || g.count > kExpandedGarageCapacity || g.currentCar < -1 || g.currentCar >= g.count)
+        throw std::runtime_error("Cannot save invalid expanded garage.");
+    const uint32_t baseCrc = Crc32(RetailSaveFile(save));
+    const size_t offset = bytes.size();
+    bytes.resize(offset + 20 + kExtendedStateBytes);
+    auto* out = bytes.data()+offset;
+    std::memcpy(out,kGarageMagic.data(),8);
+    PutLe32(out+8,uint32_t(kExtendedStateBytes));
+    std::memcpy(out+20,&save.state,kSavedStateSize);
+    if (g.extraCars.Data()) std::memcpy(out+20+kSavedStateSize,g.extraCars.Data(),GarageOverflow::Bytes());
+    PutLe32(out+12,Crc32(std::span(bytes).subspan(offset+20)));
+    PutLe32(out+16,baseCrc);
+}
+std::vector<uint8_t> RetailSaveFile(const CareerSave& save) {
+    if (save.header.size() != kSaveHeaderSize) throw std::runtime_error("career save: no 0x200-byte header");
+    std::vector<uint8_t> state(kSavedStateSize);
+    std::memcpy(state.data(), &save.state, state.size());
+    const size_t garage = offsetof(CareerState,garage);
+    PutLe16(state.data()+garage,uint16_t(std::min<int>(save.state.garage.count,kGarageCapacity)));
+    if (save.state.garage.currentCar >= kGarageCapacity)
+        PutLe16(state.data()+garage+offsetof(GarageBlock,currentCar),0xffff);
+    auto header = save.header;
+    if (HasGarageExtension(save)) std::copy(kGarageMagic.begin(),kGarageMagic.end(),header.begin()+0x44);
+    else if (std::equal(kGarageMagic.begin(),kGarageMagic.end(),header.begin()+0x44)) std::fill(header.begin()+0x44,header.begin()+0x4c,uint8_t(0));
+    return BuildGameSaveFile(header,state);
+}
+}
+
 CareerSave LoadCareerSaveFile(std::span<const uint8_t> file) {
     const GameSave g = ParseGameSave(file);
     CareerSave s;
     s.header = g.header;
-    std::memcpy(&s.state, g.state.data(), sizeof(CareerState));
+    std::memcpy(&s.state, g.state.data(), kSavedStateSize);
     s.storedCrc = g.storedCrc;
     s.computedCrc = g.computedCrc;
+    RestoreGarageExtension(s,file,kSaveFileSize);
     return s;
 }
 
 CareerSave LoadCareerFromCard(std::span<const uint8_t> card) {
     const std::string& name = ActiveSaveFileIds().game;
     for (const MemoryCardFile& f : ReadMemoryCardFiles(card))
-        if (f.name == name) return LoadCareerSaveFile(f.bytes);
+        if (f.name == name) {
+            const auto parsed = ParseGameSave(f.bytes);
+            CareerSave save;
+            save.header=parsed.header;save.storedCrc=parsed.storedCrc;save.computedCrc=parsed.computedCrc;
+            std::memcpy(&save.state,parsed.state.data(),kSavedStateSize);
+            RestoreGarageExtension(save,card,kCardSize);
+            return save;
+        }
     throw std::runtime_error("no " + name + " on the memory card");
 }
 
 CareerSave LoadCareer(const std::string& path) {
     const std::vector<uint8_t> bytes = ReadFileBytes(path);
-    if (bytes.size() == kCardSize && bytes[0] == 'M' && bytes[1] == 'C') return LoadCareerFromCard(bytes);
+    if (bytes.size() >= kCardSize && bytes[0] == 'M' && bytes[1] == 'C') return LoadCareerFromCard(bytes);
     return LoadCareerSaveFile(bytes);
 }
 
@@ -171,8 +245,9 @@ std::vector<uint8_t> BuildSaveHeader(const GuestImage& exe) {
 }
 
 std::vector<uint8_t> BuildCareerSaveFile(const CareerSave& save) {
-    if (save.header.size() != kSaveHeaderSize) throw std::runtime_error("career save: no 0x200-byte header");
-    return BuildGameSaveFile(save.header, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(&save.state), sizeof(CareerState)));
+    auto bytes = RetailSaveFile(save);
+    AppendGarageExtension(bytes,save);
+    return bytes;
 }
 
 std::vector<uint8_t> FormatMemoryCard() {
@@ -198,8 +273,10 @@ std::vector<uint8_t> FormatMemoryCard() {
 }
 
 void StoreCareerOnCard(std::vector<uint8_t>& card, const CareerSave& save) {
-    if (card.size() != kCardSize || card[0] != 'M' || card[1] != 'C') throw std::runtime_error("not a PS1 memory card image");
-    const std::vector<uint8_t> file = BuildCareerSaveFile(save);
+    if (card.size() < kCardSize || card[0] != 'M' || card[1] != 'C') throw std::runtime_error("not a PS1 memory card image");
+    if (card.size() > kCardSize) (void)LoadCareerFromCard(card);
+    card.resize(kCardSize);
+    const std::vector<uint8_t> file = RetailSaveFile(save);
     const size_t blocks = (file.size() + kBlock - 1) / kBlock; // 4 (0x8006A000)
     const std::string& saveName = ActiveSaveFileIds().game;
     std::vector<size_t> chain;
@@ -238,12 +315,31 @@ void StoreCareerOnCard(std::vector<uint8_t>& card, const CareerSave& save) {
         const size_t at = k * kBlock;
         if (at < file.size()) std::memcpy(dst, file.data() + at, std::min(kBlock, file.size() - at));
     }
+    AppendGarageExtension(card,save);
 }
 
+namespace {
+void WriteCareerAtomically(const std::string& path, const std::vector<uint8_t>& bytes, const CareerSave& save) {
+    namespace fs = std::filesystem;
+    const fs::path dest(path), tmp(path+".save-tmp"), backup(path+".before-expanded-garage.bak");
+    if (!dest.parent_path().empty()) fs::create_directories(dest.parent_path());
+    if (save.state.garage.count > kGarageCapacity && fs::exists(dest) && !fs::exists(backup)) fs::copy_file(dest,backup);
+    WriteFileBytes(tmp.string(),bytes);
+    const auto loaded = LoadCareer(tmp.string());
+    if (!loaded.CrcOk() || !CareerStatesEqual(loaded.state,save.state))
+        throw std::runtime_error("Career verification failed; original retained.");
+#ifdef _WIN32
+    if (!MoveFileExW(tmp.c_str(),dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+        throw std::runtime_error("Cannot replace career; original retained.");
+#else
+    fs::rename(tmp,dest);
+#endif
+}
+}
 void SaveCareer(const std::string& path, const CareerSave& save, std::span<const uint8_t> templateCard) {
     const bool card = path.size() >= 4 && (path.compare(path.size() - 4, 4, ".mcd") == 0 || path.compare(path.size() - 4, 4, ".MCD") == 0);
     if (!card) {
-        WriteFileBytes(path, BuildCareerSaveFile(save));
+        WriteCareerAtomically(path, BuildCareerSaveFile(save),save);
         return;
     }
     std::vector<uint8_t> image;
@@ -256,7 +352,7 @@ void SaveCareer(const std::string& path, const CareerSave& save, std::span<const
         image = FormatMemoryCard();
     }
     StoreCareerOnCard(image, save);
-    WriteFileBytes(path, image);
+    WriteCareerAtomically(path, image,save);
 }
 
 std::vector<uint8_t> ReadFileBytes(const std::string& path) {

@@ -94,7 +94,7 @@ int32_t CheckEntry(const career::CareerData& data, const career::EventMenuData& 
     const career::GarageBlock& g = s.garage;
     if (g.currentCar < 0) return -1;
     auto sheet = std::make_unique<career::TuneSheet>();
-    career::LoadCarSheet(*sheet, g.cars[g.currentCar], data.tables);
+    career::LoadCarSheet(*sheet, gt2::career::GarageCarAt(g, g.currentCar), data.tables);
     return career::EntryCheck(s, g, menu, infos, name, career::EntryCarStateOf(*sheet), message);
 }
 
@@ -216,7 +216,7 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     if (!demo) {
         auto sheet = std::make_unique<TuneSheet>();
         PrepareRaceTyres(g, g.currentCar, plan->dirt, *sheet, data, BuildScratch{plan->scratch.data()}); // 0x80018004
-        const career::GarageCar& player = g.cars[g.currentCar];
+        const career::GarageCar& player = gt2::career::GarageCarAt(g, g.currentCar);
         plan->grid[0].carId = player.modelId; // 0x80011000: the player's car in slot 0
         plan->grid[0].paint = char(player.paint);
         plan->grid[0].config = player.config;
@@ -1007,7 +1007,7 @@ bool RunMachineTest(const DiscImage& disc, const GtfsVolume& vol, career::Career
     auto sheet = std::make_unique<TuneSheet>();
     std::vector<uint8_t> scratch(0x400, 0);
     MachineTestRace m = PrepareMachineTest(s, data, menu, infos, courses, name, *sheet, scratch.data());
-    career::GarageCar& car = s.garage.cars[s.garage.currentCar];
+    career::GarageCar& car = gt2::career::GarageCarAt(s.garage, s.garage.currentCar);
     // The race overlay's entry 0x80011F64: race block + 0x588 bit 3 = the garage car's + 0x98 bit 14 (a gearbox of fewer than 3 gears).
     if (car.powerFlags & 0x4000) m.raceBlock[0x588] = uint8_t(m.raceBlock[0x588] | 8);
     std::printf("machine test %s (sub-mode %d): course %s, car %s, tag \"%s\"%s\n", name.c_str(), m.subMode, m.course.c_str(), UnpackCarId(car.modelId).c_str(),
@@ -1210,7 +1210,7 @@ int RunCareerEvent(const DiscImage& disc, const GtfsVolume& vol, const CareerOpt
     using namespace gt2::career;
     const std::vector<uint8_t> inputBytes = ReadFileBytes(co.savePath);
     CareerSave save = LoadCareer(co.savePath);
-    const bool inputIsCard = inputBytes.size() == 128 * 1024 && inputBytes[0] == 'M' && inputBytes[1] == 'C';
+    const bool inputIsCard = inputBytes.size() >= 128 * 1024 && inputBytes[0] == 'M' && inputBytes[1] == 'C';
     std::printf("career %s: CRC %08X (%s); %s\n", co.savePath.c_str(), save.storedCrc, save.CrcOk() ? "ok" : "MISMATCH", DescribeCareer(save.state).c_str());
     { // round trip of the unchanged career: the same bytes as read
         std::vector<uint8_t> again;
@@ -1243,7 +1243,7 @@ int RunCareerEvent(const DiscImage& disc, const GtfsVolume& vol, const CareerOpt
     if (!co.saveOut.empty()) {
         SaveCareer(co.saveOut, save, inputIsCard ? std::span<const uint8_t>(inputBytes) : std::span<const uint8_t>());
         const CareerSave reread = LoadCareer(co.saveOut);
-        const bool same = std::memcmp(&reread.state, &save.state, sizeof(CareerState)) == 0;
+        const bool same = gt2::career::CareerStatesEqual(reread.state, save.state);
         std::printf("saved %s: CRC %08X (%s), reloaded state %s\n", co.saveOut.c_str(), reread.storedCrc, reread.CrcOk() ? "ok" : "MISMATCH", same ? "identical" : "DIFFERS");
         if (!same || !reread.CrcOk()) return 1;
     }
@@ -1561,7 +1561,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
     }
     std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed);
     ctx.view.ghostOption = s.options[0xB4]; // career + 0xB5 (0x801C9995): the ghost look of a dirt event's opponent
-    career::GarageCar& car = s.garage.cars[s.garage.currentCar];
+    career::GarageCar& car = gt2::career::GarageCarAt(s.garage, s.garage.currentCar);
     std::array<uint8_t, 0x10> eventTail{};
     {
         const EventInfoTable infos = BuildEventInfos(data, menu);

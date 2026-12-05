@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
         const auto original = ReadFileBytes(path);
         SaveCheat(path, before, candidate);
         auto check = LoadCareer(path);
-        Check(check.CrcOk() && std::memcmp(&check.state, &candidate.state, sizeof(CareerState)) == 0, "cheat save reload and CRC");
+        Check(check.CrcOk() && gt2::career::CareerStatesEqual(check.state, candidate.state), "cheat save reload and CRC");
         Check(ReadFileBytes(path + ".before-cheats.bak") == original, "backup contains exact original card");
         SaveCheat(path, candidate, candidate);
         Check(ReadFileBytes(path + ".before-cheats.bak") == original, "second action preserves first backup");
@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
             const auto fullBefore = full;
             bool refused = false;
             try { ApplyCheat(full, &data, Cheat::AddCar, catalogue.front()); } catch (const std::exception&) { refused = true; }
-            Check(refused && std::memcmp(&full.state, &fullBefore.state, sizeof(CareerState)) == 0, "full garage refused without mutation");
+            Check(refused && gt2::career::CareerStatesEqual(full.state, fullBefore.state), "full garage refused without mutation");
             std::cout << catalogue.size() << " catalogue cars and garage capacity checked\n";
         }
         return 0;

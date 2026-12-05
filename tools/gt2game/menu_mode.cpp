@@ -121,7 +121,7 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
     std::vector<uint8_t> inputCard;
     if (!options.careerPath.empty()) {
         std::vector<uint8_t> bytes = career::ReadFileBytes(options.careerPath);
-        if (bytes.size() == 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') inputCard = std::move(bytes);
+        if (bytes.size() >= 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') inputCard = std::move(bytes);
     }
     const menu::MenuData data = menu::MenuData::Load(disc, vol);
     const auto newGameDefaults = career::ReadNewGameDefaults(disc);
@@ -227,7 +227,7 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
             const uint32_t page=runtime.PageId();
             const int popup=runtime.PopupMode();
             gt2game::RunCockpitPreview(window,vol,selected.modelId,selected.paintIndex);
-            const bool preserved=std::memcmp(&savedCareer,&save.state,sizeof(savedCareer))==0 &&
+            const bool preserved=career::CareerStatesEqual(savedCareer,save.state) &&
                 runtime.PageId()==page && runtime.PopupMode()==popup &&
                 runtime.CursorState().x==cursor.x && runtime.CursorState().y==cursor.y && runtime.CursorState().item==cursor.item &&
                 runtime.Car().modelId==selected.modelId && runtime.Car().paintIndex==selected.paintIndex &&
@@ -266,7 +266,7 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
             } else {
                 career::SaveCareer(options.saveOut, save, inputCard);
                 const career::CareerSave reread = career::LoadCareer(options.saveOut);
-                const bool same = std::memcmp(&reread.state, &save.state, sizeof(career::CareerState)) == 0;
+                const bool same = gt2::career::CareerStatesEqual(reread.state, save.state);
                 std::printf("menu: F5 - career written to %s: CRC %s, reloaded state %s\n", options.saveOut.c_str(), reread.CrcOk() ? "ok" : "MISMATCH", same ? "identical" : "DIFFERS");
             }
         }
@@ -434,11 +434,11 @@ int RunMenuMode(const DiscImage& disc, const GtfsVolume& vol, const MenuModeOpti
         std::vector<uint8_t> inputCard;
         if (!options.careerPath.empty()) {
             std::vector<uint8_t> bytes = career::ReadFileBytes(options.careerPath);
-            if (bytes.size() == 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') inputCard = std::move(bytes);
+            if (bytes.size() >= 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') inputCard = std::move(bytes);
         }
         career::SaveCareer(options.saveOut, save, inputCard);
         const career::CareerSave reread = career::LoadCareer(options.saveOut);
-        const bool same = std::memcmp(&reread.state, &save.state, sizeof(career::CareerState)) == 0;
+        const bool same = gt2::career::CareerStatesEqual(reread.state, save.state);
         std::printf("career written to %s: CRC %s, reloaded state %s\n", options.saveOut.c_str(), reread.CrcOk() ? "ok" : "MISMATCH", same ? "identical" : "DIFFERS");
     }
     return rc;

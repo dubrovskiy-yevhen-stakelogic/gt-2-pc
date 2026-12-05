@@ -575,6 +575,7 @@ void AddArcadeHeader(MenuOtSlot& textSlot, MenuOtSlot& gradientSlot, const HudFo
 ArcadeMenus::ArcadeMenus(const ArcadeMenuAssets& assets, const ArcadeData& data, const CarInfoDirectory& cars, std::span<const uint8_t> career)
     : a_(assets), data_(data), cars_(cars), career_(career.begin(), career.end()) {
     if (career_.size() < 0x7C9C) throw std::invalid_argument("arcade menus: the career block is shorter than 0x7C9C bytes");
+    LoadNativeGarage();
     const GuestImage& o = a_.data.ovl2;
     vram_ = a_.vram;
     mode_ = PanelList::Read(o, kModeList);
@@ -1070,6 +1071,7 @@ bool ArcadeMenus::ApplyRaceResult(std::span<const uint8_t> raceBlock, int32_t pl
 void ArcadeMenus::SetCareer(std::span<const uint8_t> career) {
     if (career.size() < 0x7C9C) throw std::invalid_argument("arcade menus: the career block is shorter than 0x7C9C bytes");
     career_.assign(career.begin(), career.end());
+    LoadNativeGarage();
 }
 
 void ArcadeMenus::RaceNotAvailable(const std::string& title) {
@@ -1096,6 +1098,7 @@ const ArcadeBattlePage* ArcadeMenus::BattleShown() const {
 std::span<const uint8_t> ArcadeMenus::GarageBlock(int g) const {
     if (g == 0) {
         if (!expandedGarage_.empty()) return expandedGarage_;
+        if (!nativeGarage_.empty()) return nativeGarage_;
         return std::span<const uint8_t>(career_).subspan(kGarageBlock, kGarageStride);
     }
     return guestGarage_;
@@ -1115,6 +1118,7 @@ ArcadeRaceSetup ArcadeMenus::BuildRace(const ArcadeSetupData& d, uint32_t p1, ui
     }
     RebuildGarageEntries(setup, {std::span<uint8_t>(blocks[0]), std::span<uint8_t>(blocks[1])}, *gtData_); // ovl3 0x8001290C
     if (!expandedGarage_.empty()) {expandedGarage_=blocks[0]; SaveExpandedGarage();}
+    else if (!nativeGarage_.empty()) { nativeGarage_=blocks[0]; SyncNativeGarage(); }
     else std::copy(blocks[0].begin(), blocks[0].end(), career_.begin() + std::ptrdiff_t(kGarageBlock));
     guestGarage_ = blocks[1];
     return setup;
@@ -1123,10 +1127,30 @@ ArcadeRaceSetup ArcadeMenus::BuildRace(const ArcadeSetupData& d, uint32_t p1, ui
 std::span<uint8_t> ArcadeMenus::MutableGarageBlock(int g) {
     if (g==0) {
         if (!expandedGarage_.empty()) return expandedGarage_;
+        if (!nativeGarage_.empty()) return nativeGarage_;
         return std::span<uint8_t>(career_).subspan(kGarageBlock,kGarageStride);
     }
     if (g!=1) throw std::out_of_range("Arcade garage number.");
     return guestGarage_;
+}
+void ArcadeMenus::LoadNativeGarage() {
+    nativeGarage_.clear();
+    int16_t count = 0;
+    std::memcpy(&count,career_.data()+kGarageBlock,2);
+    if (count <= career::kGarageCapacity) return;
+    if (count > career::kExpandedGarageCapacity || career_.size() < career::kSavedStateSize+career::GarageOverflow::Bytes())
+        throw std::runtime_error("Expanded career garage is incomplete.");
+    nativeGarage_.resize(4+size_t(count)*sizeof(career::GarageCar));
+    std::memcpy(nativeGarage_.data(),career_.data()+kGarageBlock,4+100*sizeof(career::GarageCar));
+    std::memcpy(nativeGarage_.data()+4+100*sizeof(career::GarageCar),career_.data()+career::kSavedStateSize,
+                size_t(count-100)*sizeof(career::GarageCar));
+}
+void ArcadeMenus::SyncNativeGarage() const {
+    if (nativeGarage_.empty()) return;
+    const int count = ExpandedGarageCount(nativeGarage_);
+    std::memcpy(career_.data()+kGarageBlock,nativeGarage_.data(),4+100*sizeof(career::GarageCar));
+    std::memcpy(career_.data()+career::kSavedStateSize,nativeGarage_.data()+4+100*sizeof(career::GarageCar),
+                size_t(count-100)*sizeof(career::GarageCar));
 }
 void ArcadeMenus::SetExpandedGaragePath(const std::string& path) {
     expandedGaragePath_=path;
@@ -1155,7 +1179,7 @@ std::string ArcadeMenus::AddAllCarsToGarage() {
 void ArcadeMenus::SetCards(const std::array<shell::CardSlot, 2>& slots) { guestLoad_ = std::make_unique<ArcadeGuestLoad>(a_, slots); }
 
 void ArcadeMenus::SetGuestGarage(std::span<const uint8_t> block) {
-    if (block.size() != kGarageStride) throw std::invalid_argument("arcade menus: a guest garage block is 0x4028 bytes");
+    (void)ExpandedGarageCount(block);
     guestGarage_.assign(block.begin(), block.end());
 }
 void ArcadeMenus::SetCourseMovieSource(CourseMovieSource* source) { coursePage_->SetMovieSource(source); }

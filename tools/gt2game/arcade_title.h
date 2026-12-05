@@ -68,7 +68,7 @@ public:
     std::vector<int> sounds; // the menu sound requests of the last Update (0x80060750)
 
     // The session's career block (the arcade menus get it at Start Game and give it back at their exit).
-    std::span<const uint8_t> Career() const { return {reinterpret_cast<const uint8_t*>(&career_), sizeof(career_)}; }
+    std::vector<uint8_t> Career() const { return gt2::career::CareerStateBytes(career_); }
     void SetCareer(std::span<const uint8_t> career);
     // The options of the career for the races (race_view.h RaceViewConfig: volumes, camera, view angle, chase view, the pad
     // block of player 1) and ours (PC SETTINGS: units, trigger pedals, ...).

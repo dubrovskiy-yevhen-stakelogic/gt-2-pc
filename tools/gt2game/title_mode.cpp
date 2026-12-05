@@ -329,8 +329,8 @@ int RunTitleMode(const DiscImage& disc, const GtfsVolume& vol, const TitleModeOp
       if (gt2game::OverlayGt4ModelSet()) {
         std::vector<std::string> priority;
         const auto& garage = save.state.garage;
-        if (garage.currentCar >= 0 && garage.currentCar < garage.count && garage.currentCar < career::kGarageCapacity)
-            priority.push_back(UnpackCarId(garage.cars[garage.currentCar].modelId));
+        if (garage.currentCar >= 0 && garage.currentCar < garage.count && garage.currentCar < career::kExpandedGarageCapacity)
+            priority.push_back(UnpackCarId(career::GarageCarAt(garage,garage.currentCar).modelId));
         gt2::StartModelSetPreload(gt2::gt4ModelSetRoot, gt2::os::DataRoot() / "gt4-preload-recent.txt", priority);
       }
     };

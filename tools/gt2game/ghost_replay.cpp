@@ -21,7 +21,7 @@ namespace gt2game {
 
 std::optional<ReplayPayload> GhostRecordOf(std::span<const uint8_t> bytes, int index) {
     std::vector<uint8_t> file;
-    if (bytes.size() == 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') file = ReadReplayCardFile(bytes);
+    if (bytes.size() >= 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') file = ReadReplayCardFile(bytes);
     else if (bytes.size() >= kReplayDataStart && bytes[0] == 'S' && bytes[1] == 'C') file.assign(bytes.begin(), bytes.end());
     if (file.size() < kReplayDataStart) return std::nullopt;
     const ReplayCardFile f = ReplayCardFile::FromBytes(file);

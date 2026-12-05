@@ -131,13 +131,13 @@ void ConvertGt1Licences(career::CareerState& ours, std::span<const uint8_t> data
 }
 
 int32_t TradeAvailability(const career::CareerState& ours, const career::GarageBlock& other, int row) { // 0x8001EAD8
-    if (ours.garage.count >= career::kGarageCapacity) return 1;
-    return ours.garage.money < other.cars[row].value ? 2 : 0;
+    if (ours.garage.count >= career::GaragePurchaseCapacity()) return 1;
+    return ours.garage.money < career::GarageCarAt(other, row).value ? 2 : 0;
 }
 
 void TradeBuy(career::CareerState& ours, const career::GarageBlock& other, int row) { // 0x8001EB60
-    career::AddPreparedCar(ours.garage, other.cars[row]);
-    ours.garage.money -= other.cars[row].value;
+    career::AddPreparedCar(ours.garage, career::GarageCarAt(other, row));
+    ours.garage.money -= career::GarageCarAt(other, row).value;
 }
 
 
@@ -439,7 +439,7 @@ std::string Credits(uint32_t v) {
 // "%d/% 3d cars" (printf: the count, then 100 in a 3-wide field).
 std::string CarsText(const std::string& format, int count) {
     char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%d/%3d cars", count, 100);
+    std::snprintf(buffer, sizeof buffer, "%d/%3d cars", count, std::max(count, career::GaragePurchaseCapacity()));
     (void)format;
     return buffer;
 }
@@ -483,7 +483,7 @@ int32_t TradeScreen::RowCallback(int command, const MenuListWidget& w, int row, 
 }
 
 void TradeScreen::DrawRow(MenuOtSlot& ot, int row, int x, int y, int alpha, int a) const { // 0x8001EBD4
-    const career::GarageCar& car = other_.garage.cars[row];
+    const career::GarageCar& car = gt2::career::GarageCarAt(other_.garage, row);
     int level = a < 0 ? alpha + 0x80 + a : (alpha * a) >> 7;
     if (level > 0xFF) level = 0xFF;
     const uint32_t colour = uint32_t(level / 2) | uint32_t(level / 2) << 8 | uint32_t(level / 3) << 16 | 0x02000000u;

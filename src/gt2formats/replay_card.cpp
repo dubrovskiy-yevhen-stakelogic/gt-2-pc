@@ -457,7 +457,7 @@ ReplayFile LoadReplayEntry(const ReplayCardFile& file, int index) {
 }
 
 ReplayFile LoadReplay(std::span<const uint8_t> bytes, int index) {
-    if (bytes.size() == 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') {
+    if (bytes.size() >= 128 * 1024 && bytes[0] == 'M' && bytes[1] == 'C') {
         const std::vector<uint8_t> file = ReadReplayCardFile(bytes);
         if (file.empty()) throw std::runtime_error("no " + ActiveSaveFileIds().replay + " on the memory card");
         return LoadReplayEntry(ReplayCardFile::FromBytes(file), index);
@@ -494,7 +494,7 @@ int CardImageFreeBlocks(std::span<const uint8_t> card) {
 }
 
 void StoreReplayCardFile(std::vector<uint8_t>& card, std::span<const uint8_t> file) {
-    if (card.size() != kCardImageSize || card[0] != 'M' || card[1] != 'C') throw std::runtime_error("not a PS1 memory card image");
+    if (card.size() < kCardImageSize || card[0] != 'M' || card[1] != 'C') throw std::runtime_error("not a PS1 memory card image");
     const size_t blocks = (file.size() + kReplayCardBlock - 1) / kReplayCardBlock;
     const std::string& replayName = ActiveSaveFileIds().replay;
     std::vector<size_t> chain;

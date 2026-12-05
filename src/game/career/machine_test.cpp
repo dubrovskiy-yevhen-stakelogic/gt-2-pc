@@ -162,7 +162,7 @@ MachineTestRace PrepareMachineTest(CareerState& s, const CareerData& d, const Ev
     PrepareRaceTyres(g, index, m.dirt, sheet, d, BuildScratch{scratch}); // 0x80018004(index, 0, dirt)
 
     // 0x80011000(block, 0, -1, 3, 0, garage car, 0, index): slot 0 (not cleared: grid -1).
-    const GarageCar& car = g.cars[index];
+    const GarageCar& car = gt2::career::GarageCarAt(g, index);
     uint8_t* slot = b.data() + 0x5C;
     slot[0x8E] = 3;
     slot[0x8F] = 0;
