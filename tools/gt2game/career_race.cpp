@@ -1514,6 +1514,10 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         std::unique_ptr<EventPlan> plan = PrepareEvent(disc, vol, data, menu, s, name, ctx.seed, true);
         RaceData rd;
         BuildEventRace(disc, vol, data, *plan, 0, rd);
+        // Sub-mode 12 runs as a demo race: the GT loop's demo byte (loop + 0 = 1) sends it through the replay run
+        // (state 11 -> 12, task + 0x2E8 = 1), so 0x800A951C is set at 0x8001584C - the trackside cameras (0x800109FC)
+        // and the demo's rules (no result, no race music).
+        rd.constants.flag800A951C = 1;
         RaceOptions ro = ctx.race;
         ro.laps = RaceLaps(*plan, 0);
         ro.aiPlayer = true; // the event's AI demonstrates the race: no player car from the garage

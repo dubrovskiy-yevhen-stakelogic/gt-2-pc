@@ -30,9 +30,9 @@
 // the AI drive the player's car, --seed N fixes the VSync counter of the event picks.
 // Keys (race): Up = throttle, Down = brake, Left/Right = steer, Space = handbrake, R = reverse, Q/A = gear up/down (with
 // --manual), Backspace = back to the grid, C = camera, Esc = quit (a race from the menus: pause menu), Enter = X.
-// The race camera is the original's (game/camera): C = the camera button (Driver -> Chase 1 -> Chase 2), V held = look
-// back; start position / view angle from the options (--camera N, --view-angle N, --look-back override; --old-camera =
-// the former camera, debugging only).
+// The race camera is the original's (game/camera): C = the camera button (Cockpit -> Hood -> Chase 1 -> Chase 2 ->
+// Hidden car), V held = look back; start position / view angle from the options (--camera N, --view-angle N,
+// --look-back override; --old-camera = the former camera, debugging only).
 //
 // STATUS: the driving model is the bit-exact port of the original's car physics (src/game/sim, sim::RaceSim),
 // stepped at the original's 30 Hz independently of the render rate. Everything it consumes comes from the disc:
@@ -371,7 +371,7 @@ int GameMain(int argc, char** argv) {
             else if (a == "--mod-physics-check" && i + 1 < argc) modPhysicsSteps = std::atoi(argv[++i]); // mods.h ModCoursePhysicsCheck
             else if (a == "--attract") options.attractShell = true;
             else if (a == "--generated-atan") options.generatedAtan = true;
-            else if (a == "--camera" && i + 1 < argc) cameraPosition = std::clamp(std::atoi(argv[++i]), 0, 3); // 0 Cockpit, 1 Chase 1, 2 Chase 2, 3 Hidden car
+            else if (a == "--camera" && i + 1 < argc) cameraPosition = std::clamp(std::atoi(argv[++i]), 0, 4); // 0 Cockpit, 1 Hood, 2 Chase 1, 3 Chase 2, 4 Hidden car
             else if (a == "--view-angle" && i + 1 < argc) viewAngle = std::clamp(std::atoi(argv[++i]), 0, 2); // 0 Narrow, 1 Standard, 2 Wide
             else if (a == "--look-back") lookBack = true;   // the look-back button held (screenshots)
             else if (a == "--old-camera") oldCamera = true; // the former chase / bonnet / high camera (debugging only)

@@ -1,5 +1,6 @@
 #pragma once
 #include "../tools/gt2game/cockpit_camera.h"
+#include "game/camera/game_camera.h"
 #include "game/shell/shared_vr_settings.h"
 #include <cmath>
 
@@ -20,6 +21,8 @@ void CockpitCameraChecks(Check check) {
     check(!gt2game::CockpitShown(native, true, false, true, 0), "legacy debug camera keeps its original presentation");
     native.position = 1;
     check(!gt2game::CockpitShown(native, true, false, false, 0), "chase camera does not draw an interior over the scene");
+    native.position = 3;
+    check(!gt2game::CockpitShown(native, true, false, false, 0), "hood camera does not draw an interior over the scene");
     native.position = 0; native.lookBack = 1;
     check(gt2game::CockpitShown(native, true, false, false, 0), "look-back turns inside the same cockpit");
     // Exercise the actual intro state transitions, including the boundary where
@@ -33,7 +36,7 @@ void CockpitCameraChecks(Check check) {
     introWorld.cars = std::span<const gt2::camera::CameraCar>(&introCar, 1);
     introWorld.constants = &cameraConstants;
     introWorld.holdInitial = 180;
-    for (uint8_t position : {uint8_t(0),uint8_t(1),uint8_t(2)}) {
+    for (uint8_t position : {uint8_t(0),uint8_t(1),uint8_t(2),uint8_t(3)}) {
         gt2::camera::RaceCamera introCamera{};
         introCamera.position = position;
         for (uint16_t hold : {uint16_t(180),uint16_t(120),uint16_t(119),uint16_t(60),
@@ -46,6 +49,38 @@ void CockpitCameraChecks(Check check) {
             check(bool(introCamera.hideTarget) == selectedDriver,
                   "the cabin appears on exactly the frame that the original driver view hides the player car");
         }
+    }
+    { // The hood camera (PC extension, position 3): above the windshield header, pitched 15 degrees down.
+        gt2::camera::GameCamera gameCamera;
+        gameCamera.SetPosition(3);
+        check(gameCamera.Camera().position == 3, "the hood view survives the camera position setter");
+        gt2::camera::RaceCamera hood{};
+        hood.position = 3;
+        gt2::camera::UpdateCamera(hood, {}, introWorld);
+        check(hood.view.t[0] == 0 && hood.view.t[1] == gt2::camera::kHoodEyeUp && hood.view.t[2] == gt2::camera::kHoodEyeBack,
+              "the hood eye sits above the windshield header in the car's frame");
+        check(hood.angles[1] > 169 && hood.angles[1] < 173, "the hood view tilts 15 degrees down over the hood");
+        check(!hood.hideTarget && !hood.mirror && !hood.inCarSound && !hood.external,
+              "the hood draws the car body without mirror or in-car sound");
+        gt2::camera::UpdateCamera(hood, {gt2::camera::kButtonLookBack, 0, 0}, introWorld);
+        check(hood.angles[0] > 2046 && hood.angles[0] < 2050, "hood look-back turns 180 degrees about the car's vertical axis");
+        check(hood.angles[1] > 169 && hood.angles[1] < 173, "hood look-back keeps the downward tilt");
+        // The eye rides the fitted shell the renderer draws (the road contact fit lifts it above the simulation pose).
+        const float hoodUp = gt2::camera::kHoodEyeUp / 65536.0f;
+        const float hoodBack = gt2::camera::kHoodEyeBack / 65536.0f;
+        gt2::camera::CameraProjection hoodProjection{};
+        for (int row = 0; row < 3; ++row) hoodProjection.rows[row][row] = 1.0f;
+        float lifted[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,.02f,0,1};
+        gt2game::PlaceHoodEye(hoodProjection, lifted);
+        check(std::abs(hoodProjection.eye[0]) < 1e-5f && std::abs(hoodProjection.eye[1] - (hoodUp + .02f)) < 1e-5f &&
+              std::abs(hoodProjection.eye[2] - hoodBack) < 1e-5f,
+              "the hood eye follows the shell's road contact lift");
+        check(std::abs(hoodProjection.rows[1][3] + hoodUp + .02f) < 1e-5f, "the hood projection translation follows the placed eye");
+        float yawed[16] = {-1,0,0,0, 0,1,0,0, 0,0,-1,0, 2,0,-3,1};
+        gt2game::PlaceHoodEye(hoodProjection, yawed);
+        check(std::abs(hoodProjection.eye[0] - 2.f) < 1e-5f && std::abs(hoodProjection.eye[1] - hoodUp) < 1e-5f &&
+              std::abs(hoodProjection.eye[2] + 3.f + hoodBack) < 1e-5f,
+              "the hood eye sits at the model's hood point whatever the car's attitude");
     }
     gt2::camera::CameraProjection camera{};
     camera.rows[0][0] = 1; camera.rows[1][1] = -1; camera.rows[2][2] = -1;

@@ -533,7 +533,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 o.viewAngle = settings->options.viewAngle;
                 o.replayInfo = settings->options.replayInfo;
             }
-            if (config.cameraPosition >= 0) o.cameraPosition = uint8_t(config.cameraPosition);
+            if (config.cameraPosition >= 0) o.cameraPosition = ObjectPositionOfView(config.cameraPosition, true);
             if (config.viewAngle >= 0) o.viewAngle = uint8_t(config.viewAngle);
             if (o.cameraPosition > 2) o.cameraPosition = 0;
             if (o.viewAngle > 2) o.viewAngle = 1;

@@ -13,8 +13,8 @@ def main():
         ('pc-custom',True,0,'0:type=analog,0:lx=220,0:cross=1','', 'pc_custom_bindings=1\npc_binding_0=3\n'),
         ('touch-only',True,0,'0:type=none','@0 right trigger 1\n@0 left thumbstick 0.7 0\n',''),
         ('release',True,1,pad+',90:lx=128,90:r2p=0','',''),
-        ('hidden-stick',True,0,'0:type=none','','race_view=3\n'),
-        ('hidden-wheel',True,1,'0:type=none','','race_view=3\n')]
+        ('hidden-stick',True,0,'0:type=none','','race_view=4\n'),
+        ('hidden-wheel',True,1,'0:type=none','','race_view=4\n')]
  report={}
  for name,vr,mode,fake,actions,extra in cases:
   dest=out/name;dest.mkdir();s=dest/'settings.txt';s.write_text('frame_rate=original\nframe_cap=60\nvsync=0\nvr_multiview=1\n')
