@@ -11,9 +11,14 @@ def main():
  (out/'wheel-settings.txt').write_text('version 2\noptions 0 0 0 25 10 0\nauto 0 0 0 "" ""\n')
  cases=[('cycle','20:c,40:c,60:c,80:c',[0,1,2,3,4],4),('reload-hidden','',[4],4),
         ('wrap','20:c',[4,0],0),('select-far','20:c,40:c,60:c',[0,1,2,3],3),
-        ('retry-far','20:backspace',[3],3),('reload-far','',[3],3)]
+        ('retry-far','20:backspace',[3],3),('reload-far','',[3],3),
+        ('legacy-driver','20:c',[0,1],1),('legacy-near','20:c',[2,3],3),
+        ('legacy-far','20:c',[3,4],4),('legacy-hidden','20:c',[4,0],0)]
  report=[]
  for name,script,expected,saved in cases:
+  if name.startswith('legacy-'):
+   old_view={'legacy-driver':0,'legacy-near':1,'legacy-far':2,'legacy-hidden':3}[name]
+   overlay.write_text(f'hd_assets=0\ngt4_model_set=0\nrace_view={old_view}\n')
   cmd=[str(a.game.resolve()),str(a.disc.resolve()),'--race','--car','t2vzn','--cars','1','--no-countdown','--no-sound','--no-music',
        '--settings',str(settings),'--card',str(out/'card.mcd'),'--fake-pad','0:type=digital','--shot','90',str(out/(name+'.png'))]
   if script:cmd+=['--script',script]
@@ -25,11 +30,12 @@ def main():
   assert views==expected,(name,views,expected)
   values=dict(x.split('=',1) for x in overlay.read_text().splitlines() if '=' in x)
   assert values.get('race_view')==str(saved),(name,values)
+  assert values.get('race_view_version')=='2',(name,values)
   assert 'cockpit_hidden_car' not in values
   if name=='retry-far':
    positions=re.findall(r'camera: position (\d)',text)
    assert positions and all(x=='2' for x in positions),(name,positions)
   report.append(dict(case=name,views=views,saved=saved))
  (out/'report.json').write_text(json.dumps(report,indent=2))
- print('PASS: five-view cycle, hidden view reload, wrap, chase reload and retry; no separate hidden-view setting')
+ print('PASS: five-view cycle, hidden view reload, wrap, chase reload and retry, legacy view migration')
 if __name__=='__main__':main()

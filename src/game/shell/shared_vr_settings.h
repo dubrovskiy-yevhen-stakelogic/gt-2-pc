@@ -11,7 +11,7 @@
 namespace gt2::shell {
 inline std::string sharedVrSettingsPath;
 inline bool SharedVrKey(const std::string& key) {
-    if(key.starts_with("cockpit_car_height_") || key=="race_view" || key=="race_opponents" || key=="race_opponent_source" || key=="race_simulation_mode" || key.starts_with("vr_") || key.starts_with("pc_binding_") || key=="pc_custom_bindings" || key=="pc_brake_reverse" || key=="pc_steering_stick" || key=="gt4_model_set") return true;
+    if(key.starts_with("cockpit_car_height_") || key=="race_view" || key=="race_view_version" || key=="race_opponents" || key=="race_opponent_source" || key=="race_simulation_mode" || key.starts_with("vr_") || key.starts_with("pc_binding_") || key=="pc_custom_bindings" || key=="pc_brake_reverse" || key=="pc_steering_stick" || key=="gt4_model_set") return true;
     for(const char* name : {"cockpit","cockpit_wheel","cockpit_seat_height","cockpit_seat_back","cockpit_mirror","cockpit_side_mirrors","cockpit_mirror_scale","hd_assets","units","adaptive","rumble","profiler","frame_rate","frame_cap","vsync",
                            "render_scale","render_height","msaa","texture_filter","texture_mapping","scenery_detail","draw_distance",
                            "mirror_draw_distance","car_reflections","modern_car_reflections"})
@@ -26,6 +26,25 @@ inline std::string VrPreferences(const std::string& text) {
         if(eq!=std::string::npos && SharedVrKey(line.substr(0,eq))) out<<line<<'\n';
     }
     return out.str();
+}
+inline std::string MigrateRaceViewPreferences(const std::string& text) {
+    std::istringstream versionInput(text);
+    std::string line;
+    while (std::getline(versionInput, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line == "race_view_version=2") return text;
+    }
+    std::istringstream input(text);
+    std::ostringstream output;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        // The hood view occupies index 1; older chase and hidden views shift by one.
+        if (line.size() == 11 && line.starts_with("race_view=") && line[10] >= '1' && line[10] <= '3')
+            ++line[10];
+        output << line << '\n';
+    }
+    output << "race_view_version=2\n";
+    return output.str();
 }
 inline std::string ReadPreferences(const std::filesystem::path& path) {
     std::ifstream in(path); std::ostringstream out; out<<in.rdbuf(); return out.str();

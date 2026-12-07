@@ -181,7 +181,7 @@ void Save() {
         out << "career_tyre_wear_scale=" << careerTyreWearScale << '\n';
         out << "ai_catch_up=" << int(aiCatchUp) << '\n';
         out << "gt4_model_set=" << int(gt4ModelSet) << '\n';
-        if (raceView >= 0) out << "race_view=" << raceView << '\n';
+        if (raceView >= 0) out << "race_view=" << raceView << "\nrace_view_version=2\n";
         for(const auto& [key,height]:carSeatHeights) out << "cockpit_car_height_" << key << '=' << height << '\n';
         out << "cockpit=" << int(cockpitSettings.enabled) << "\ncockpit_wheel=" << int(cockpitSettings.steeringWheel)
             << "\ncockpit_seat_height=" << cockpitSettings.seatHeightCm << "\ncockpit_seat_back=" << cockpitSettings.seatBackCm
@@ -259,8 +259,8 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::pc::expandedGarage = false;
     gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix::kAuto;
     settingsPath = basePath + ".overlay";
-    std::istringstream in(gt2::shell::ReadPreferences(settingsPath)+"\n"+
-        gt2::shell::VrPreferences(gt2::shell::ReadPreferences(gt2::shell::sharedVrSettingsPath)));
+    std::istringstream in(gt2::shell::MigrateRaceViewPreferences(gt2::shell::ReadPreferences(settingsPath))+"\n"+
+        gt2::shell::VrPreferences(gt2::shell::MigrateRaceViewPreferences(gt2::shell::ReadPreferences(gt2::shell::sharedVrSettingsPath))));
     auto graphics = CurrentGraphics();
     bool courses = false, cars = false;
     std::string line;

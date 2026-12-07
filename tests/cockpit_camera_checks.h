@@ -7,6 +7,24 @@
 template<class Check>
 void CockpitCameraChecks(Check check) {
     check(gt2::shell::VrPreferences("race_view=3\nunlock_cars=1\n")=="race_view=3\n", "last camera view is shared between discs without earned progress");
+    for (int oldView = 0; oldView <= 3; ++oldView) {
+        const auto oldSettings = "race_view=" + std::to_string(oldView) + "\r\nunlock_cars=1\r\n";
+        const auto newSettings = gt2::shell::MigrateRaceViewPreferences(oldSettings);
+        const int newView = oldView == 0 ? 0 : oldView + 1;
+        check(newSettings == "race_view=" + std::to_string(newView) + "\nunlock_cars=1\nrace_view_version=2\n",
+              "legacy camera preferences preserve the selected view");
+        check(gt2::shell::MigrateRaceViewPreferences(newSettings) == newSettings,
+              "camera preference migration is idempotent");
+        check(gt2::shell::VrPreferences(newSettings).find("race_view_version=2") != std::string::npos,
+              "shared camera preferences retain their format version");
+    }
+    check(gt2::shell::MigrateRaceViewPreferences("race_view=1\nrace_view_version=2\n") ==
+          "race_view=1\nrace_view_version=2\n", "the new hood view survives a settings reload");
+    const auto localHood = gt2::shell::MigrateRaceViewPreferences("race_view=1\nrace_view_version=2\n");
+    const auto sharedHidden = gt2::shell::MigrateRaceViewPreferences("race_view=3\n");
+    check(gt2::shell::VrPreferences(localHood + sharedHidden) ==
+          "race_view=1\nrace_view_version=2\nrace_view=4\nrace_view_version=2\n",
+          "each preference source is migrated before shared settings override local settings");
     gt2::camera::RaceCamera native{};
     native.hideTarget = 1;
     check(gt2game::CockpitShown(native, true, false, false, 0), "driver camera selects the cockpit");
