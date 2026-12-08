@@ -101,14 +101,31 @@ WebGlSceneRenderer::WebGlSceneRenderer() {
         postBloomStrength_ = glGetUniformLocation(compositeProgram_, "post.bloomStrength");
         glGenVertexArrays(1, &compositeVao_);
     }
+    // The bloom chain (bloom.frag): the composite's fullscreen triangle with the BloomPass uniforms.
+    {
+        const auto bloomVs = Shader(GL_VERTEX_SHADER, web::compositeVert), bloomFs = Shader(GL_FRAGMENT_SHADER, web::bloomFrag);
+        bloomProgram_ = glCreateProgram();
+        glAttachShader(bloomProgram_, bloomVs); glAttachShader(bloomProgram_, bloomFs);
+        glLinkProgram(bloomProgram_);
+        glDeleteShader(bloomVs); glDeleteShader(bloomFs);
+        GLint ok = 0; glGetProgramiv(bloomProgram_, GL_LINK_STATUS, &ok);
+        if (!ok) { char log[8192]{}; glGetProgramInfoLog(bloomProgram_, sizeof(log), nullptr, log); throw std::runtime_error(log); }
+        glUseProgram(bloomProgram_);
+        glUniform1i(glGetUniformLocation(bloomProgram_, "sceneImage"), 0);
+        glUniform1i(glGetUniformLocation(bloomProgram_, "bloomImage"), 1);
+        bloomTexel_ = glGetUniformLocation(bloomProgram_, "bloomPass.texel");
+        bloomMode_ = glGetUniformLocation(bloomProgram_, "bloomPass.mode");
+        bloomThreshold_ = glGetUniformLocation(bloomProgram_, "bloomPass.threshold");
+    }
     glUseProgram(program_);
     CheckGl("renderer initialization");
 }
 WebGlSceneRenderer::~WebGlSceneRenderer() {
     DestroyTarget(scene_); DestroyTarget(resolve_); DestroyTarget(mirror_);
+    DestroyTarget(bloomA_); DestroyTarget(bloomB_);
     GLuint textures[]{vram_, external_, materials_, pages_, black_}; glDeleteTextures(5, textures);
     glDeleteBuffers(1, &vertices_); glDeleteBuffers(1, &rects_); glDeleteVertexArrays(1, &vao_); glDeleteProgram(program_);
-    glDeleteVertexArrays(1, &compositeVao_); glDeleteProgram(compositeProgram_);
+    glDeleteVertexArrays(1, &compositeVao_); glDeleteProgram(compositeProgram_); glDeleteProgram(bloomProgram_);
 }
 void WebGlSceneRenderer::SetFoveation(int level) {
     if (level) throw std::runtime_error("Foveation requires a VR renderer; WebGL 2 is flat mode.");
@@ -281,20 +298,47 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
             EnsureTarget(resolve_,size,1,true); glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,resolve_.framebuffer);
             glBlitFramebuffer(0,0,size.width,size.height,0,0,size.width,size.height,GL_COLOR_BUFFER_BIT,GL_NEAREST); source=resolve_.framebuffer;
         }
-        if(options_.edgeSmoothing) {
-            // The composite (FXAA + CAS) replaces the blit: clear framebuffer 0 and draw the fullscreen
-            // triangle over it, sampling the resolved scene colour.
+        if(options_.edgeSmoothing || options_.bloom) {
+            // The composite (FXAA + CAS + the bloom glow) replaces the blit: clear framebuffer 0 and draw the
+            // fullscreen triangle over it, sampling the resolved scene colour (and the bloom chain's result).
             glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
+            const GLuint sceneColor=samples_>1 ? resolve_.color : scene_.color;
+            if(options_.bloom) {
+                // The bloom chain (bloom.frag) at half the scene resolution: bright-pass + downsample of the
+                // scene colour into bloomB_, the horizontal Gaussian over it into bloomA_, the vertical pass
+                // back into bloomB_, whose texture the composite samples below.
+                const Size half{std::max(1u,size.width/2),std::max(1u,size.height/2)};
+                const GLuint previousA=bloomA_.color, previousB=bloomB_.color;
+                EnsureTarget(bloomA_,half,1,true); EnsureTarget(bloomB_,half,1,true);
+                // The composite upsamples the half-res glow: linear filtering like the Vulkan sampler,
+                // set once per (re)created target.
+                if(previousA!=bloomA_.color){glBindTexture(GL_TEXTURE_2D,bloomA_.color);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
+                if(previousB!=bloomB_.color){glBindTexture(GL_TEXTURE_2D,bloomB_.color);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
+                glUseProgram(bloomProgram_); glBindVertexArray(compositeVao_);
+                glUniform2f(bloomTexel_,1.0f/float(half.width),1.0f/float(half.height));
+                glUniform1f(bloomThreshold_,0.70f); // the 0.10 soft knee of the bright-pass lives in bloom.frag
+                glViewport(0,0,half.width,half.height);
+                glBindFramebuffer(GL_FRAMEBUFFER,bloomB_.framebuffer);
+                glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,sceneColor);
+                glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,black_);
+                glUniform1f(bloomMode_,0.0f); glDrawArrays(GL_TRIANGLES,0,3);
+                glBindFramebuffer(GL_FRAMEBUFFER,bloomA_.framebuffer);
+                glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,bloomB_.color);
+                glUniform1f(bloomMode_,1.0f); glDrawArrays(GL_TRIANGLES,0,3);
+                glBindFramebuffer(GL_FRAMEBUFFER,bloomB_.framebuffer);
+                glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,bloomA_.color);
+                glUniform1f(bloomMode_,2.0f); glDrawArrays(GL_TRIANGLES,0,3);
+            }
             glBindFramebuffer(GL_FRAMEBUFFER,0);
             glClearColor(clearColor[0],clearColor[1],clearColor[2],1);
             glClear(GL_COLOR_BUFFER_BIT);
             glUseProgram(compositeProgram_); glBindVertexArray(compositeVao_);
-            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,samples_>1 ? resolve_.color : scene_.color);
-            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,black_);
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,sceneColor);
+            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,options_.bloom ? bloomB_.color : black_);
             glUniform2f(postTexel_,1.0f/float(w),1.0f/float(h));
-            glUniform1f(postFxaa_,1.0f);
-            glUniform1f(postSharpen_,(size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
-            glUniform1f(postBloomStrength_,0.0f); // Task 4 fills this
+            glUniform1f(postFxaa_,options_.edgeSmoothing ? 1.0f : 0.0f);
+            glUniform1f(postSharpen_,options_.edgeSmoothing && (size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
+            glUniform1f(postBloomStrength_,options_.bloom ? 0.55f : 0.0f);
             glViewport(0,0,w,h);
             glDrawArrays(GL_TRIANGLES,0,3);
             glUseProgram(program_); glBindVertexArray(vao_);

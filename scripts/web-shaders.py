@@ -19,10 +19,17 @@ def pair(folder, root, names, outputs):
         result += f'inline constexpr char {output}[] = R"GT2SHADER({source})GT2SHADER";\n'
     return result
 
+def frag(folder, root, names, output):
+    source = expand(folder / f'{root}.frag')
+    aliases = '\n'.join(f'#define in{name} gt2{name}' for name in names)
+    source = source.replace('#version 450', '#version 300 es\n#define GT2_WEBGL 1\n' + aliases, 1)
+    return f'inline constexpr char {output}[] = R"GT2SHADER({source})GT2SHADER";\n'
+
 def generate(folder):
     result = '#pragma once\nnamespace gt2view::web {\n'
     result += pair(folder, 'scene', ['Texel', 'Color', 'Page', 'Clut', 'Flags', 'TexelAffine', 'ColorAffine', 'Rect', 'Screen', 'Cache', 'PaintView'], ['vert', 'frag'])
     result += pair(folder, 'composite', ['Uv'], ['compositeVert', 'compositeFrag'])
+    result += frag(folder, 'bloom', ['Uv'], 'bloomFrag')
     return result + '}\n'
 
 if __name__ == '__main__':

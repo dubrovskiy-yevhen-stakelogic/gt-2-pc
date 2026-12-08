@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bloom: soft glow around the brightest lit surfaces ("bloom", on by default).
 - Edge smoothing: FXAA composite with sharpening when the scene is upsampled ("edge_smoothing", on by default).
 - Distance fade: scene geometry fades into the sky colour near the draw distance ("distance_fade", on by default).
 - Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))

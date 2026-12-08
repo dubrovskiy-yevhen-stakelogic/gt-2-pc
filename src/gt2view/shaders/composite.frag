@@ -10,8 +10,9 @@ precision highp sampler2D;
 
 // The composite pass of the edge-smoothing option: console-style FXAA (Rec.709 luma, the sub-pixel blend
 // always on, an edge blend from a 5-step end-of-edge search at the 0.125 luma-gradient threshold), then AMD
-// CAS sharpening when the scene target is upsampled, then the bloom mix. Shared Vulkan/WebGL source: the
-// Post block is push constants in Vulkan and plain uniforms in WebGL (the Push pattern of scene.frag).
+// CAS sharpening when the scene target is upsampled, then the bloom add (the threshold glow of bloom.frag).
+// Shared Vulkan/WebGL source: the Post block is push constants in Vulkan and plain uniforms in WebGL (the
+// Push pattern of scene.frag).
 #ifdef GT2_WEBGL
 struct Post {
 #else
@@ -163,5 +164,7 @@ void main() {
     vec3 sceneColour = SceneColour(inUv);
     if (post.sharpen > 0.0) sceneColour = Sharpen(inUv);
     vec3 bloom = texture(bloomImage, inUv).rgb;
-    outColor = vec4(mix(sceneColour, bloom, post.bloomStrength), 1.0);
+    // The bloom glow adds on top of the scene: post.bloomStrength is 0 when the option is off (the sampler
+    // then binds the 1x1 black), which keeps the frame byte-identical to the effect being disabled.
+    outColor = vec4(sceneColour + bloom * post.bloomStrength, 1.0);
 }

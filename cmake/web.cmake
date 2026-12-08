@@ -9,7 +9,7 @@ add_custom_command(OUTPUT "${GT2_WEB_GENERATED}/web_shaders.h"
     src/gt2view/shaders/scene.frag src/gt2view/shaders/texture_mips.glsl src/gt2view/shaders/authored_glass.glsl
     src/gt2view/shaders/distance_fade.glsl src/gt2view/shaders/paint_clearcoat.glsl
     src/gt2view/shaders/native_model_fragment.glsl src/gt2view/shaders/native_model_vertex.glsl
-    src/gt2view/shaders/composite.vert src/gt2view/shaders/composite.frag
+    src/gt2view/shaders/composite.vert src/gt2view/shaders/composite.frag src/gt2view/shaders/bloom.frag
     src/gt2view/scene_vertex_layout.h VERBATIM)
 add_library(gt2webgl STATIC src/gt2view/webgl_scene_renderer.cpp
   src/gt2view/hd_ui.cpp src/gt2view/hud.cpp src/gt2view/particles.cpp
