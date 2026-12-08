@@ -17,6 +17,17 @@
 
 namespace gt2view {
 
+// The composite pass's push block (the `Post` of shaders/composite.frag): the window's texel size, the FXAA
+// blend switch, the CAS sharpness (0 when the scene target is not upsampled) and the bloom strength (0 until
+// the bloom pass fills it). Mirrors the GLSL std430 layout exactly.
+struct PostParams {
+    float texel[2];
+    float fxaa;
+    float sharpen;
+    float bloomStrength;
+};
+static_assert(sizeof(PostParams) == 20 && sizeof(PostParams) <= 128, "The Post push block mirrors composite.frag");
+
 // Depth: reversed Z (clear 0, GREATER_OR_EQUAL, z_ndc = zNear / distance with an infinite far plane) - projections
 // must put zNear into the clip z row (see ReversedZ in the callers); 2D layers use z = 1 (always in front, later
 // quads over earlier ones).
@@ -340,6 +351,20 @@ private:
     // the MSAA colour, the scene's depth.
     VkExtent2D sceneExtent_{};
     Image sceneColor_, sceneMsaa_, sceneDepth_;
+    // The edge-smoothing composite (composite.frag) replaces the scene -> window blit: its own descriptor set
+    // layout (scene colour + bloom source) and pipeline layout with the Post push block, written lazily when
+    // sceneColor_ is recreated (the BindRearView pattern).
+    VkDescriptorSetLayout compositeSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout compositePipelineLayout_ = VK_NULL_HANDLE;
+    VkPipeline compositePipeline_ = VK_NULL_HANDLE;
+    VkDescriptorSet compositeSet_ = VK_NULL_HANDLE;
+    VkImageView compositeSceneView_ = VK_NULL_HANDLE;
+    Image compositeBlack_; // the 1x1 black bloom source until the bloom pass exists
+    Buffer compositeBlackUpload_;
+    bool compositeBlackPending_ = false;
+    void CreateCompositePipeline();
+    void EnsureCompositeSceneBinding();
+    void UploadCompositeBlack();
     static constexpr VkExtent2D kMirrorExtent{480, 128};
     Image mirrorColor_, mirrorMsaa_, mirrorMsaaDepth_, mirrorDepth_;
     bool mirrorInitialized_ = false, recordMirror_ = false;

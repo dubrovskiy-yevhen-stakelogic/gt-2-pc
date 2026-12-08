@@ -1,0 +1,202 @@
+// Edge smoothing (RenderOptions::edgeSmoothing): the scene -> window blit becomes a composite pass
+// (console-style FXAA plus AMD CAS sharpening when the scene target is upsampled). Offscreen pixel checks
+// pin the untouched option-off path (pure edge pixels), the FXAA blend across a hard vertical boundary with
+// flat regions still exact, CAS never reducing the line's mean luma on the upscale scene, the effect reaching
+// the direct path at scene scale 1.0 / MSAA 1, and the GraphicsSettings mapping. The option off must keep
+// the former output byte-exact.
+#include "offscreen_car_audit.h"
+#include "gt2view/vk_scene_renderer.h"
+#include "gt2game/graphics_options.h"
+#include <cstdio>
+#include <memory>
+
+using namespace gt2view;
+
+namespace {
+int checks = 0;
+void Check(bool value, const char* message) {
+    ++checks;
+    if (!value) throw std::runtime_error(message);
+}
+
+// Column-major screen quad: local x/y in [-1, 1] -> NDC x [xCenter - xHalf, xCenter + xHalf], y [-1, 1],
+// z = w so it sits at the front of the reversed-Z screen band.
+std::array<float, 16> MvpRect(float xHalf, float xCenter) {
+    std::array<float, 16> m{};
+    m[0] = xHalf;
+    m[5] = 1.0f;
+    m[12] = xCenter;
+    m[14] = 1.0f;
+    m[15] = 1.0f;
+    return m;
+}
+
+void Quad(std::vector<SceneVertex>& vertices, const float rgb[3]) {
+    for (const auto& corner : std::array<std::array<float, 2>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
+        SceneVertex vertex{};
+        vertex.pos[0] = corner[0];
+        vertex.pos[1] = corner[1];
+        std::copy_n(rgb, 3, vertex.color);
+        vertices.push_back(vertex);
+    }
+}
+
+// RGBA bytes of one pixel of the 64x64 audit frame.
+struct Pixel { int rgba[4]; };
+Pixel At(const std::vector<uint8_t>& rgba, int x, int y) {
+    const size_t at = (size_t(y) * 64 + size_t(x)) * 4;
+    return {{rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]}};
+}
+
+float Luma(const Pixel& p) {
+    return (0.2126f * p.rgba[0] + 0.7152f * p.rgba[1] + 0.0722f * p.rgba[2]) / 255.0f;
+}
+
+// Pure black or pure white.
+bool Pure(const Pixel& p) {
+    if (p.rgba[3] != 255 || p.rgba[0] != p.rgba[1] || p.rgba[1] != p.rgba[2]) return false;
+    return p.rgba[0] == 0 || p.rgba[0] == 255;
+}
+
+bool White(const Pixel& p) {
+    return p.rgba[0] == 255 && p.rgba[1] == 255 && p.rgba[2] == 255 && p.rgba[3] == 255;
+}
+
+// The intermediate-luma window of the brief: (0.05, 0.95).
+bool Blended(const Pixel& p) {
+    const float luma = Luma(p);
+    return p.rgba[3] == 255 && luma > 0.05f && luma < 0.95f;
+}
+} // namespace
+
+int main() {
+    std::unique_ptr<Device> device;
+    try {
+        device = std::make_unique<Device>();
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "post_filter_checks skipped: %s\n", e.what());
+        return 0; // no Vulkan device on this machine
+    }
+    try {
+        VkContext context(device->existing);
+        VkSceneRenderer renderer(context, VkExtent2D{64, 64}, VK_FORMAT_R8G8B8A8_UNORM);
+        renderer.EnableDecodedTextures(false);
+        renderer.clearColor[0] = 0;
+        renderer.clearColor[1] = 0;
+        renderer.clearColor[2] = 0; // the line scene's black background
+
+        // Edge scene: left half white quad, right half black quad, hard vertical boundary at x = 32.
+        const float white[3] = {1, 1, 1};
+        const float black[3] = {0, 0, 0};
+        std::vector<SceneVertex> vertices;
+        Quad(vertices, white);
+        Quad(vertices, black);
+        renderer.SetVertices(0, vertices);
+        std::vector<DrawItem> edge(2);
+        for (size_t i = 0; i < edge.size(); ++i) {
+            edge[i].firstVertex = uint32_t(i) * 6;
+            edge[i].vertexCount = 6;
+            edge[i].space = kSpaceScreen;
+            edge[i].blend = kBlendOpaque;
+        }
+        {
+            const auto m = MvpRect(1, -1); // NDC [-2, 0]: the left half
+            std::copy(m.begin(), m.end(), edge[0].mvp);
+        }
+        {
+            const auto m = MvpRect(1, 1); // NDC [0, 2]: the right half
+            std::copy(m.begin(), m.end(), edge[1].mvp);
+        }
+
+        RenderOptions options;
+        options.edgeSmoothing = false;
+        renderer.SetOptions(options);
+        renderer.Draw(edge, {}, edge.size());
+        const auto off = renderer.SceneForAudit();
+        int pure = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 31; x <= 33; ++x)
+                pure += Pure(At(off, x, y)) ? 1 : 0;
+        Check(pure == 64 * 3, "edge off keeps every pixel of columns 31..33 pure black or white");
+
+        options.edgeSmoothing = true;
+        renderer.SetOptions(options);
+        renderer.Draw(edge, {}, edge.size());
+        const auto on = renderer.SceneForAudit();
+        int blended = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 30; x <= 34; ++x)
+                blended += Blended(At(on, x, y)) ? 1 : 0;
+        Check(blended >= 3, "FXAA blends across the boundary (intermediate luma in columns 30..34)");
+        int flat = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 2; x <= 8; ++x)
+                flat += White(At(on, x, y)) ? 1 : 0;
+        Check(flat == 64 * 7, "flat white columns 2..8 stay exactly white");
+
+        // Upscale scene: a 2-pixel white vertical line (NDC [-0.0625, 0.0625]) on black at sceneScale 0.5
+        // (32x32 scene into the 64x64 window): CAS sharpening must never reduce the line's mean luma.
+        std::vector<SceneVertex> lineVertices;
+        Quad(lineVertices, white);
+        renderer.SetVertices(12, lineVertices);
+        std::vector<DrawItem> line(1);
+        line[0].firstVertex = 12;
+        line[0].vertexCount = 6;
+        line[0].space = kSpaceScreen;
+        line[0].blend = kBlendOpaque;
+        {
+            const auto m = MvpRect(0.0625f, 0);
+            std::copy(m.begin(), m.end(), line[0].mvp);
+        }
+
+        options = RenderOptions();
+        options.sceneScale = 0.5f;
+        options.edgeSmoothing = false;
+        renderer.SetOptions(options);
+        renderer.Draw(line, {}, line.size());
+        const auto lineOff = renderer.SceneForAudit();
+        options.edgeSmoothing = true;
+        renderer.SetOptions(options);
+        renderer.Draw(line, {}, line.size());
+        const auto lineOn = renderer.SceneForAudit();
+        double meanOff = 0, meanOn = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 30; x <= 33; ++x) { // the line's columns in the window
+                meanOff += Luma(At(lineOff, x, y));
+                meanOn += Luma(At(lineOn, x, y));
+            }
+        Check(meanOn >= meanOff, "CAS sharpening never reduces the line's mean luma when upsampled");
+
+        // The same scene at sceneScale 1.0 / MSAA 1 (the direct path): the blend must reach it.
+        options = RenderOptions();
+        options.edgeSmoothing = false;
+        renderer.SetOptions(options);
+        renderer.Draw(line, {}, line.size());
+        const auto directOff = renderer.SceneForAudit();
+        options.edgeSmoothing = true;
+        renderer.SetOptions(options);
+        renderer.Draw(line, {}, line.size());
+        const auto directOn = renderer.SceneForAudit();
+        int directBlended = 0, directPure = 0;
+        for (int y = 0; y < 64; ++y)
+            for (int x = 29; x <= 35; ++x) {
+                directBlended += Blended(At(directOn, x, y)) ? 1 : 0;
+                directPure += Pure(At(directOff, x, y)) ? 1 : 0;
+            }
+        Check(directPure == 64 * 7, "line off at scene scale 1.0 is pure black or white");
+        Check(directBlended >= 3, "the blend reaches the direct path at scene scale 1.0 / MSAA 1");
+
+        // The settings mapping stays direct.
+        gt2::shell::GraphicsSettings settings;
+        settings.edgeSmoothing = false;
+        Check(gt2game::RenderOptionsOf(settings).edgeSmoothing == settings.edgeSmoothing, "RenderOptionsOf maps edgeSmoothing off");
+        settings.edgeSmoothing = true;
+        Check(gt2game::RenderOptionsOf(settings).edgeSmoothing == settings.edgeSmoothing, "RenderOptionsOf maps edgeSmoothing on");
+
+        std::printf("%d post filter checks passed\n", checks);
+        return 0;
+    } catch (const std::exception& e) {
+        std::printf("FAIL: %s\n", e.what());
+        return 1;
+    }
+}
