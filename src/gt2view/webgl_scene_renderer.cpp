@@ -291,7 +291,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
         const float scale=std::clamp(options_.sceneScale,0.25f,4.0f);
         Size size{uint32_t(std::clamp(int(options_.sceneWidth?options_.sceneWidth:uint32_t(w*scale)),1,maxTexture_)),
                   uint32_t(std::clamp(int(options_.sceneHeight?options_.sceneHeight:uint32_t(h*scale)),1,maxTexture_))};
-        const GLuint previousScene=scene_.color, previousResolve=resolve_.color;
+        const GLuint previousScene=scene_.color;
         EnsureTarget(scene_,size,samples_,false);
         // The composite and the bloom bright-pass sample the scene colour (or its resolve) like the Vulkan
         // sampler: linear, since the NEAREST default magnifies blocky at sceneScale < 1. Set once per
