@@ -106,6 +106,9 @@ struct GraphicsSettings {
     int msaa = 1;                          // multisampling of the 3D scene: 1 (off), 2, 4, 8
     bool smoothTextures = false;           // false: the PS1's nearest texel; true: CLUT-aware bilinear
     bool affine = false;                   // true: the PS1's screen-linear texture mapping; false: perspective-correct
+    bool distanceFade = true;              // presentation only; off in Vanilla()/LowSpec()
+    bool edgeSmoothing = true;             // presentation only; off in Vanilla()/LowSpec()
+    bool bloom = true;                     // presentation only; off in Vanilla()/LowSpec()
     bool modernCarReflections = false; // opt-in cube reflections for original GT2 bodies
     bool carReflections = true;        // false: no car reflections at all (Off); true: Original or Modern
     bool maxDetail = false;                // every scenery instance at LOD 0 without the distance cut-off
@@ -117,6 +120,9 @@ struct GraphicsSettings {
     static GraphicsSettings Vanilla() {
         GraphicsSettings g;
         g.frameRate = kFrameRateOriginal;
+        g.distanceFade = false;
+        g.edgeSmoothing = false;
+        g.bloom = false;
         return g;
     }
     static GraphicsSettings Modern() {
@@ -144,6 +150,9 @@ struct GraphicsSettings {
         g.carReflections = false;
         g.maxDetail = false;
         g.drawDistance = 0;
+        g.distanceFade = false;
+        g.edgeSmoothing = false;
+        g.bloom = false;
         return g;
     }
     bool operator==(const GraphicsSettings&) const = default;

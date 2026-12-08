@@ -79,7 +79,9 @@ bool ParseGraphicsFlag(int argc, char** argv, int& i, const gt2::shell::Graphics
                                            {"--vsync", "vsync"},                 {"--output-height", "output_height"},   {"--render-scale", "render_scale"},
                                            {"--msaa", "msaa"}, {"--render-height", "render_height"},                   {"--texture-filter", "texture_filter"},
                                            {"--texture-mapping", "texture_mapping"}, {"--draw-distance", "draw_distance"},
-                                           {"--mirror-draw-distance", "mirror_draw_distance"}};
+                                           {"--mirror-draw-distance", "mirror_draw_distance"},
+                                           {"--distance-fade", "distance_fade"}, {"--edge-smoothing", "edge_smoothing"},
+                                           {"--bloom", "bloom"}};
     for (const auto& k : kKeys)
         if (a == k[0]) {
             pin();
@@ -149,6 +151,9 @@ gt2view::RenderOptions RenderOptionsOf(const gt2::shell::GraphicsSettings& s) {
     o.msaa = uint32_t(std::clamp(s.msaa, 1, 8));
     o.smoothTextures = s.smoothTextures;
     o.affine = s.affine;
+    o.distanceFade = s.distanceFade;
+    o.edgeSmoothing = s.edgeSmoothing;
+    o.bloom = s.bloom;
     gt2::modernCarReflections=s.modernCarReflections;
     gt2::carReflections=s.carReflections;
     o.vsync = s.vsync;
