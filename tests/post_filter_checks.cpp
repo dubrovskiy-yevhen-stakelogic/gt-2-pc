@@ -166,6 +166,59 @@ int main() {
                 meanOn += Luma(At(lineOn, x, y));
             }
         Check(meanOn >= meanOff, "CAS sharpening never reduces the line's mean luma when upsampled");
+        std::printf("saturated line profile cols 29..34: off =");
+        for (int x = 29; x <= 34; ++x) std::printf(" %d", At(lineOff, x, 32).rgba[0]);
+        std::printf(", on =");
+        for (int x = 29; x <= 34; ++x) std::printf(" %d", At(lineOn, x, 32).rgba[0]);
+        std::printf("\n");
+
+        // Non-saturated step edge at sceneScale 0.5 (left half rgb(0.25), right half rgb(0.75)): CAS
+        // sharpening must strictly raise the edge contrast. The boundary falls between window columns 31
+        // and 32, so the first interior pixel of each half is column 31 (dark) and column 32 (bright).
+        const float dark[3] = {0.25f, 0.25f, 0.25f};
+        const float bright[3] = {0.75f, 0.75f, 0.75f};
+        std::vector<SceneVertex> stepVertices;
+        Quad(stepVertices, dark);
+        Quad(stepVertices, bright);
+        renderer.SetVertices(18, stepVertices);
+        std::vector<DrawItem> step(2);
+        for (size_t i = 0; i < step.size(); ++i) {
+            step[i].firstVertex = 18 + uint32_t(i) * 6;
+            step[i].vertexCount = 6;
+            step[i].space = kSpaceScreen;
+            step[i].blend = kBlendOpaque;
+        }
+        {
+            const auto m = MvpRect(1, -1);
+            std::copy(m.begin(), m.end(), step[0].mvp);
+        }
+        {
+            const auto m = MvpRect(1, 1);
+            std::copy(m.begin(), m.end(), step[1].mvp);
+        }
+        options = RenderOptions();
+        options.sceneScale = 0.5f;
+        options.edgeSmoothing = false;
+        renderer.SetOptions(options);
+        renderer.Draw(step, {}, step.size());
+        const auto stepOff = renderer.SceneForAudit();
+        options.edgeSmoothing = true;
+        renderer.SetOptions(options);
+        renderer.Draw(step, {}, step.size());
+        const auto stepOn = renderer.SceneForAudit();
+        const int darkOff = At(stepOff, 31, 32).rgba[0], darkOn = At(stepOn, 31, 32).rgba[0];
+        const int brightOff = At(stepOff, 32, 32).rgba[0], brightOn = At(stepOn, 32, 32).rgba[0];
+        std::printf("CAS step scene pixels (byte values; sources: dark 64, bright 191): dark col 31 off=%d on=%d, bright col 32 off=%d on=%d\n",
+                    darkOff, darkOn, brightOff, brightOn);
+        std::printf("CAS step edge profile cols 29..34: off =");
+        for (int x = 29; x <= 34; ++x) std::printf(" %d", At(stepOff, x, 32).rgba[0]);
+        std::printf(", on =");
+        for (int x = 29; x <= 34; ++x) std::printf(" %d", At(stepOn, x, 32).rgba[0]);
+        std::printf("\n");
+        Check(darkOn < darkOff, "CAS darkens the dark side of the upscaled edge");
+        Check(brightOn > brightOff, "CAS brightens the bright side of the upscaled edge");
+        Check(Luma(At(stepOn, 31, 32)) >= 0.25f, "CAS does not overshoot below the dark source value");
+        Check(Luma(At(stepOn, 32, 32)) <= 0.75f, "CAS does not overshoot past the bright source value");
 
         // The same scene at sceneScale 1.0 / MSAA 1 (the direct path): the blend must reach it.
         options = RenderOptions();
