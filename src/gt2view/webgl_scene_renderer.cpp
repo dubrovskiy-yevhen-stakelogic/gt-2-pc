@@ -291,11 +291,21 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
         const float scale=std::clamp(options_.sceneScale,0.25f,4.0f);
         Size size{uint32_t(std::clamp(int(options_.sceneWidth?options_.sceneWidth:uint32_t(w*scale)),1,maxTexture_)),
                   uint32_t(std::clamp(int(options_.sceneHeight?options_.sceneHeight:uint32_t(h*scale)),1,maxTexture_))};
-        EnsureTarget(scene_,size,samples_,false); glBindFramebuffer(GL_FRAMEBUFFER,scene_.framebuffer); BindTextures(false);
+        const GLuint previousScene=scene_.color, previousResolve=resolve_.color;
+        EnsureTarget(scene_,size,samples_,false);
+        // The composite and the bloom bright-pass sample the scene colour (or its resolve) like the Vulkan
+        // sampler: linear, since the NEAREST default magnifies blocky at sceneScale < 1. Set once per
+        // (re)created target (the previousA != bloomA_.color pattern of the bloom targets below); the filter
+        // state outlives option toggles, and the blit path passes its own filter so it is unaffected.
+        if(samples_==1&&previousScene!=scene_.color){glBindTexture(GL_TEXTURE_2D,scene_.color);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
+        glBindFramebuffer(GL_FRAMEBUFFER,scene_.framebuffer); BindTextures(false);
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); DrawItems(items,0,sceneItems,sceneItems,size,false);
         GLuint source=scene_.framebuffer;
         if(samples_>1) {
-            EnsureTarget(resolve_,size,1,true); glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,resolve_.framebuffer);
+            const GLuint previousResolve=resolve_.color;
+            EnsureTarget(resolve_,size,1,true);
+            if(previousResolve!=resolve_.color){glBindTexture(GL_TEXTURE_2D,resolve_.color);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
+            glBindFramebuffer(GL_READ_FRAMEBUFFER,scene_.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,resolve_.framebuffer);
             glBlitFramebuffer(0,0,size.width,size.height,0,0,size.width,size.height,GL_COLOR_BUFFER_BIT,GL_NEAREST); source=resolve_.framebuffer;
         }
         if(options_.edgeSmoothing || options_.bloom) {
@@ -335,7 +345,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
             glUseProgram(compositeProgram_); glBindVertexArray(compositeVao_);
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,sceneColor);
             glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,options_.bloom ? bloomB_.color : black_);
-            glUniform2f(postTexel_,1.0f/float(w),1.0f/float(h));
+            glUniform2f(postTexel_,1.0f/float(size.width),1.0f/float(size.height)); // the scene texel, not the window's
             glUniform1f(postFxaa_,options_.edgeSmoothing ? 1.0f : 0.0f);
             glUniform1f(postSharpen_,options_.edgeSmoothing && (size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
             glUniform1f(postBloomStrength_,options_.bloom ? 0.55f : 0.0f);

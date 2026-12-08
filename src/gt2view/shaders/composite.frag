@@ -161,8 +161,7 @@ vec3 Sharpen(vec2 uv) {
 }
 
 void main() {
-    vec3 sceneColour = SceneColour(inUv);
-    if (post.sharpen > 0.0) sceneColour = Sharpen(inUv);
+    vec3 sceneColour = post.sharpen > 0.0 ? Sharpen(inUv) : SceneColour(inUv);
     vec3 bloom = texture(bloomImage, inUv).rgb;
     // The bloom glow adds on top of the scene: post.bloomStrength is 0 when the option is off (the sampler
     // then binds the 1x1 black), which keeps the frame byte-identical to the effect being disabled.

@@ -1,9 +1,9 @@
 // Bloom (RenderOptions::bloom): the scene -> window composite adds the LDR threshold glow of bloom.frag
 // (bright-pass at luma 0.70 with a 0.10 soft knee, half-res separable Gaussian, strength 0.55). Offscreen
 // pixel checks pin the untouched option-off path (exact black outside the source quad), the glow spreading
-// within 12 px of a luma-1.0 quad without ever exceeding the source peak, the threshold being real (a
-// luma-0.25 quad spreads nothing), and the GraphicsSettings mapping. The option off must keep the former
-// output byte-exact.
+// within 12 px of a luma-0.85 quad (below the UNORM ceiling, so an overshoot cannot hide under it) within
+// the analytic knee bound, the threshold being real (a luma-0.25 quad spreads nothing), and the
+// GraphicsSettings mapping. The option off must keep the former output byte-exact.
 #include "offscreen_car_audit.h"
 #include "gt2view/vk_scene_renderer.h"
 #include "gt2game/graphics_options.h"
@@ -77,9 +77,10 @@ int main() {
         renderer.clearColor[2] = 0; // the bloom scenes' black background
 
         // The scene: a full-screen black quad and an 8x8 quad at the centre (NDC [-0.125, 0.125] in both
-        // axes -> pixels 28..35), once at luma 1.0 and once at luma 0.25 (below the 0.70 threshold).
+        // axes -> pixels 28..35), once at luma 0.85 (below the UNORM ceiling) and once at luma 0.25 (below
+        // the 0.70 threshold).
         const float black[3] = {0, 0, 0};
-        const float bright[3] = {1, 1, 1};
+        const float bright[3] = {0.85f, 0.85f, 0.85f};
         const float dim[3] = {0.25f, 0.25f, 0.25f};
         std::vector<SceneVertex> vertices;
         Quad(vertices, black);
@@ -130,8 +131,14 @@ int main() {
                 if (outside(x, y) && !Black(At(off, x, y))) ++offLit;
         Check(offLit == 0, "bloom off keeps every pixel outside the bright quad exactly (0,0,0)");
 
-        // bloom on, luma-1.0 quad: the glow spreads within 12 px outside the silhouette and never exceeds
-        // the quad's own peak luma (no overshoot beyond the source).
+        // bloom on, luma-0.85 quad: the glow spreads within 12 px outside the silhouette and stays within
+        // the analytic bound of bloom.frag's knee math. The bright-pass writes a uniform region's knee
+        // contribution max(luma - (threshold - kKnee), 0.0) -- its rgb * knee / luma premultiply comes out
+        // at exactly the knee for a uniform region -- = 0.85 - (0.70 - 0.10) = 0.25; the Gaussian's kWeights
+        // sum to 1, so the blur never exceeds its source; the composite adds strength * glow = 0.55 * 0.25
+        // = 0.1375 on top of the scene. Outside the silhouette the scene is black, so the glow bound alone
+        // caps the spread; a pixel of the frame is capped by the source peak plus the same bound.
+        const float glowBound = 0.55f * (0.85f - (0.70f - 0.10f)); // 0.1375
         float peak = 0;
         for (int y = 28; y <= 35; ++y)
             for (int x = 28; x <= 35; ++x) peak = std::max(peak, Luma(At(off, x, y)));
@@ -146,9 +153,11 @@ int main() {
                     if (luma > 0) ++spread;
                 }
             }
+        std::printf("bloom peak %.4f, spread max %.4f, frame max %.4f (analytic glow bound %.4f)\n", peak, spreadMax, frameMax, glowBound);
         Check(spread > 0, "the bright quad's glow spreads within 12 px outside its silhouette");
         Check(spreadMax <= peak, "the spread never exceeds the quad's own peak luma");
-        Check(frameMax <= peak, "no pixel overshoots beyond the source peak");
+        Check(spreadMax <= glowBound, "the spread stays within the analytic glow bound (0.1375)");
+        Check(frameMax <= peak + glowBound, "no pixel exceeds the source peak plus the glow (no overshoot past the additive bound)");
 
         // bloom on, luma-0.25 quad (below the 0.70 threshold): outside pixels stay exactly (0,0,0)
         // (the threshold is real, not a generic blur).

@@ -106,7 +106,7 @@ struct GraphicsSettings {
     int msaa = 1;                          // multisampling of the 3D scene: 1 (off), 2, 4, 8
     bool smoothTextures = false;           // false: the PS1's nearest texel; true: CLUT-aware bilinear
     bool affine = false;                   // true: the PS1's screen-linear texture mapping; false: perspective-correct
-    bool distanceFade = true;              // presentation only; off in Vanilla()/LowSpec()
+    bool distanceFade = true;              // presentation only; active when Draw Distance is a metre value; off in Vanilla()/LowSpec()
     bool edgeSmoothing = true;             // presentation only; off in Vanilla()/LowSpec()
     bool bloom = true;                     // presentation only; off in Vanilla()/LowSpec()
     bool modernCarReflections = false; // opt-in cube reflections for original GT2 bodies

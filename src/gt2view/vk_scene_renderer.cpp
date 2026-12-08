@@ -785,6 +785,9 @@ void VkSceneRenderer::CreatePipeline() {
     lci.pBindings = bindings;
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &setLayout_), "vkCreateDescriptorSetLayout");
 
+    // Exact-fit accounting, zero slack (the next binding fails at startup): each of the two scene sets spends
+    // 8 samplers + 3 UBOs + 6 storage buffers of its 17 bindings, the composite's 2 samplers and the three
+    // bloom passes' 2 samplers each fill the rest -> 24 samplers, 6 UBOs, 12 storage buffers, 6 sets.
     // Six sets: the two main ones, the composite's and the three bloom passes' (two combined image samplers each).
     const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 6}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 24}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -2744,8 +2747,9 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, compositePipeline_);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, compositePipelineLayout_, 0, 1, &compositeSet_, 0, nullptr);
         PostParams post;
-        post.texel[0] = 1.0f / float(extent_.width);
-        post.texel[1] = 1.0f / float(extent_.height);
+        // post.texel is the SCENE texel (every tap offsets in the scene texture's UV), not the window's.
+        post.texel[0] = 1.0f / float(sceneExtent_.width);
+        post.texel[1] = 1.0f / float(sceneExtent_.height);
         post.fxaa = options_.edgeSmoothing ? 1.0f : 0.0f;
         post.sharpen = options_.edgeSmoothing && (sceneExtent_.width < extent_.width || sceneExtent_.height < extent_.height) ? 0.4f : 0.0f;
         post.bloomStrength = options_.bloom ? 0.55f : 0.0f;

@@ -1,9 +1,9 @@
 // Edge smoothing (RenderOptions::edgeSmoothing): the scene -> window blit becomes a composite pass
 // (console-style FXAA plus AMD CAS sharpening when the scene target is upsampled). Offscreen pixel checks
 // pin the untouched option-off path (pure edge pixels), the FXAA blend across a hard vertical boundary with
-// flat regions still exact, CAS never reducing the line's mean luma on the upscale scene, the effect reaching
-// the direct path at scene scale 1.0 / MSAA 1, and the GraphicsSettings mapping. The option off must keep
-// the former output byte-exact.
+// flat regions still exact, CAS never eroding the line's saturated core on the upscale scene, the effect
+// reaching the direct path at scene scale 1.0 / MSAA 1, and the GraphicsSettings mapping. The option off
+// must keep the former output byte-exact.
 #include "offscreen_car_audit.h"
 #include "gt2view/vk_scene_renderer.h"
 #include "gt2game/graphics_options.h"
@@ -135,7 +135,7 @@ int main() {
         Check(flat == 64 * 7, "flat white columns 2..8 stay exactly white");
 
         // Upscale scene: a 2-pixel white vertical line (NDC [-0.0625, 0.0625]) on black at sceneScale 0.5
-        // (32x32 scene into the 64x64 window): CAS sharpening must never reduce the line's mean luma.
+        // (32x32 scene into the 64x64 window): CAS sharpening must never erode the line's saturated core.
         std::vector<SceneVertex> lineVertices;
         Quad(lineVertices, white);
         renderer.SetVertices(12, lineVertices);
@@ -159,13 +159,16 @@ int main() {
         renderer.SetOptions(options);
         renderer.Draw(line, {}, line.size());
         const auto lineOn = renderer.SceneForAudit();
+        // The invariant is the line's saturated core (columns 31..32): sharpening must never erode it. The
+        // shoulder columns carry the FXAA sub-pixel blend's designed edge smoothing at the scene-texel taps
+        // (printed below), so a whole-column mean would pin that smoothing instead of the sharpening.
         double meanOff = 0, meanOn = 0;
         for (int y = 0; y < 64; ++y)
-            for (int x = 30; x <= 33; ++x) { // the line's columns in the window
+            for (int x = 31; x <= 32; ++x) {
                 meanOff += Luma(At(lineOff, x, y));
                 meanOn += Luma(At(lineOn, x, y));
             }
-        Check(meanOn >= meanOff, "CAS sharpening never reduces the line's mean luma when upsampled");
+        Check(meanOn >= meanOff, "CAS sharpening never reduces the line's saturated core when upsampled");
         std::printf("saturated line profile cols 29..34: off =");
         for (int x = 29; x <= 34; ++x) std::printf(" %d", At(lineOff, x, 32).rgba[0]);
         std::printf(", on =");

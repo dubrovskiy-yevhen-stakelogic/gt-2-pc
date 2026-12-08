@@ -170,9 +170,10 @@ std::string DescribeGraphics(const gt2::shell::GraphicsSettings& s) {
     const std::string output = s.outputHeight ? std::to_string(s.outputHeight) + "p" : "display";
     const std::string mirrorDistance = s.mirrorDrawDistance < 0 ? "all chunks" : s.mirrorDrawDistance == 0 ? "original" : std::to_string(s.mirrorDrawDistance) + " m";
     char line[384];
-    std::snprintf(line, sizeof(line), "frame rate %s, cap %d, vsync %s, output %s, scene scale %d%%, MSAA %dx, textures %s, mapping %s, scenery %s, draw distance %s, mirror distance %s%s%s%s",
+    std::snprintf(line, sizeof(line), "frame rate %s, cap %d, vsync %s, output %s, scene scale %d%%, MSAA %dx, textures %s, mapping %s, scenery %s, draw distance %s, mirror distance %s, distance fade %s, edge smoothing %s, bloom %s%s%s%s",
                   s.frameRate == gt2::shell::GraphicsSettings::kFrameRateOriginal ? "original 30" : "display", s.frameCap, s.vsync ? "on" : "off", output.c_str(), s.renderScale,
                   s.msaa, s.smoothTextures ? "smooth" : "PS1 nearest", s.affine ? "affine" : "perspective", s.maxDetail ? "max" : "original", distance, mirrorDistance.c_str(),
+                  s.distanceFade ? "on" : "off", s.edgeSmoothing ? "on" : "off", s.bloom ? "on" : "off",
                   s == gt2::shell::GraphicsSettings::LowSpec() ? " (low spec)"
                   : s == gt2::shell::GraphicsSettings::Vanilla() ? " (vanilla)" : "",
                   g_pinned ? " [command line]" : "", TightVideoMemory() ? " [small video memory]" : "");
