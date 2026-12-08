@@ -295,6 +295,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
             glUniform1f(postFxaa_,1.0f);
             glUniform1f(postSharpen_,(size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
             glUniform1f(postBloomStrength_,0.0f); // Task 4 fills this
+            glViewport(0,0,w,h);
             glDrawArrays(GL_TRIANGLES,0,3);
             glUseProgram(program_); glBindVertexArray(vao_);
         } else {
