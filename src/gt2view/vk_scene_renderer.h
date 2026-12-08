@@ -72,6 +72,8 @@ public:
     // The mirror target of the last Draw/DrawStereo (the VR mirror pass uses the
     // same one), for hue and coverage audits.
     std::vector<uint8_t> MirrorForAudit();
+    // The offscreen image of the last Draw (RGBA bytes of the whole frame), for pixel tests.
+    std::vector<uint8_t> SceneForAudit();
     const auto& NativeEnvironmentItemsForAudit() const {return nativeEnvironmentFaces_;}
 
     // If screenshotPath is not empty the presented image is also saved as PNG. items[0, sceneItems) are the scene
@@ -170,6 +172,8 @@ private:
     std::vector<float> rectScratch_;
     std::vector<bool> vramKnown_;
     void WriteBuffer(Buffer& buffer, size_t offset, const void* data, size_t bytes);
+    // The distance fade UBO (fadeBuffer_) from clearColor and options_, once per frame before recording.
+    void UploadSceneFade();
     // Writes `count` vertices of `elementSize` bytes at the virtual index `first` (see vertexRuns_).
     void WriteVertices(Buffer& buffer, uint32_t first, uint32_t count, size_t elementSize, const void* data);
     void FlushFrameUploads(); // caller has waited for the frame fence
@@ -449,6 +453,7 @@ private:
     VkSampler decodedSampler_ = VK_NULL_HANDLE;
     bool decodedInitialized_ = false;
     Buffer viewBuffer_; // the uniform buffer the stereo shader reads (set 0, binding 2)
+    Buffer fadeBuffer_; // the distance fade uniform (set 0, binding 15)
     Buffer nativeVertexBuffer_,nativeMaterialBuffer_;
 
     // Per-vertex UV rectangle of each vertex's triangle (min u, min v, max u, max v; texel units), filled by SetVertices

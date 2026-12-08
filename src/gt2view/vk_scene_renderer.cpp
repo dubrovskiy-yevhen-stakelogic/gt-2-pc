@@ -204,6 +204,8 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     std::memset(externalBuffer_.mapped, 0, static_cast<size_t>(externalBuffer_.size));
     viewBuffer_ = CreateBuffer(sizeof(StereoViews), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT); // the stereo eyes
     std::memset(viewBuffer_.mapped, 0, static_cast<size_t>(viewBuffer_.size));
+    fadeBuffer_ = CreateBuffer(sizeof(SceneFadeUniform), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT); // the distance fade
+    std::memset(fadeBuffer_.mapped, 0, static_cast<size_t>(fadeBuffer_.size));
     nativeVertexBuffer_=CreateBuffer(sizeof(NativeModelVertex),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     nativeMaterialBuffer_=CreateBuffer(sizeof(NativeModelMaterial),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     *static_cast<NativeModelVertex*>(nativeVertexBuffer_.mapped)=NativeModelVertex{};
@@ -281,6 +283,7 @@ VkSceneRenderer::~VkSceneRenderer() {
     DestroyBuffer(textureBuffer_);
     DestroyBuffer(externalBuffer_);
     DestroyBuffer(viewBuffer_);
+    DestroyBuffer(fadeBuffer_);
     DestroyBuffer(nativeVertexBuffer_);DestroyBuffer(nativeMaterialBuffer_);
     DestroyBuffer(readback_);
     DestroyFramebuffers();
@@ -714,8 +717,9 @@ void VkSceneRenderer::DestroySwapchain() {
 
 void VkSceneRenderer::CreatePipeline() {
     // Binding 0: the PS1 VRAM words; binding 1: the external RGBA8 texture store (kExternalTexture); binding 2: the
-    // two eyes of a stereo frame (only scene_stereo.vert reads it, the desktop shaders ignore it).
-    VkDescriptorSetLayoutBinding bindings[16]{};
+    // two eyes of a stereo frame (only scene_stereo.vert reads it, the desktop shaders ignore it); binding 15: the
+    // distance fade uniform (distance_fade.glsl).
+    VkDescriptorSetLayoutBinding bindings[17]{};
     for (uint32_t i = 0; i < 2; i++) {
         bindings[i].binding = i;
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -739,12 +743,13 @@ void VkSceneRenderer::CreatePipeline() {
     bindings[12]={12,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[13]={13,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[14]={14,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
-    lci.bindingCount = 16;
-    bindings[15]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    bindings[15]={15,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    bindings[16]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    lci.bindingCount = 17;
     lci.pBindings = bindings;
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &setLayout_), "vkCreateDescriptorSetLayout");
 
-    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16}};
+    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 6}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 2;
     dpi.poolSizeCount = 3;
@@ -758,7 +763,7 @@ void VkSceneRenderer::CreatePipeline() {
     Check(vkAllocateDescriptorSets(device_, &dai, &mirrorSourceSet_), "vkAllocateDescriptorSets(mirror)");
     const VkDescriptorBufferInfo dbi[3] = {{textureBuffer_.buffer, 0, VK_WHOLE_SIZE}, {externalBuffer_.buffer, 0, std::min(externalBuffer_.size, VkDeviceSize(kExternalBankTexels)*sizeof(uint32_t))},
                                            {viewBuffer_.buffer, 0, VK_WHOLE_SIZE}};
-    VkWriteDescriptorSet writes[16]{};
+    VkWriteDescriptorSet writes[17]{};
     for (uint32_t i = 0; i < 3; i++) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = descSet_;
@@ -794,15 +799,17 @@ void VkSceneRenderer::CreatePipeline() {
     const VkDescriptorBufferInfo externalHigh{externalBuffer_.buffer,
         externalBuffer_.size > bankBytes ? bankBytes : 0,
         externalBuffer_.size > bankBytes ? externalBuffer_.size - bankBytes : externalBuffer_.size};
-    writes[15]=writes[1];writes[15].dstBinding=16;writes[15].pBufferInfo=&externalHigh;
-    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
+    const VkDescriptorBufferInfo fadeInfo{fadeBuffer_.buffer,0,VK_WHOLE_SIZE};
+    writes[15]=writes[2];writes[15].dstBinding=15;writes[15].pBufferInfo=&fadeInfo;
+    writes[16]=writes[1];writes[16].dstBinding=16;writes[16].pBufferInfo=&externalHigh;
+    vkUpdateDescriptorSets(device_, 17, writes, 0, nullptr);
     // The source pass must not bind its own color attachment for sampling.
     for (auto& write : writes) write.dstSet = mirrorSourceSet_;
     writes[6].pImageInfo = &handInfo;
     writes[9].pImageInfo = &studioInfo;
     // Mirror cars keep their native GT4 materials, including the car environment cube.
     writes[12].pImageInfo = &nativeEnvInfo;
-    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device_, 17, writes, 0, nullptr);
 
     VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(FrameParams)};
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -1050,6 +1057,12 @@ void VkSceneRenderer::WriteBuffer(Buffer& buffer, size_t offset, const void* dat
         WaitFrame();
         std::memcpy(static_cast<uint8_t*>(buffer.mapped) + offset, data, bytes);
     }
+}
+
+void VkSceneRenderer::UploadSceneFade() {
+    const SceneFadeUniform fade{{clearColor[0], clearColor[1], clearColor[2], 1.0f},
+                                {options_.distanceFade ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}};
+    WriteBuffer(fadeBuffer_, 0, &fade, sizeof(fade));
 }
 void VkSceneRenderer::WriteVertices(Buffer& buffer, uint32_t first, uint32_t count, size_t elementSize, const void* data) {
     if (!count) return;
@@ -1399,6 +1412,7 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     // reset the command buffer while the prior submission may still use them.
     WaitFrame();
     FlushFrameUploads();
+    UploadSceneFade();
     PrepareFrameTextures(items,sceneItems);
     const bool hasMenuCar = std::any_of(items.begin(), items.end(),
         [](const DrawItem& item) { return item.space == kSpaceMenuCar && item.vertexCount != 0; });
@@ -2231,6 +2245,22 @@ std::vector<uint8_t> VkSceneRenderer::MirrorForAudit() {
     Check(vkQueueSubmit(queue_,1,&submit,fence_),"mirror audit submit");WaitFrame();
     const auto* p=static_cast<const uint8_t*>(readback_.mapped);return {p,p+bytes};
 }
+std::vector<uint8_t> VkSceneRenderer::SceneForAudit() {
+    // The offscreen Draw leaves images_[0] in VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL.
+    WaitFrame();
+    const size_t bytes=size_t(extent_.width)*extent_.height*4;
+    if(readback_.size<bytes){DestroyBuffer(readback_);readback_=CreateBuffer(bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT);}
+    Check(vkResetFences(device_,1,&fence_),"scene audit fence");
+    Check(vkResetCommandBuffer(cmd_,0),"scene audit command");
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};Check(vkBeginCommandBuffer(cmd_,&begin),"scene audit begin");
+    VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={extent_.width,extent_.height,1};
+    vkCmdCopyImageToBuffer(cmd_,images_[0],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback_.buffer,1,&copy);
+    VkMemoryBarrier host{VK_STRUCTURE_TYPE_MEMORY_BARRIER};host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&host,0,nullptr,0,nullptr);
+    Check(vkEndCommandBuffer(cmd_),"scene audit end");VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&cmd_;
+    Check(vkQueueSubmit(queue_,1,&submit,fence_),"scene audit submit");WaitFrame();
+    const auto* p=static_cast<const uint8_t*>(readback_.mapped);return {p,p+bytes};
+}
 void VkSceneRenderer::SetNativeSceneLighting(const NativeSceneLighting& light) {
     WriteBuffer(nativeEnvironmentViews_,3*64+16,&light,sizeof(light));
 }
@@ -2597,6 +2627,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     culling_ = {};
     WaitFrame();
     FlushFrameUploads();
+    UploadSceneFade();
     if (rearViewIsMenuCar_) BindRearView(mirrorColor_.view, false);
     menuCarActive_ = false;
     PrepareFrameTextures(items,sceneItems);

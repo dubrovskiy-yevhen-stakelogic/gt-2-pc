@@ -200,6 +200,14 @@ struct FrameParams {
     std::array<float,4> nativeModelRotation{0,0,0,1};
 };
 static_assert(offsetof(FrameParams, hudClip) == 96 && sizeof(FrameParams) == 128);
+
+// The distance fade UBO (set 0, binding 15; distance_fade.glsl): the sky colour to fade into and the
+// enable flag in params.x. Uploaded every frame from VkSceneRenderer/WebGlSceneRenderer::clearColor.
+struct SceneFadeUniform {
+    float skyColor[4];
+    float params[4];
+};
+static_assert(sizeof(SceneFadeUniform) == 32);
 constexpr uint32_t kOptionSmoothTextures = 1, kOptionAffine = 2, kOptionMipmaps = 8;
 // Mirror cars keep the stock reflection's light but only part of its hue (scene.frag).
 constexpr uint32_t kOptionMirrorStockReflection = 32;

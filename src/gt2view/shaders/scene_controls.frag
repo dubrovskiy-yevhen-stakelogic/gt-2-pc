@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(push_constant) uniform Push {
     mat4 mvp; uint paint; uint brakeLit; uint stpPass; uint options;
     uint space; uint eye; int vertexBias; float farClip; vec4 hudClip;
@@ -23,7 +24,7 @@ vec4 texel(ivec2 t,ivec2 size) {
     uint px=at<33554432u?ext.texels[at]:extHigh.texels[at-33554432u];
     return vec4(float(px&255u),float((px>>8)&255u),float((px>>16)&255u),float(px>>24))/255.;
 }
-void main() {
+void shadeControls() {
     if(pc.farClip>0. && inScreen.z>pc.farClip)discard;
     if(pc.stpPass==3u)discard;
     if((inFlags&65536u)!=0u){outColor=vec4(texture(handAlbedo,inTexel).rgb*inColor,1);return;}
@@ -42,4 +43,11 @@ void main() {
         if(weight>0.)c.rgb=sum/weight;
     }
     outColor=vec4(c.rgb*inColor,1);
+}
+
+#include "distance_fade.glsl"
+
+void main() {
+    shadeControls();
+    outColor.rgb = applyDistanceFade(outColor.rgb, inScreen.z);
 }

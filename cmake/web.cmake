@@ -6,7 +6,8 @@ add_custom_command(OUTPUT "${GT2_WEB_GENERATED}/web_shaders.h"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/web-shaders.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders" "${GT2_WEB_GENERATED}/web_shaders.h"
   DEPENDS scripts/web-shaders.py src/gt2view/shaders/scene.vert
-    src/gt2view/shaders/scene.frag src/gt2view/shaders/texture_mips.glsl src/gt2view/shaders/authored_glass.glsl VERBATIM)
+    src/gt2view/shaders/scene.frag src/gt2view/shaders/texture_mips.glsl src/gt2view/shaders/authored_glass.glsl
+    src/gt2view/shaders/distance_fade.glsl VERBATIM)
 add_library(gt2webgl STATIC src/gt2view/webgl_scene_renderer.cpp
   src/gt2view/hd_ui.cpp src/gt2view/hud.cpp src/gt2view/particles.cpp
   src/gt2view/procedural_cockpit.cpp src/gt2view/glow.cpp src/gt2view/menu_view.cpp

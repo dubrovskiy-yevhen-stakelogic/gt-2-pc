@@ -51,6 +51,8 @@ WebGlSceneRenderer::WebGlSceneRenderer() {
     brake_ = glGetUniformLocation(program_, "pc.brakeLit"); stp_ = glGetUniformLocation(program_, "pc.stpPass");
     optionsUniform_ = glGetUniformLocation(program_, "pc.options");
     farClip_ = glGetUniformLocation(program_, "pc.farClip");
+    fadeSky_ = glGetUniformLocation(program_, "fadeSky");
+    fadeParams_ = glGetUniformLocation(program_, "fadeParams");
     glUniform4f(glGetUniformLocation(program_, "pc.hudClip"), 0, 0, 0, 0);
     glGenVertexArrays(1, &vao_); glBindVertexArray(vao_);
     glGenBuffers(1, &vertices_); glBindBuffer(GL_ARRAY_BUFFER, vertices_);
@@ -235,6 +237,8 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
     if(w<=0 || h<=0) return;
     extent_={uint32_t(w),uint32_t(h)}; sceneItems=std::min(sceneItems,items.size());
     glUseProgram(program_); glBindVertexArray(vao_); PrepareMaterials(items);
+    glUniform4f(fadeSky_,clearColor[0],clearColor[1],clearColor[2],1.0f);
+    glUniform4f(fadeParams_,options_.distanceFade ? 1.0f : 0.0f,0,0,0);
     glClearDepthf(0); glDepthMask(GL_TRUE); glDisable(GL_SCISSOR_TEST); glClearColor(clearColor[0],clearColor[1],clearColor[2],1);
     if(std::any_of(items.begin(),items.end(),[](const auto& d){return d.space==kSpaceMirrorSource;})) {
         EnsureTarget(mirror_,{512,256},1,true); glBindFramebuffer(GL_FRAMEBUFFER,mirror_.framebuffer); BindTextures(true);

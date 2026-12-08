@@ -74,10 +74,13 @@ void shadeModel() {
     } else outColor=vec4(cabinColor(c.rgb*inColor),(inFlags & 32u)!=0u?c.a:1.0);
 #endif
 }
+#include "distance_fade.glsl"
+
 void main() {
     shadeModel();
     if ((pc.options & 256u) != 0u) outColor.a = 1.0;
     if (((pc.options >> 6u) & 3u) >= 2u) outColor.a = 1.0;
+    outColor.rgb = applyDistanceFade(outColor.rgb, inScreen.z);
     // Match the source-provenance diagnostic in the general/cached paths,
     // after native alpha tests and culling have established real coverage.
     if ((inFlags & 128u) != 0u) outColor.rgb = vec3(1,0,1);
