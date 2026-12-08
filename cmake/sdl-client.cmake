@@ -10,6 +10,7 @@ foreach(shader scene.vert scene_environment.vert scene.frag scene_cached.frag sc
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/texture_mips.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_cached_common.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/paint_clearcoat.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/authored_glass.glsl"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/distance_fade.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_model_common.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_vertex.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_fragment.glsl"
