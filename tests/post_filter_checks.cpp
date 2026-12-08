@@ -1,9 +1,10 @@
 // Edge smoothing (RenderOptions::edgeSmoothing): the scene -> window blit becomes a composite pass
 // (console-style FXAA plus AMD CAS sharpening when the scene target is upsampled). Offscreen pixel checks
 // pin the untouched option-off path (pure edge pixels), the FXAA blend across a hard vertical boundary with
-// flat regions still exact, CAS never eroding the line's saturated core on the upscale scene, the effect
-// reaching the direct path at scene scale 1.0 / MSAA 1, and the GraphicsSettings mapping. The option off
-// must keep the former output byte-exact.
+// flat regions still exact, CAS never eroding the line's saturated core on the upscale scene, the composite
+// taps spanning scene texels at scene scale 0.5 (a diagonal staircase's band count), the effect reaching
+// the direct path at scene scale 1.0 / MSAA 1, and the GraphicsSettings mapping. The option off must keep
+// the former output byte-exact.
 #include "offscreen_car_audit.h"
 #include "gt2view/vk_scene_renderer.h"
 #include "gt2game/graphics_options.h"
@@ -19,13 +20,14 @@ void Check(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
 
-// Column-major screen quad: local x/y in [-1, 1] -> NDC x [xCenter - xHalf, xCenter + xHalf], y [-1, 1],
+// Column-major screen quad: local x/y in [-1, 1] -> NDC scaled by xHalf / yHalf around (xCenter, yCenter),
 // z = w so it sits at the front of the reversed-Z screen band.
-std::array<float, 16> MvpRect(float xHalf, float xCenter) {
+std::array<float, 16> MvpRect(float xHalf, float xCenter, float yHalf = 1.0f, float yCenter = 0.0f) {
     std::array<float, 16> m{};
     m[0] = xHalf;
-    m[5] = 1.0f;
+    m[5] = yHalf;
     m[12] = xCenter;
+    m[13] = yCenter;
     m[14] = 1.0f;
     m[15] = 1.0f;
     return m;
@@ -222,6 +224,71 @@ int main() {
         Check(brightOn > brightOff, "CAS brightens the bright side of the upscaled edge");
         Check(Luma(At(stepOn, 31, 32)) >= 0.25f, "CAS does not overshoot below the dark source value");
         Check(Luma(At(stepOn, 32, 32)) <= 0.75f, "CAS does not overshoot past the bright source value");
+
+        // Diagonal staircase scene at sceneScale 0.5: a 1-scene-texel-step diagonal from corner to corner
+        // between rgb(0.25) and rgb(0.75) (unsaturated greys, away from the UNORM ceilings). Smoothing a
+        // staircase along a diagonal is FXAA's defining job; a degenerate FXAA that falls back to the raw
+        // magnification (as the window-space taps did) leaves only the staircase's stepped mix band. The
+        // count of pixels strictly between the two source greys separates the cases by whole pixels.
+        const float stairDark[3] = {0.25f, 0.25f, 0.25f};
+        const float stairBright[3] = {0.75f, 0.75f, 0.75f};
+        std::vector<SceneVertex> stairVertices;
+        Quad(stairVertices, stairDark); // the dark field the staircase cuts into
+        for (int j = 0; j < 32; ++j) Quad(stairVertices, stairBright); // one strip per scene row
+        renderer.SetVertices(32, stairVertices);
+        std::vector<DrawItem> stair(33);
+        for (size_t i = 0; i < stair.size(); ++i) {
+            stair[i].firstVertex = 32 + uint32_t(i) * 6;
+            stair[i].vertexCount = 6;
+            stair[i].space = kSpaceScreen;
+            stair[i].blend = kBlendOpaque;
+        }
+        {
+            const auto m = MvpRect(1, 0); // the dark field
+            std::copy(m.begin(), m.end(), stair[0].mvp);
+        }
+        for (int j = 0; j < 32; ++j) {
+            // Strip j covers the two window rows of scene row j right of the staircase's scene column j
+            // (NDC x [j/16 - 1, 1] = pixels [2j, 64), NDC y the 2-row band [1 - (j+1)/16, 1 - j/16]).
+            const auto m = MvpRect(1.0f - j / 32.0f, j / 32.0f, 1.0f / 32.0f, 1.0f - (2 * j + 1) / 32.0f);
+            std::copy(m.begin(), m.end(), stair[1 + j].mvp);
+        }
+        options = RenderOptions();
+        options.sceneScale = 0.5f;
+        options.edgeSmoothing = false;
+        renderer.SetOptions(options);
+        renderer.Draw(stair, {}, stair.size());
+        const auto stairOff = renderer.SceneForAudit();
+        options.edgeSmoothing = true;
+        renderer.SetOptions(options);
+        renderer.Draw(stair, {}, stair.size());
+        const auto stairOn = renderer.SceneForAudit();
+        int stairDarkByte = 255, stairBrightByte = 0; // the source greys as the frame quantized them
+        for (int y = 0; y < 64; ++y)
+            for (int x = 0; x < 64; ++x) {
+                const int b = At(stairOff, x, y).rgba[0];
+                if (b < stairDarkByte) stairDarkByte = b;
+                if (b > stairBrightByte) stairBrightByte = b;
+            }
+        const auto stairBlend = [](const std::vector<uint8_t>& frame, int lo, int hi) {
+            int count = 0;
+            for (int y = 0; y < 64; ++y)
+                for (int x = 0; x < 64; ++x) {
+                    const int b = At(frame, x, y).rgba[0];
+                    if (b != lo && b != hi) ++count; // the diagonal's transition band: neither source grey
+                }
+            return count;
+        };
+        const int stairFlat = stairBlend(stairOff, stairDarkByte, stairBrightByte);
+        const int stairSmoothed = stairBlend(stairOn, stairDarkByte, stairBrightByte);
+        std::printf("diagonal staircase band pixels at scene scale 0.5: flat magnification = %d, FXAA on = %d (source bytes %d..%d)\n",
+                    stairFlat, stairSmoothed, stairDarkByte, stairBrightByte);
+        // The band count pins the composite's tap geometry: post.texel must be the scene texel. Measured
+        // states on this scene (64x64, band = neither source grey): fixed scene taps + CAS = 497 (this
+        // render), the old window-space taps + CAS = 435 (the tap-geometry regression this pins), FXAA
+        // forced flat + CAS = 494 (the band widening is CAS's overshoot past the greys, not FXAA's blend),
+        // blit magnification = 248 (the raw mix band). The 460 threshold sits ~7% from both tap states.
+        Check(stairSmoothed >= 460, "the composite taps span scene texels at scene scale 0.5 (the diagonal's band stays at the fixed-tap level)");
 
         // The same scene at sceneScale 1.0 / MSAA 1 (the direct path): the blend must reach it.
         options = RenderOptions();
