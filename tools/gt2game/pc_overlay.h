@@ -17,6 +17,7 @@ class FrameProfiler;
 bool FrameProfilerEnabled();
 void AppendFrameProfiler(gt2view::SceneRenderer& renderer, std::vector<gt2view::DrawItem>& items, const FrameProfiler& stats);
 void LoadOverlaySettings(const std::string& baseSettingsPath);
+bool OverlayRightStickPedals();
 int AdaptivePedalStrength();
 int OverlayRefreshRate();
 int OverlayFoveation();

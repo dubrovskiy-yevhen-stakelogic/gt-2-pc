@@ -1368,6 +1368,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     gt2::vr::ApplyControlBindings(merged,padLogicalHeld,window.Pad(),bindings);
                     logicalPressed = padLogicalHeld & ~vrControlsHeld;
                     vrControlsHeld = padLogicalHeld;
+                    if (OverlayRightStickPedals()) gt2::vr::ApplyRightStickPedals(merged, window.Pad());
                     vrBrakeReverse.Apply(merged,race.CarAt(localCar).body.forwardSpeed / 4096.f,!activeOptions.manual && bindings.brakeReverse);
                 }
                 if (!replaying && (!VrMode() || window.SeparateVrInput())) {
@@ -1383,6 +1384,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                         if (keyboardPad.buttons & kPadThrottle) merged.analog &= ~4u;
                         if (keyboardPad.buttons & kPadBrake) merged.analog &= ~8u;
                     }
+                    if (OverlayRightStickPedals()) gt2::vr::ApplyRightStickPedals(merged, window.RacePad());
                     if (window.SeparateVrInput()) {
                         const auto& raw=window.VrPad();
                         LogicalPad touch;

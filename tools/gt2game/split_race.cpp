@@ -671,6 +671,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 merged.steerAxis = pl.U16(input::pad_object::kValues + 0);
                 merged.throttle = pl.U16(input::pad_object::kValues + 4);
                 merged.brake = pl.U16(input::pad_object::kValues + 6);
+                if (!replaying && OverlayRightStickPedals()) gt2::vr::ApplyRightStickPedals(merged, f);
                 if (p == 0) { // player 1's keyboard (the single race's keys) merged at the logical level
                     LogicalPad k = input::KeyboardDrivingPad(kb, [&](int key) { return window.KeyHeld(key); });
                     if (config.drive && !config.shotPath.empty()) k.buttons |= kPadThrottle;

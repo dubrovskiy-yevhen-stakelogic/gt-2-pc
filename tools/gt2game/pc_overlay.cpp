@@ -53,6 +53,7 @@ constexpr gt2view::HudVisibility kDefaultHudVisibility{.gauges = false};
 gt2view::HudVisibility hudVisibility = kDefaultHudVisibility;
 gt2::vr::DrivingSettings drivingSettings;
 gt2::vr::ControlBindings controlBindings;
+bool rightStickPedals = false;
 gt2::vr::ControlBindings desktopBindings = gt2::vr::DesktopBindings();
 gt2::input::KeyboardBindings keyboardBindings;
 bool desktopCustom = false;
@@ -196,6 +197,7 @@ void Save() {
             << "\nvr_wheel_toggle_grip=" << int(drivingSettings.toggleGrip)
             << "\nvr_wheel_height=" << drivingSettings.wheelHeightCm << "\nvr_wheel_distance=" << drivingSettings.wheelDistanceCm
             << "\nvr_wheel_radius=" << drivingSettings.wheelRadiusCm << "\nvr_intro_lower_cm=" << introLowerCm << '\n';
+        out << "pc_right_stick_pedals=" << int(rightStickPedals) << '\n';
         out << "pc_custom_bindings=" << int(desktopCustom) << "\npc_brake_reverse=" << int(desktopBindings.brakeReverse)
             << "\npc_steering_stick=" << desktopBindings.steeringStick << '\n';
         for (size_t i=0;i<desktopBindings.source.size();++i) out << "pc_binding_" << i << '=' << desktopBindings.source[i] << '\n';
@@ -241,7 +243,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     careerTyreWearScale = 0;
     aiCatchUp = true;
     gt4ModelSet = gt2::Gt4ModelSetInstalled();
-    desktopBindings = gt2::vr::DesktopBindings(); desktopCustom = false;
+    desktopBindings = gt2::vr::DesktopBindings(); desktopCustom = false; rightStickPedals = false;
     keyboardBindings = {};
     metricUnits = -1;
     playStationIntro = true;
@@ -299,6 +301,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "cockpit_mirror_scale") cockpitSettings.mirrorScalePercent = std::clamp(std::atoi(value.c_str()), CockpitSettings::kMinMirrorScalePercent, CockpitSettings::kMaxMirrorScalePercent);
         else if (key == "vr_ps1_intro") playStationIntro = value != "0";
         else if (key == "units" && (value == "kmh" || value == "mph")) metricUnits = value == "kmh";
+        else if (key == "pc_right_stick_pedals") rightStickPedals = value == "1";
         else if (key == "pc_custom_bindings") desktopCustom = value == "1";
         else if (key == "pc_brake_reverse") desktopBindings.brakeReverse = value == "1";
         else if (key == "pc_steering_stick") desktopBindings.steeringStick = std::clamp(std::atoi(value.c_str()),0,1);
@@ -377,6 +380,7 @@ bool OverlayMetricUnits(bool fallback) { return metricUnits < 0 ? fallback : met
 int OverlayVrScale() { return vrScale; }
 int OverlayFoveation() { return foveation; }
 int OverlayRefreshRate() { return vrRefresh; }
+bool OverlayRightStickPedals() { return rightStickPedals; }
 int AdaptivePedalStrength() { return adaptive; }
 int OverlayRumbleStrength() { return rumble; }
 
@@ -1281,6 +1285,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 rows.push_back(std::string(gt2::input::kKeyboardActionNames[i]) + ": " + KeyLabel(keyboardBindings.key[size_t(i)]));
             rows.push_back("Reset keyboard defaults"); rows.push_back("Back");
         }
+        if (page == 6) rows.insert(rows.end() - 1, std::string("Right stick: ") + (rightStickPedals ? "Throttle / brake" : "Original"));
 #ifdef _WIN32
         if (page == 6) rows.insert(rows.end() - 1, "Racing wheel / pedals / shifter...");
 #endif
@@ -1548,18 +1553,21 @@ void ShowSettingsMenu(GameWindow& window) {
                     else if (direction) { hudVisibility.*hudSettings[size_t(selected - 1)].member ^= true; status = "Saved. HUD changes apply on resume."; }
                 }
 #ifdef _WIN32
-                else if (page == 6 && accept && selected == (vr ? 6 : 8)) {
+                else if (page == 6 && accept && selected == (vr ? 7 : 9)) {
                     ShowWheelSettings(window);
-                } else if (page == 6 && accept && selected == (vr ? 7 : 9)) { page = 0; selected = 0; }
+                } else if (page == 6 && accept && selected == (vr ? 8 : 10)) { page = 0; selected = 0; }
 #endif
-                else if (page == 6 && !vr) {
+                else if (page == 6 && selected == (vr ? 6 : 8) && direction) {
+                    rightStickPedals = !rightStickPedals;
+                    status = "Saved. Right stick up: throttle; down: brake.";
+                } else if (page == 6 && !vr) {
                     if (selected == 0 && direction) desktopCustom = !desktopCustom;
                     else if (selected == 1 && accept) { page = 7; selected = 0; status = "Driving controls only; menu buttons stay fixed."; continue; }
                     else if (selected == 2 && direction) desktopBindings.steeringStick = 1 - desktopBindings.steeringStick;
                     else if (selected == 3 && direction) adaptive = std::clamp(adaptive + direction * 10, 0, 100);
                     else if (selected == 4 && accept) { page = 14; selected = 0; status = "Driving keys only; menu keys stay fixed."; continue; }
                     else if (selected == 5 && direction) desktopBindings.brakeReverse = !desktopBindings.brakeReverse;
-                    else if (selected == 6 && accept) { desktopCustom = false; desktopBindings = gt2::vr::DesktopBindings(); keyboardBindings = {}; }
+                    else if (selected == 6 && accept) { desktopCustom = false; desktopBindings = gt2::vr::DesktopBindings(); keyboardBindings = {}; rightStickPedals = false; }
                     else if (selected == 7 && direction) { rumble = std::clamp(rumble + direction * 5, 0, 100); window.Input().SetRumbleScale(rumble); }
                     else if (selected == int(rows.size()) - 1 && accept) { page = 0; selected = 0; }
                     status = "Saved. Original game bindings remain available.";
@@ -1568,9 +1576,9 @@ void ShowSettingsMenu(GameWindow& window) {
                     else if (selected==1 && accept) {page=7;selected=0;status="Driving controls only; menu buttons stay fixed.";continue;}
                     else if (selected==2 && direction) controlBindings.brakeReverse = !controlBindings.brakeReverse;
                     else if (selected==3 && direction) controlBindings.steeringStick = 1-controlBindings.steeringStick;
-                    else if (selected==4 && accept) {controlBindings={};drivingSettings={};keyboardBindings={};status="Default controls restored.";}
+                    else if (selected==4 && accept) {controlBindings={};drivingSettings={};keyboardBindings={};rightStickPedals=false;status="Default controls restored.";}
                     else if (selected==5 && direction) {rumble = std::clamp(rumble + direction * 5, 0, 100); window.Input().SetRumbleScale(rumble); status="Saved. Vibration strength.";}
-                    else if (selected==6 && accept) {page=0;selected=0;}
+                    else if (selected==int(rows.size())-1 && accept) {page=0;selected=0;}
                 } else if (page == 7) {
                     if (selected < int(std::size(gt2::vr::controlNames)) && direction) {
                         auto& binding=(vr ? controlBindings : desktopBindings).source[size_t(selected)];
