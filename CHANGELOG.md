@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Effect settings (distance fade, edge smoothing, bloom) now live in the Shift+Q graphics page; the PC SETTINGS page no longer lists them.
 - Bloom: soft glow around the brightest lit surfaces ("bloom", on by default).
 - Edge smoothing: FXAA composite with sharpening when the scene is upsampled ("edge_smoothing", on by default).
 - Distance fade: scene geometry fades into the sky colour near the draw distance ("distance_fade", on by default; active when Draw Distance is a metre value).

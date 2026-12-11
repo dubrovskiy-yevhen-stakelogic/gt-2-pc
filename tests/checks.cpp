@@ -285,7 +285,7 @@ static void CheckPcChanges(const char* discPath) {
     stepping.graphics.mirrorDrawDistance = 0;
     Check(shell::StepPcRow(stepping, 10, 1) && stepping.graphics.mirrorDrawDistance == 500,
           "mirror distance steps independently of the preset and power rows");
-    Check(shell::kPcRowCount == 16 && shell::PcRowOf(stepping, 11).label == std::string("Power Units") && shell::StepPcRow(stepping, 11, 1) && stepping.powerUnits == gt2::PowerUnits::kPs,
+    Check(shell::kPcRowCount == 13 && shell::PcRowOf(stepping, 11).label == std::string("Power Units") && shell::StepPcRow(stepping, 11, 1) && stepping.powerUnits == gt2::PowerUnits::kPs,
           "the Power Units row still steps to PS");
 
     struct CounterStream final : audio::StreamSource {

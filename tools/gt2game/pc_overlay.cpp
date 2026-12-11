@@ -1146,7 +1146,8 @@ gt2::shell::GraphicsSettings CycleGraphicsPreset(gt2::shell::GraphicsSettings g,
 // The port menu's graphics page, top to bottom: the preset first, so one row changes everything. The panel paginates
 // the list, so every option fits on the page instead of a "More graphics" sub-page.
 enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit, kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
-             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxSceneScale, kGfxBack };
+             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxEdgeSmoothing,
+             kGfxBloom, kGfxSceneScale, kGfxBack };
 
 void ShowSettingsMenu(GameWindow& window) {
     const gt2::audio::ScopedMixPause pause;
@@ -1222,6 +1223,9 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Frame presentation: " + std::string(graphics.frameRate ? "Display rate" : "Original"));
             rows.push_back("Scenery detail: " + std::string(graphics.maxDetail ? "Max" : "Original"));
             rows.push_back("Texture mapping: " + std::string(graphics.affine ? "Affine PS1" : "Perspective"));
+            rows.push_back("Distance Fade: " + std::string(graphics.distanceFade ? "ON" : "OFF"));
+            rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
+            rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
             rows.push_back("Back");
@@ -1435,6 +1439,9 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == kGfxPresentation && direction) graphics.frameRate = !graphics.frameRate;
                     if (selected == kGfxScenery && direction) graphics.maxDetail = !graphics.maxDetail;
                     if (selected == kGfxMapping && direction) graphics.affine = !graphics.affine;
+                    if (selected == kGfxDistanceFade) graphics.distanceFade = !graphics.distanceFade;
+                    if (selected == kGfxEdgeSmoothing) graphics.edgeSmoothing = !graphics.edgeSmoothing;
+                    if (selected == kGfxBloom) graphics.bloom = !graphics.bloom;
                     if (vr && selected == kGfxSceneScale && direction) {
                         foveation = (foveation + direction + 4) % 4;
                         window.Renderer().SetFoveation(foveation);

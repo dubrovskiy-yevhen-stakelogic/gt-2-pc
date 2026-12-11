@@ -1,6 +1,6 @@
 // Checks for the three PC graphics toggles (distance fade, edge smoothing, bloom): the GraphicsSettings defaults and
-// presets, the settings.txt Parse / Serialize keys, the SharedVrKey mirror and the PC SETTINGS rows 12..14 with the
-// preset row last (kPcRowCount - 1).
+// presets, the settings.txt Parse / Serialize keys, the SharedVrKey mirror, and the PC SETTINGS page keeping no effect
+// rows (the toggles live in the port menu's graphics page) with the preset row last (kPcRowCount - 1).
 #include "game/shell/shared_vr_settings.h"
 #include "game/shell/title_options.h"
 #include "game/shell/title_screens.h"
@@ -10,7 +10,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 static int checks = 0;
 static void Check(bool value, const char* message) {
@@ -46,29 +45,26 @@ int main() {
         Check(!back.distanceFade && !back.edgeSmoothing && !back.bloom, "round-trip preserves");
         Check(gt2::shell::SharedVrKey("distance_fade") && gt2::shell::SharedVrKey("edge_smoothing") &&
               gt2::shell::SharedVrKey("bloom"), "keys survive the VR settings mirror");
-        // PC SETTINGS rows 12..14 and the preset row at kPcRowCount - 1
+        // The PC SETTINGS page keeps no effect rows (they live in the port menu); the preset row stays last
         gt2::shell::PcSettings pc;
         pc.graphics = GraphicsSettings::Modern(); // all three effects on
-        const gt2::shell::PcRow fade = gt2::shell::PcRowOf(pc, 12);
-        Check(fade.values == std::vector<std::string>({"Off", "On"}) && fade.index == 1, "distance fade row on by default");
-        Check(std::string(fade.label) == "Distance Fade", "distance fade row label");
-        const gt2::shell::PcRow edge = gt2::shell::PcRowOf(pc, 13);
-        const gt2::shell::PcRow bloom = gt2::shell::PcRowOf(pc, 14);
-        Check(edge.values == std::vector<std::string>({"Off", "On"}) &&
-              bloom.values == std::vector<std::string>({"Off", "On"}), "effect rows exist");
-        Check(edge.index == 1 && bloom.index == 1, "effect rows on by default");
-        Check(std::string(edge.label) == "Edge Smoothing" && std::string(bloom.label) == "Bloom", "effect row labels");
-        Check(std::string(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).label) == "Preset", "the preset row is last");
-        gt2::shell::StepPcRow(pc, 12, -1); // index 1 (On) -> 0 (Off); +1 would clamp at the max
-        Check(!pc.graphics.distanceFade, "row steps the field");
-        Check(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).index == 2, "flipping one effect shows Custom");
+        Check(gt2::shell::kPcRowCount == 13, "the PC SETTINGS page keeps no effect rows");
+        for (int row = 0; row < gt2::shell::kPcRowCount - 1; row++) {
+            const std::string label = gt2::shell::PcRowOf(pc, row).label;
+            Check(label != "Distance Fade" && label != "Edge Smoothing" && label != "Bloom", "no effect row on the PC SETTINGS page");
+        }
+        Check(std::string(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).label) == "Preset", "the preset row stays last");
+        gt2::shell::StepPcRow(pc, 6, -1); // Textures: Smooth -> PS1 Nearest
+        Check(!pc.graphics.smoothTextures, "row steps the field");
+        Check(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).index == 2, "flipping one graphics setting shows Custom");
         // The settings.txt writer / reader keeps the toggles across a save round trip.
+        pc.graphics.distanceFade = false;
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt2-graphics-settings-checks";
         std::filesystem::create_directories(dir);
         const std::filesystem::path path = dir / "settings.txt";
         pc.Save(path.string());
         const gt2::shell::PcSettings loaded = gt2::shell::PcSettings::Load(path.string());
-        Check(!loaded.graphics.distanceFade && loaded.graphics.edgeSmoothing && loaded.graphics.bloom,
+        Check(!loaded.graphics.distanceFade && loaded.graphics.edgeSmoothing && loaded.graphics.bloom && !loaded.graphics.smoothTextures,
               "settings.txt keeps the toggles");
         std::filesystem::remove_all(dir);
         std::cout << checks << " graphics settings checks passed\n";

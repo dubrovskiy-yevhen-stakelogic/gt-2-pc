@@ -76,9 +76,6 @@ PcRow PcRowOf(const PcSettings& pc, int row) {
         r.index = IndexOf(kPcDistances, g.mirrorDrawDistance, r.values, "%d m");
         break;
     case 11: r = {"Power Units", {"Auto", "hp", "PS"}, int(pc.powerUnits)}; break;
-    case 12: r = {"Distance Fade", {"Off", "On"}, g.distanceFade ? 1 : 0}; break;
-    case 13: r = {"Edge Smoothing", {"Off", "On"}, g.edgeSmoothing ? 1 : 0}; break;
-    case 14: r = {"Bloom", {"Off", "On"}, g.bloom ? 1 : 0}; break;
     default: {
         const bool lowSpec = g == GraphicsSettings::LowSpec();
         const bool vanilla = g == GraphicsSettings::Vanilla(), modern = g == GraphicsSettings::Modern();
@@ -119,9 +116,6 @@ bool StepPcRow(PcSettings& pc, int row, int step) {
     case 9: g.drawDistance = kPcDistances[index]; break;
     case 10: g.mirrorDrawDistance = kPcDistances[index]; break;
     case 11: pc.powerUnits = gt2::PowerUnits(index); break;
-    case 12: g.distanceFade = index == 1; break;
-    case 13: g.edgeSmoothing = index == 1; break;
-    case 14: g.bloom = index == 1; break;
     default: break;
     }
     return !(before.metric == pc.metric && before.powerUnits == pc.powerUnits && before.graphics == pc.graphics);
