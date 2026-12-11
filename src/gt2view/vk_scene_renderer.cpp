@@ -2345,7 +2345,7 @@ void VkSceneRenderer::RecordBloomPass() {
     BloomPassParams bloom{};
     bloom.texel[0] = 1.0f / float(half.width);
     bloom.texel[1] = 1.0f / float(half.height);
-    bloom.threshold = 0.70f; // the 0.10 soft knee of the bright-pass lives in bloom.frag
+    bloom.threshold = 0.45f; // the 0.10 soft knee of the bright-pass lives in bloom.frag
     VkViewport viewport{0, 0, float(half.width), float(half.height), 0, 1};
     VkRect2D scissor{{0, 0}, half};
     auto drawPass = [&](uint32_t mode, const Image& destination, VkDescriptorSet set) {
@@ -2752,7 +2752,7 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
         post.texel[1] = 1.0f / float(sceneExtent_.height);
         post.fxaa = options_.edgeSmoothing ? 1.0f : 0.0f;
         post.sharpen = options_.edgeSmoothing && (sceneExtent_.width < extent_.width || sceneExtent_.height < extent_.height) ? 0.4f : 0.0f;
-        post.bloomStrength = options_.bloom ? 0.55f : 0.0f;
+        post.bloomStrength = options_.bloom ? 0.85f : 0.0f;
         vkCmdPushConstants(cmd_, compositePipelineLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(post), &post);
         VkViewport viewport{0, 0, float(extent_.width), float(extent_.height), 0, 1};
         VkRect2D scissor{{0, 0}, extent_};

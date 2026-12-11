@@ -326,7 +326,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
                 if(previousB!=bloomB_.color){glBindTexture(GL_TEXTURE_2D,bloomB_.color);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);}
                 glUseProgram(bloomProgram_); glBindVertexArray(compositeVao_);
                 glUniform2f(bloomTexel_,1.0f/float(half.width),1.0f/float(half.height));
-                glUniform1f(bloomThreshold_,0.70f); // the 0.10 soft knee of the bright-pass lives in bloom.frag
+                glUniform1f(bloomThreshold_,0.45f); // the 0.10 soft knee of the bright-pass lives in bloom.frag
                 glViewport(0,0,half.width,half.height);
                 glBindFramebuffer(GL_FRAMEBUFFER,bloomB_.framebuffer);
                 glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,sceneColor);
@@ -348,7 +348,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
             glUniform2f(postTexel_,1.0f/float(size.width),1.0f/float(size.height)); // the scene texel, not the window's
             glUniform1f(postFxaa_,options_.edgeSmoothing ? 1.0f : 0.0f);
             glUniform1f(postSharpen_,options_.edgeSmoothing && (size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
-            glUniform1f(postBloomStrength_,options_.bloom ? 0.55f : 0.0f);
+            glUniform1f(postBloomStrength_,options_.bloom ? 0.85f : 0.0f);
             glViewport(0,0,w,h);
             glDrawArrays(GL_TRIANGLES,0,3);
             glUseProgram(program_); glBindVertexArray(vao_);
