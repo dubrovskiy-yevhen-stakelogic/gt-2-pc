@@ -1517,7 +1517,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             pad.shift = 0;
             steps++;
             stepsSinceListener++;
-            if (raceAudio && listenerValid) raceAudio->Step(race, listener, config.attractShell);
+            if (raceAudio && listenerValid) {
+                // The player's car volume gains: live races only, replays and the attract demo keep the original mix.
+                raceAudio->SetPlayerGainEnabled(!replaying && !config.attractShell && data.constants.flag800A951C == 0);
+                raceAudio->Step(race, listener, config.attractShell);
+            }
             stepMusic();
             if (steps % 30 == 0) PrintTelemetry(race, localCar, steps);
             if (steps % 30 == 0 && window.Pad().type != input::kTypeNone) { // the controller's share (0x80013C90's frame -> the pad record)

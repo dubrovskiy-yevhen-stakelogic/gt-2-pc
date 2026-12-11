@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Boost the player's car sound in live races (engine and exhaust + 30%, turbo and blow-off + 20%, tyres + 10%). Replays and the attract demo keep the original mix.
+
 - Add an optional right-stick throttle/brake control with analog travel, a centre deadzone and shared settings between discs.
 
 - Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))

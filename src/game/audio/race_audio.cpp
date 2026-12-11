@@ -16,6 +16,12 @@ constexpr uint32_t kPanTableAddress = 0x800901B8u;   // 128 x u16 (0x8007A170)
 constexpr uint32_t kEffectSamplesAddress = 0x8002F528u; // overlay: 6 sample indices (FUN_80018760, 0x80018138)
 constexpr uint32_t kLightSamplesAddress = 0x8002F530u;  // overlay: 4 sample indices (0x800189C4)
 constexpr uint32_t kAiBankToken = 0x80000000u;
+// The player's car volume gains (game feel over the original mix): engine and exhaust + 30%, turbo and blow-off
+// + 20%, tyres + 10%. They ride the voice driver (the ported routines in car_sound.cpp stay bit exact) and are only
+// enabled for live races (RaceAudio::SetPlayerGainEnabled).
+constexpr unsigned kPlayerBankGainPercent = 130;
+constexpr unsigned kPlayerTurboGainPercent = 120;
+constexpr unsigned kPlayerTyreGainPercent = 110;
 // The reverb the boot code (EXE 0x80010E14) sets up: 0x80079EF8(4) copies preset 4 of the table 0x80092EA4 (0x40 bytes =
 // the 32 registers 0x1F801DC0..) and mBASE from 0x80092E90 + 4 * 2; 0x8007A0E0(1) sets SPU control bit 7; 0x8007A104
 // (0x0FFF, 0x0FFF) the output volumes 0x1F801D84 / 0x1F801D86 (immediates of the call at 0x80010EA8).
@@ -46,7 +52,7 @@ void UnitOf(const float v[3], int32_t out[3]) {
 
 } // namespace
 
-RaceAudio::RaceAudio() : driver_(mixer_) {
+RaceAudio::RaceAudio() {
     context_.driver = &driver_;
     context_.user = this;
     context_.layers = &RaceAudio::LayersOf;
@@ -90,6 +96,7 @@ const InstSample* RaceAudio::EffectOf(void* user, uint32_t index) {
 void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestImage& overlay, std::span<const CarSoundSetup> cars) {
     banks_.clear();
     cars_.clear();
+    driver_.Reset(); // the bound voices are fields of the old cars_ storage
     controlClass_.clear();
     previousPosition_.clear();
     primed_.clear();
@@ -137,6 +144,18 @@ void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestIm
         primed_.push_back(0);
         view_.push_back(CarView{});
     }
+    // The player's car (control class >= 2) voices take the gains; the blow-off one-shot only fires for the player's
+    // cars (CarSound mode 0), so its sample is bound outright. Registered after the loop: the handles are fields of
+    // the final cars_ storage.
+    for (size_t i = 0; i < cars.size(); i++) {
+        if (cars[i].controlClass < 2) continue;
+        CarSound& sound = cars_[i];
+        for (EngineSlot& slot : sound.engine.slots) driver_.BindVoice(&slot.handle, kPlayerBankGainPercent);
+        for (EngineSlot& slot : sound.exhaust.slots) driver_.BindVoice(&slot.handle, kPlayerBankGainPercent);
+        driver_.BindVoice(&sound.voices[0].handle, kPlayerTurboGainPercent);                          // turbo whine
+        for (size_t v = 1; v < 4; v++) driver_.BindVoice(&sound.voices[v].handle, kPlayerTyreGainPercent); // squeal, slip 1, slip 5
+    }
+    driver_.BindSample(EffectOf(context_.user, context_.effectSamples[4])->address, kPlayerTurboGainPercent); // blow-off
     loaded_ = true;
 }
 

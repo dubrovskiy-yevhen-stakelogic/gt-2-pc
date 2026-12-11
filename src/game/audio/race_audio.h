@@ -9,6 +9,7 @@
 #include "game/audio/audio_device.h"
 #include "game/audio/car_sound.h"
 #include "game/audio/mixer.h"
+#include "game/audio/voice_gain.h"
 #include "game/sim/race_sim.h"
 #include "gt2formats/overlay_data.h"
 #include "gt2formats/sound_bank.h"
@@ -62,6 +63,9 @@ public:
     // Dev aid (gt2game --record-audio): the device output is also written to a WAV (call before OpenDevice).
     bool RecordTo(const std::string& path) { return device_.Record(path); }
     void SetMasterVolume(uint8_t volume) { context_.masterVolume = volume; } // 0x801C9994 (0..255, 0xC0 in the dump)
+    // The player's car volume gains (engine / exhaust + 30%, turbo / blow-off + 20%, tyres + 10%; game feel over the
+    // original mix). Off by default: the live race turns them on, replays and the sound captures keep them off.
+    void SetPlayerGainEnabled(bool enabled) { driver_.SetEnabled(enabled); }
     // The SPU reverb of the EON voices (on after Load; --no-reverb turns it off).
     void SetReverbEnabled(bool enabled) { mixer_.SetReverbEnabled(enabled); }
     // The CD input of the mix: the race music (music_player.h); null detaches.
@@ -112,7 +116,8 @@ private:
     static const InstSample* EffectOf(void* user, uint32_t index);
 
     Mixer mixer_;
-    MixerVoiceDriver driver_;
+    MixerVoiceDriver mixerDriver_{mixer_};
+    VoiceGainDriver driver_{mixerDriver_};
     AudioDevice device_;
     CarSoundContext context_;
     std::vector<int16_t> sinTable_;
