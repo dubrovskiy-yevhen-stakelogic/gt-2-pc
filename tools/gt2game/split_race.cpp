@@ -60,14 +60,20 @@ namespace {
 constexpr float kViewRect[2][4] = {{0.0f, 0.0f, 1.0f, 0.5f}, {0.0f, 0.5f, 1.0f, 1.0f}};
 constexpr float kFullRect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 
-// The tyre smoke inputs of one car (race_view.cpp SmokeInput: 0x800133F0's reads).
-SmokePool::CarInput SmokeInputOf(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+// The car's render matrix (car + 0x81C / + 0x830), shared by the wheel spawns and the impact-point spawns.
+SmokePool::CarInput SmokePoseOf(const sim::RaceSim& race, size_t car) {
     SmokePool::CarInput in;
     const sim::CarPose pose = race.Pose(car);
     for (size_t i = 0; i < 3; i++) {
         for (size_t j = 0; j < 3; j++) in.rotation[i][j] = pose.rotation[i][j];
         in.translation[i] = pose.worldPosition[i];
     }
+    return in;
+}
+
+// The tyre smoke inputs of one car (race_view.cpp SmokeInput: 0x800133F0's reads).
+SmokePool::CarInput SmokeInputOf(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+    SmokePool::CarInput in = SmokePoseOf(race, car);
     const std::array<sim::WheelVisual, 4> wheels = race.Wheels(car);
     const sim::CarBody& body = race.CarAt(car).body;
     for (size_t w = 0; w < 4; w++) {
@@ -720,11 +726,20 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             if (particles) smoke.Update();
             const uint32_t buttons[2] = {enterForShell, enterForShell};
             race.Step(pads.data(), buttons);
-            // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h's car-local axes).
+            // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h's car-local
+            // axes), plus one black smoke puff (kind 1) at the first strong event of each car.
             if (visualDamageEnabled)
-                for (size_t car = 0; car < carCount; car++)
-                    for (const auto& e : sim::ImpactEventsOf(race.CarAt(car).body, race.Contact(), int(car)))
+                for (size_t car = 0; car < carCount; car++) {
+                    bool smoked = false;
+                    SmokePool::CarInput pose;
+                    for (const auto& e : sim::ImpactEventsOf(race.CarAt(car).body, race.Contact(), int(car))) {
                         damage[car].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
+                        if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                        pose = SmokePoseOf(race, car);
+                        smoked = true;
+                        smoke.SpawnAt(pose, e.point.data(), 1, gt2::ImpactSmokeIntensity(e.strength));
+                    }
+                }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(0), race.CarAt(0).body.gear, !replaying);
             {
                 const auto& b = race.CarAt(0).body;

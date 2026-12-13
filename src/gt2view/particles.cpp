@@ -112,6 +112,22 @@ void SmokePool::SpawnFromCar(const CarInput& car, int fieldsPerFrame) { // the w
     }
 }
 
+void SmokePool::SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame) {
+    SmokeParticle* r = Allocate(kind, fieldsPerFrame);
+    if (!r) return;
+    // The wheel composition: a model point in metres becomes the wheel record's 1/4096 m units scaled by 16
+    // (16.16 m), then the same 12-bit matrix slice and translation.
+    const int64_t v[3] = {int64_t(std::llround(double(localPoint[0]) * 65536.0)), int64_t(std::llround(double(localPoint[1]) * 65536.0)),
+                          int64_t(std::llround(double(localPoint[2]) * 65536.0))};
+    for (int i = 0; i < 3; i++) {
+        const int64_t dot = int64_t(car.rotation[i][0]) * v[0] + int64_t(car.rotation[i][1]) * v[1] + int64_t(car.rotation[i][2]) * v[2];
+        r->position[i] = int32_t(uint32_t(FloorShift12(dot)) + uint32_t(car.translation[i]));
+    }
+    r->angle = uint16_t(uint32_t(r->position[0]) ^ uint32_t(r->position[1]) ^ uint32_t(r->position[2]));
+    r->size = 0;
+    r->intensity = int16_t(uint16_t(std::clamp(intensity, 0, 0xFF0)));
+}
+
 // ================================================================ the original's projection
 
 std::string SmokePool::Primitive::ToString() const {
@@ -181,10 +197,11 @@ std::vector<SmokePool::Primitive> SmokePool::BuildPrimitives(const PsxView& view
 // ================================================================ native sprites
 
 void SmokePool::AppendBillboards(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3],
-                                 float projectionDistance) const {
+                                 float projectionDistance, int kind) const {
     for (int16_t index = activeHead, guard = 0; index >= 0 && guard <= kCapacity; index = records[size_t(index)].next, guard++) {
         const SmokeParticle& r = records[size_t(index)];
         if (r.size == 0) continue;
+        if (kind >= 0 && r.kind != kind) continue;
         const float p[3] = {float(r.position[0] / 65536.0), float(r.position[1] / 65536.0), float(r.position[2] / 65536.0)};
         const float d[3] = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
         // The original's tests in its units (1/64 m): the camera offset must fit in 16 bits, the projection must

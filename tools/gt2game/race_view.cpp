@@ -107,16 +107,22 @@ private:
     int timer_ = 0;
 };
 
-// The tyre smoke inputs of one car as 0x800133F0 reads them (gt2view/particles.h SmokePool::CarInput): the physics
-// render matrix (car + 0x81C / + 0x830), the wheel records (x = -/+ half track of the axle, y = ride reference -
-// travel, z = the .cdo wheel entry's third s16 given in `wheelZ`) and the wheels' skid levels (wheel + 0x1C).
-SmokePool::CarInput SmokeInput(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+// The car's render matrix (car + 0x81C / + 0x830), shared by the wheel spawns and the impact-point spawns.
+SmokePool::CarInput SmokePose(const sim::RaceSim& race, size_t car) {
     SmokePool::CarInput in;
     const sim::CarPose pose = race.Pose(car);
     for (size_t i = 0; i < 3; i++) {
         for (size_t j = 0; j < 3; j++) in.rotation[i][j] = pose.rotation[i][j];
         in.translation[i] = pose.worldPosition[i];
     }
+    return in;
+}
+
+// The tyre smoke inputs of one car as 0x800133F0 reads them (gt2view/particles.h SmokePool::CarInput): the physics
+// render matrix (car + 0x81C / + 0x830), the wheel records (x = -/+ half track of the axle, y = ride reference -
+// travel, z = the .cdo wheel entry's third s16 given in `wheelZ`) and the wheels' skid levels (wheel + 0x1C).
+SmokePool::CarInput SmokeInput(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+    SmokePool::CarInput in = SmokePose(race, car);
     const std::array<sim::WheelVisual, 4> wheels = race.Wheels(car);
     const sim::CarBody& body = race.CarAt(car).body;
     for (size_t w = 0; w < 4; w++) {
@@ -919,6 +925,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             // by damagePushed at the end of the frame. Events confirmed after the restore still land below.
             if (visualDamageEnabled && online->Restores() != restores)
                 for (auto& list : damage) list.Clear();
+            int smokePuffs = 0; // presentation budget: a pile-up must not drain the tyre smoke's pool
             for (const auto& event : online->TakeEvents()) {
                 if (event.kind == net::EventKind::Sound && uint32_t(event.a) == 0x800189C4u) {
                     if (raceAudio) raceAudio->StartLight(event.b);
@@ -940,6 +947,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     dent.normal = normal;
                     dent.depth = event.e * 0.001f * gt2::VisualDamage::kDentDepthCap;
                     damage[size_t(event.car)].Add(dent);
+                    if (particles && smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
+                        const float point[3] = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
+                        smoke.SpawnAt(SmokePose(race, size_t(event.car)), point, 1, gt2::ImpactSmokeIntensity(event.e * 0.001f));
+                        smokePuffs++;
+                    }
                 } else if (event.kind == net::EventKind::Repair) {
                     damage[size_t(event.car)].Clear();
                 }
@@ -1507,11 +1519,20 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             else {
                 race.Step(pads.data(), buttons);
-                // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local axes).
+                // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local
+                // axes), plus one black smoke puff (kind 1) at the first strong event of each car.
                 if (visualDamageEnabled)
-                    for (size_t i = 0; i < damage.size(); i++)
-                        for (const auto& e : sim::ImpactEventsOf(race.CarAt(i).body, race.Contact(), int(i)))
+                    for (size_t i = 0; i < damage.size(); i++) {
+                        bool smoked = false;
+                        SmokePool::CarInput pose;
+                        for (const auto& e : sim::ImpactEventsOf(race.CarAt(i).body, race.Contact(), int(i))) {
                             damage[i].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
+                            if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                            pose = SmokePose(race, i);
+                            smoked = true;
+                            smoke.SpawnAt(pose, e.point.data(), 1, gt2::ImpactSmokeIntensity(e.strength));
+                        }
+                    }
             }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(localCar), race.CarAt(localCar).body.gear, !replaying && phase == Phase::kRacing);
             {

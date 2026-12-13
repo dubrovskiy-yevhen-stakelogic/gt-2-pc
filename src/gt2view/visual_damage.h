@@ -53,6 +53,16 @@ inline float DentFalloff(float distance) {
     return 0.5f * (1.0f + std::cos(kPi * distance / VisualDamage::kDentRadius));
 }
 
+// Impact smoke of the PC build (gt2view/particles.h SmokePool::SpawnAt with kind 1): a black puff at the
+// impact point of a strong event. Intensity 0x300..0x7F0 keeps kind 1's shade byte (intensity >> 3) below
+// its 8-bit wrap; the pool's fade shortens the puff from there.
+constexpr float kImpactSmokeStrength = 0.25f;
+constexpr int kImpactSmokeIntensityMin = 0x300, kImpactSmokeIntensityMax = 0x7F0;
+inline int ImpactSmokeIntensity(float strength) {
+    const float t = (strength - kImpactSmokeStrength) / (1.0f - kImpactSmokeStrength);
+    return kImpactSmokeIntensityMin + int(std::clamp(t, 0.0f, 1.0f) * float(kImpactSmokeIntensityMax - kImpactSmokeIntensityMin));
+}
+
 inline void VisualDamage::Add(const Dent& dent) {
     Dent event = dent;
     event.depth = std::min(event.depth, kDentDepthCap);

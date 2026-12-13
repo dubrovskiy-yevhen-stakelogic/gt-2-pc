@@ -1605,25 +1605,34 @@ public:
     }
 
     // Tyre smoke of this frame (particles.h, the original's 0x8002EB60): the pool's sprites in world space as one
-    // semi-transparent range: its opaque texels (none in the smoke sprite's CLUT) with the opaque items, the STP
-    // texels additively (tpage 0x29: mode 1) with the blended ones. `eye` / `right` / `up` / `forward` = the camera.
+    // semi-transparent range per sprite kind, because the kinds differ in their blend: the tyre smoke adds (tpage
+    // 0x29: mode 1), the PC build's impact smoke subtracts (mode 2) so the same sprite darkens. Opaque texels of
+    // either kind (none in the retail palettes) go with the opaque items.
     void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const float* vp, const float eye[3],
                           const float right[3], const float up[3], const float forward[3], float projectionDistance) {
         std::vector<SceneVertex> vertices;
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance);
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, 0);
+        size_t tyreVertices = vertices.size();
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, 1);
         if (vertices.empty()) return;
         if (vertices.size() > kSmokeVertexLimit) vertices.resize(kSmokeVertexLimit);
+        tyreVertices = std::min(tyreVertices, vertices.size());
         renderer_.SetVertices(smokeBase_, vertices);
-        DrawItem item;
-        item.firstVertex = smokeBase_;
-        item.vertexCount = uint32_t(vertices.size());
-        std::copy(vp, vp + 16, item.mvp);
-        item.stpPass = 1;
-        if (SmokeOpaquePassRequired(vertices, smokeOpaque_)) opaque.push_back(item);
-        item.stpPass = 2;
-        item.blend = 1;
-        item.softParticle = true;
-        blended.push_back(item);
+        auto append = [&](size_t first, size_t count, uint32_t blend) {
+            if (count == 0) return;
+            DrawItem item;
+            item.firstVertex = smokeBase_ + uint32_t(first);
+            item.vertexCount = uint32_t(count);
+            std::copy(vp, vp + 16, item.mvp);
+            item.stpPass = 1;
+            if (SmokeOpaquePassRequired(std::span<const SceneVertex>(vertices.data() + first, count), smokeOpaque_)) opaque.push_back(item);
+            item.stpPass = 2;
+            item.blend = blend;
+            item.softParticle = true;
+            blended.push_back(item);
+        };
+        append(0, tyreVertices, 1);
+        append(tyreVertices, vertices.size() - tyreVertices, 2);
     }
 
     // The parsed .cdo of a slot (empty for an external mesh): its wheel entries place the smoke (particles.h).

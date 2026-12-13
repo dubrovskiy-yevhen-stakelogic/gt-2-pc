@@ -73,6 +73,11 @@ public:
     };
     void SpawnFromCar(const CarInput& car, int fieldsPerFrame = 2);
 
+    // One record at a point of the car's model axes (the same axes as CarInput's wheel records and
+    // ImpactEvent::point), metres. `kind` 1 is the 48 x 48 sprite, the PC build's impact smoke; `intensity`
+    // is the record's starting intensity (kind 1's shade is intensity >> 3, so stay at or below 0x7F0).
+    void SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame = 2);
+
     // ---- drawing
     // The original's projection (0x8002EB60) for a PS1 view: every record's primitive as the GPU receives it.
     // `rotation` = the camera matrix (view + 0x08), `offset` = the negated camera position added before >> 10
@@ -96,11 +101,12 @@ public:
 
     // The same sprites for the native renderer: screen-aligned squares in world metres (`right` / `up` = the
     // camera's axes in world axes), half side = size / 64 m, rotated by angle & 0xFFF like the PS1 quad, grey
-    // intensity >> 5 modulating the texture, to be drawn additively (DrawItem::blend = 1). The original skips a
+    // intensity >> 5 modulating the texture. `kind` limits the sprites to one kind (-1 = all): the tyre smoke
+    // adds (DrawItem::blend = 1), the PC build's impact smoke subtracts (blend = 2). The original skips a
     // sprite whose radius on the 240-line frame is 256 pixels or more (or whose camera-space position does not
     // fit in 16 bits of 1/64 m); `projectionDistance` = the view's PS1-equivalent H for that test.
     void AppendBillboards(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3],
-                          float projectionDistance) const;
+                          float projectionDistance, int kind = -1) const;
 };
 
 // The sprite textures' VRAM places (0x8002EB08 rewrites the TIM headers of crstim.arc entries 1 and 2).
