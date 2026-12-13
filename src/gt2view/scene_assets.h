@@ -853,6 +853,9 @@ public:
     void SetCarDamage(int slot, const gt2::VisualDamage& damage) {
         if (slot < 0 || size_t(slot) >= slots_.size()) return;
         Slot& s = slots_[size_t(slot)];
+        // External glTF bodies (mods) are not deformed: the spec's non-goal. Returning before the
+        // list is stored keeps the displacement below and the reflection pass an identity.
+        if (s.external) return;
         // The drivers call this every rendered frame with the same list; the uploaded buffers are a
         // function of the list, so an unchanged one needs no rebuild.
         const auto same = [](std::span<const gt2::Dent> a, std::span<const gt2::Dent> b) {
@@ -1077,10 +1080,9 @@ public:
         renderer_.SetVertices(kCarVertexBase + slot * kCarVertexStride, vertices);
         slots_.push_back({id, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, CarTexture{}, CarModel{}, std::move(reflect), std::min(strides, kCarSlots - slot)});
         slots_.back().shadowHeight = car.wheelFront[1] - car.wheelRadius[0] + 0.04f;
-        // SetCarDamage rebuilds the uploaded body from this; the wheels never move (the wheel-vertex
-        // rule), even though this path draws them in the body frame.
-        slots_.back().pristineBody.assign(vertices.begin(), vertices.begin() + bodyCount);
-        slots_.back().wheelRanges = wheelRanges;
+        // External glTF bodies are never deformed (SetCarDamage) and draw in the body frame, so no
+        // pristine copy or wheel sub-ranges are captured for the damage path.
+        slots_.back().external = true;
         for (uint32_t extra = 1; extra < strides && slots_.size() < kCarSlots; extra++) slots_.push_back({std::string(), 0, 0, 0, CarTexture{}, CarModel{}});
         std::printf("native scene: external car %s -> slot %u (%u body + %u shadow vertices, %zu triangles, %zu image(s), %u vertex range(s))\n", id.c_str(), slot,
                     bodyCount, uint32_t(vertices.size()) - bodyCount, mesh.TriangleCount(), mesh.images.size(), strides);
@@ -3954,6 +3956,7 @@ private:
         std::vector<SceneVertex> pristineBody;
         std::vector<SceneVertex> pristineCockpitBody;
         std::vector<SceneVertex> pristineCockpitMirrors;
+        bool external = false; // an external glTF body: never deformed (UseExternalCar)
     };
 
     // The reflection pass of an external mesh (UseExternalCar with reflective triangles): the original's rule of
@@ -3977,8 +3980,9 @@ private:
             const int32_t v = 64 + ((r512[1][0] * n[0] + r512[1][1] * n[1] + r512[1][2] * n[2]) >> 12);
             SceneVertex o{};
             std::copy(c, c + 3, o.pos);
-            // The reflection must use the same displaced surface as the body pass.
-            s.damage.Displace(o.pos);
+            // The reflection must use the same displaced surface as the body pass; external glTF
+            // bodies are never displaced.
+            if (!s.external) s.damage.Displace(o.pos);
             for (float& ch : o.color) ch = colour / 255.0f;
             SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(v & 0xFF));
             o.page += rowBase << 16; o.clut += rowBase << 16;
