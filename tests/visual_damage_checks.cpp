@@ -1,10 +1,14 @@
-// Checks for the visual dent model (gt2view/visual_damage.h): the dent list's merge and
-// cap rules, and the pure displacement it applies to pristine car-local vertex positions.
+// Checks for the visual car damage model: the dent list's merge and cap rules, the pure displacement
+// it applies to pristine car-local vertex positions (gt2view/visual_damage.h), and the impact
+// extraction from the simulation state (game/sim/impact_events.h).
 #include "gt2view/visual_damage.h"
 
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
+
+#include "game/sim/impact_events.h"
 
 static int checks = 0;
 static void Check(bool value, const char* message) {
@@ -13,6 +17,44 @@ static void Check(bool value, const char* message) {
 }
 
 static bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
+static bool NearM(float a, float b) { return std::fabs(a - b) <= 1e-3f; }
+
+// Synthetic sim state of the impact extraction: a 2.0 m wide body, 2.0 m from the reference point to
+// the front edge and 1.0 m to the rear edge (car lengths are 1/4096 m, car_body.h), heading 0. The
+// attitude rows are BuildAttitudeMatrix(pitch = roll = heading = 0) (ground.cpp): forward +y,
+// lateral +x, up +height. The footprint corners follow UpdateFootprint's heading-0 layout
+// (front-left, front-right, rear-left, rear-right).
+static gt2::sim::CarBody BodyAtHeadingZero() {
+    gt2::sim::CarBody body{};
+    body.width = 2 * 4096;
+    body.frontExtent = 2 * 4096;
+    body.rearExtent = 4096;
+    body.basis[gt2::sim::kRowForward][1] = 0x1000;
+    body.basis[gt2::sim::kRowLateral][0] = 0x1000;
+    body.basis[gt2::sim::kRowUp][2] = 0x1000;
+    body.position[0] = 3 * 4096;
+    body.position[1] = -5 * 4096;
+    body.footprint[0][0][0] = 2 * 4096;  // front-left: 1.0 m left, 2.0 m ahead
+    body.footprint[0][0][1] = -3 * 4096;
+    body.footprint[0][1][0] = 4 * 4096;  // front-right: 1.0 m right, 2.0 m ahead
+    body.footprint[0][1][1] = -3 * 4096;
+    body.footprint[0][2][0] = 2 * 4096;  // rear-left: 1.0 m left, 1.0 m behind
+    body.footprint[0][2][1] = -6 * 4096;
+    body.footprint[0][3][0] = 4 * 4096;  // rear-right
+    body.footprint[0][3][1] = -6 * 4096;
+    body.footprintSet = 0;
+    return body;
+}
+
+// A step without car-car crossings: the pair tables read "none" at fraction 0x1000
+// (race_sim.cpp InitContactState), and the corner records live in the current buffer.
+static gt2::sim::ExpandedCarContactState NoContact() {
+    gt2::sim::ExpandedCarContactState contact{};
+    for (auto& row : contact.fraction)
+        for (auto& fraction : row) fraction = 0x1000;
+    contact.buffer = 0;
+    return contact;
+}
 
 static void DentConstantsMatchSpec() {
     Check(gt2::VisualDamage::kMaxDents == 12, "the dent list holds 12 dents");
@@ -71,7 +113,9 @@ static void NearbyDentsMerge() {
 
 static void DentListCapsAtMax() {
     gt2::VisualDamage damage;
-    for (int i = 0; i < 15; ++i) damage.Add({{float(i), 0, 0}, {0, 0, 1}, 0.01f});  // 1 m apart: never merge
+    // 1 m apart: never within kMergeRadius until the list is full; beyond kMaxDents the nearest
+    // dent absorbs each event regardless of distance (the merge-at-cap rule).
+    for (int i = 0; i < 15; ++i) damage.Add({{float(i), 0, 0}, {0, 0, 1}, 0.01f});
     Check(damage.Dents().size() == gt2::VisualDamage::kMaxDents, "the dent list caps at kMaxDents");
 }
 
@@ -104,6 +148,102 @@ static void ClearResets() {
     Check(pos[0] == 0 && pos[1] == 0.2f && pos[2] == -1, "after Clear the displacement is the identity");
 }
 
+static void WallImpactBelowThresholdIgnored() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallImpact = 0x154;  // one below kImpactThreshold
+    body.hitCorner = 0;
+    body.hitNormal0 = 0;
+    body.hitNormal1 = -0x1000;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "a wall impact below kImpactThreshold yields no event");
+}
+
+static void WallHitDentsAtFootprintCorner() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallImpact = 0x800;
+    body.hitCorner = 0;  // the front-left footprint corner
+    // The wall's hit normal faces world -x (a wall on the car's left). The sim records the hit
+    // normal as (n1, -n0) of the wall normal (track_collision.h) and reads the push direction as
+    // (-hitNormal1, hitNormal0) (car_body.cpp MoveBody / UpdateScrapeDirection): world +x here,
+    // inward at the left flank.
+    body.hitNormal0 = 0;
+    body.hitNormal1 = -0x1000;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
+    Check(events.size() == 1, "a wall hit yields exactly one event");
+    // The corner sits 1.0 m left and 2.0 m ahead of the reference point: model x = -1.0 (left),
+    // z = -2.0 (front).
+    Check(NearM(events[0].point[0], -1.0f) && NearM(events[0].point[1], gt2::sim::kImpactHeight) &&
+              NearM(events[0].point[2], -2.0f),
+          "the event point is the hit footprint corner in car-local model coordinates");
+    Check(events[0].point[0] < 0 && events[0].point[2] < 0, "the front-left corner lands at x < 0, z < 0");
+    Check(Near(events[0].normal[0], 1.0f) && Near(events[0].normal[1], 0.0f) && Near(events[0].normal[2], 0.0f),
+          "the normal points inward (+x)");
+    Check(Near(events[0].strength, float(0x800 - 0x155) / float(0x1000 - 0x155)),
+          "the strength is the clamped wallImpact formula");
+}
+
+static void ScrapeProducesNoEvent() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallScrape = 0x1000;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "a scrape without wall fields yields no event");
+    // A rated step without the hit normal (the car-car impulse lands in wallImpact too) is not a
+    // wall dent: the gate needs both.
+    body.wallImpact = 0x1000;
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "wallImpact without a hit normal yields no event");
+}
+
+static void CarCarSidesMapToInwardNormals() {
+    const float kNormals[4][3] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}};  // front, rear, left, right
+    const float kEdgeX[4] = {1.0f, 1.0f, -1.0f, 1.0f};
+    const float kEdgeZ[4] = {-2.0f, 1.0f, -2.0f, -2.0f};
+    for (int side = 0; side < 4; ++side) {
+        gt2::sim::CarBody body = BodyAtHeadingZero();
+        body.wallImpact = 0x1000;
+        body.contactFlags = 2;
+        gt2::sim::ExpandedCarContactState contact = NoContact();
+        contact.fraction[0][1] = 0x800;
+        contact.corner[0][1] = 2;
+        contact.side[0][1] = int8_t(side);
+        contact.corners[0][1][2].x[0] = 3 * 4096;  // 3.0 m across and along: both clamp to the edge
+        contact.corners[0][1][2].y[0] = 3 * 4096;
+        const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
+        Check(events.size() == 1, "one pair record yields one event");
+        Check(Near(events[0].normal[0], kNormals[side][0]) && Near(events[0].normal[1], kNormals[side][1]) &&
+                  Near(events[0].normal[2], kNormals[side][2]),
+              "the swept side maps to its inward model axis");
+        // The point sits on the impacted edge, clamped to the edge extents (width/2 = 1.0 m,
+        // frontExtent = 2.0 m, rearExtent = 1.0 m).
+        Check(NearM(events[0].point[0], kEdgeX[side]) && NearM(events[0].point[1], gt2::sim::kImpactHeight) &&
+                  NearM(events[0].point[2], kEdgeZ[side]),
+              "the event point clamps onto the impacted edge");
+    }
+}
+
+static void CarCarContactPerPair() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallImpact = 0x800;
+    body.contactFlags = 2;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    contact.fraction[0][2] = 0x800;
+    contact.corner[0][2] = 1;
+    contact.side[0][2] = 0;
+    contact.corners[0][2][1].x[0] = 0;
+    contact.corners[0][2][1].y[0] = 2 * 4096;
+    contact.fraction[0][7] = 0x400;
+    contact.corner[0][7] = 3;
+    contact.side[0][7] = 3;
+    contact.corners[0][7][3].x[0] = 4096;
+    contact.corners[0][7][3].y[0] = -4096;
+    const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
+    Check(events.size() == 2, "one event per pair record with a crossing");
+    Check(Near(events[0].strength, float(0x800 - 0x155) / float(0x1000 - 0x155)),
+          "car-car events carry the step's wallImpact strength");
+    body.contactFlags = 0;
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "no car-car event without the contact flag");
+}
+
 int main() {
     try {
         DentConstantsMatchSpec();
@@ -114,6 +254,11 @@ int main() {
         DentListCapsAtMax();
         VertexDisplacementClamped();
         ClearResets();
+        WallImpactBelowThresholdIgnored();
+        WallHitDentsAtFootprintCorner();
+        ScrapeProducesNoEvent();
+        CarCarSidesMapToInwardNormals();
+        CarCarContactPerPair();
         std::cout << checks << " checks passed\n";
         return 0;
     } catch (const std::exception& e) {
