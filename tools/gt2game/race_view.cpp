@@ -410,6 +410,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // wheel records' z comes from each car's .cdo (a mod mesh: its wheel centres).
     bool particles = config.particles;
     SmokePool smoke;
+    ImpactDebris debris;
     std::vector<std::array<int16_t, 4>> smokeWheelZ(race.CarCount(), std::array<int16_t, 4>{});
     if (particles) {
         try {
@@ -621,6 +622,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         shellLog.Attach(race);
         raceMusic = initRaceMusic(&race.Shell().State());
         smoke.Reset();
+        debris.Reset();
         standingsPrinted = false;
         steps = 0;
         wheelShiftHint.Reset();
@@ -949,7 +951,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     damage[size_t(event.car)].Add(dent);
                     if (particles && smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
                         const float point[3] = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
-                        smoke.SpawnAt(SmokePose(race, size_t(event.car)), point, kImpactSmokeKind, gt2::ImpactSmokeIntensity(event.e * 0.001f));
+                        const SmokePool::CarInput pose = SmokePose(race, size_t(event.car));
+                        smoke.SpawnAt(pose, point, kTyreSmokeKind, gt2::ImpactSmokeIntensity(event.e * 0.001f));
+                        float world[3];
+                        SmokePool::WorldPoint(pose, point, world);
+                        debris.Spawn(world, event.e * 0.001f);
                         smokePuffs++;
                     }
                 } else if (event.kind == net::EventKind::Repair) {
@@ -1506,7 +1512,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 previous.wheels.resize(race.CarCount());
                 for (size_t i = 0; i < race.CarCount(); i++) previous.wheels[i] = race.Wheels(i);
             }
-            if (particles) smoke.Update(); // 0x80016978 from BeginFrame, before the physics of the frame
+            if (particles) { smoke.Update(); debris.Update(); } // 0x80016978 from BeginFrame, before the physics of the frame
             const uint32_t buttons[2] = {enterPressedForShell, enterPressedForShell};
             if (online) {
                 if(std::getenv("GT2_EMOTE_INPUT_AUDIT")) {
@@ -1520,7 +1526,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             else {
                 race.Step(pads.data(), buttons);
                 // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local
-                // axes), plus one black smoke puff (kind 1) at the first strong event of each car.
+                // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
                 if (visualDamageEnabled)
                     for (size_t i = 0; i < damage.size(); i++) {
                         bool smoked = false;
@@ -1530,7 +1536,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                             if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                             pose = SmokePose(race, i);
                             smoked = true;
-                            smoke.SpawnAt(pose, e.point.data(), kImpactSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                            smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                            float world[3];
+                            SmokePool::WorldPoint(pose, e.point.data(), world);
+                            debris.Spawn(world, e.strength);
                         }
                     }
             }
@@ -2015,10 +2024,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 Multiply(vp,billboard,clip);panels->WorldLabel(name,i,clip,items,emote);
             }
         }
-        if (particles) { // tyre smoke: camera-facing sprites of the pool (0x8002EB60), additive
+        if (particles) { // tyre smoke: camera-facing sprites of the pool (0x8002EB60), additive; dark shards opaque
             const float smokeEye[3] = {eye.x, eye.y, eye.z}, smokeRight[3] = {cs.x, cs.y, cs.z}, smokeUp[3] = {cu.x, cu.y, cu.z}, smokeForward[3] = {cf.x, cf.y, cf.z};
-            if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
-            else assets.AppendSmokeItems(items, blended, smoke, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
+            if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
+            else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
         }
         if (stereoActive && !replaying && (inCockpit || race.HoldFrames()==0))
             window.AppendDrivingVisuals(items,inCockpit ? controlsFrame.data() : nullptr);

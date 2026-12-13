@@ -470,6 +470,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
         for (size_t w = 0; w < 4; w++) wheelZ[car][w] = assets.SlotModel(slots[0][car]).wheels[w].x;
     bool particles = config.particles;
     SmokePool smoke;
+    ImpactDebris debris;
     if (particles) {
         try {
             smoke.LoadFadeScale(LoadOverlayImage(disc, kRaceOverlayIndex));
@@ -723,11 +724,11 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 previous.smoke = smoke;
                 previous.clock = race.RaceClock();
             }
-            if (particles) smoke.Update();
+            if (particles) { smoke.Update(); debris.Update(); }
             const uint32_t buttons[2] = {enterForShell, enterForShell};
             race.Step(pads.data(), buttons);
             // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h's car-local
-            // axes), plus one black smoke puff (kind 1) at the first strong event of each car.
+            // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
             if (visualDamageEnabled)
                 for (size_t car = 0; car < carCount; car++) {
                     bool smoked = false;
@@ -737,7 +738,10 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                         if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                         pose = SmokePoseOf(race, car);
                         smoked = true;
-                        smoke.SpawnAt(pose, e.point.data(), kImpactSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                        smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                        float world[3];
+                        SmokePool::WorldPoint(pose, e.point.data(), world);
+                        debris.Spawn(world, e.strength);
                     }
                 }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(0), race.CarAt(0).body.gear, !replaying);
@@ -898,8 +902,8 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 }
                 if (particles) {
                     const float right[3] = {p.right[0], p.right[1], p.right[2]}, up[3] = {p.up[0], p.up[1], p.up[2]}, fwd[3] = {p.forward[0], p.forward[1], p.forward[2]};
-                    if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), vp, p.eye, right, up, fwd, p.H);
-                    else assets.AppendSmokeItems(items, blended, smoke, vp, p.eye, right, up, fwd, p.H);
+                    if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, p.eye, right, up, fwd, p.H);
+                    else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, p.eye, right, up, fwd, p.H);
                 }
                 items.insert(items.end(), blended.begin(), blended.end());
                 for (size_t k = first; k < items.size(); k++) std::copy(rect, rect + 4, items[k].scissor);

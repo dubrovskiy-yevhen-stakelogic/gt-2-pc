@@ -26,8 +26,7 @@ namespace gt2view {
 // 48 x 48 at (624, 0), CLUT (368, 510)) is drawn by 0x8002EB60 but no race routine allocates it.
 
 struct SmokeParticle {    // 0x18 bytes, the original's record
-    int16_t kind;         // + 0x00  0 = tyre smoke (the only kind the race spawns), 1 = the 48 x 48 sprite,
-                          //         2 = the PC build's impact smoke (see kImpactSmokeKind)
+    int16_t kind;         // + 0x00  0 = tyre smoke (the only kind the race spawns), 1 = the 48 x 48 sprite
     int16_t next;         // + 0x02  next record of the active / free list, -1 = end
     int16_t size;         // + 0x04  half size of the sprite, 1/64 m (0 at the spawn: not drawn in that frame)
     int16_t intensity;    // + 0x06  skid level << 4 at the spawn; the record dies when it turns negative
@@ -37,10 +36,8 @@ struct SmokeParticle {    // 0x18 bytes, the original's record
 };
 static_assert(sizeof(SmokeParticle) == 0x18);
 
-// Record kinds. Kind 2 lives only in the native product: it reuses the tyre smoke's 32 x 32 sprite (the only
-// one whose palette is fully semi-transparent) with the kind 1 shade and fade, and the renderer draws it
-// subtractively so the same sprite darkens instead of adding light.
-inline constexpr int kTyreSmokeKind = 0, kBigSmokeKind = 1, kImpactSmokeKind = 2;
+// Record kinds: 0 = tyre smoke (the 32 x 32 sprite, the only kind the race spawns), 1 = the 48 x 48 sprite.
+inline constexpr int kTyreSmokeKind = 0, kBigSmokeKind = 1;
 inline int SmokeSpriteOf(int kind) { return kind == kBigSmokeKind ? 1 : 0; }
 inline int SmokeShadeShift(int kind) { return kind == kTyreSmokeKind ? 5 : 3; }
 
@@ -81,9 +78,18 @@ public:
     };
     void SpawnFromCar(const CarInput& car, int fieldsPerFrame = 2);
 
+    // The model point -> world transform of SpawnAt (the car's render matrix), 16.16 m. Shared with the other
+    // local effects placed at the same point (the impact debris).
+    static void ModelToWorld(const CarInput& car, const float localPoint[3], int32_t fixed[3]);
+    static void WorldPoint(const CarInput& car, const float localPoint[3], float world[3]) {
+        int32_t fixed[3];
+        ModelToWorld(car, localPoint, fixed);
+        for (int i = 0; i < 3; i++) world[i] = double(fixed[i]) / 65536.0;
+    }
+
     // One record at a point of the car's model axes (the same axes as CarInput's wheel records and
-    // ImpactEvent::point), metres. `kind` selects the sprite (kTyreSmokeKind / kBigSmokeKind / kImpactSmokeKind);
-    // `intensity` is the record's starting intensity, 0..0xFF0.
+    // ImpactEvent::point), metres. `kind` selects the sprite (kTyreSmokeKind / kBigSmokeKind); `intensity`
+    // is the record's starting intensity, 0..0xFF0.
     void SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame = 2);
 
     // ---- drawing
@@ -109,12 +115,40 @@ public:
 
     // The same sprites for the native renderer: screen-aligned squares in world metres (`right` / `up` = the
     // camera's axes in world axes), half side = size / 64 m, rotated by angle & 0xFFF like the PS1 quad, grey
-    // intensity >> 5 modulating the texture. `kind` limits the sprites to one kind (-1 = all): the tyre smoke
-    // adds (DrawItem::blend = 1), the PC build's impact smoke subtracts (blend = 2). The original skips a
+    // intensity >> 5 modulating the texture. `kind` limits the sprites to one kind (-1 = all); every sprite is
+    // drawn additively (DrawItem::blend = 1) like the original's tpage 0x29. The original skips a
     // sprite whose radius on the 240-line frame is 256 pixels or more (or whose camera-space position does not
     // fit in 16 bits of 1/64 m); `projectionDistance` = the view's PS1-equivalent H for that test.
     void AppendBillboards(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3],
                           float projectionDistance, int kind = -1) const;
+};
+
+// Impact debris of the PC build: the strong impacts that raise the impact smoke puff also throw a few small dark
+// shards (presentation only, from the local impact events; the online modes send no extra packets). Fixed pool,
+// positions in world metres and velocities in m/s, lifetime in the race's 30 Hz frames. The shards are triangles
+// billboarded to the camera and drawn opaque, so cars and the road occlude them like any other geometry.
+class ImpactDebris {
+public:
+    static constexpr int kCapacity = 96, kPerImpact = 5;
+    struct Shard {
+        float position[3] = {};   // world metres
+        float velocity[3] = {};   // m/s
+        float angle = 0, spin = 0; // radians, radians per frame
+        float size = 0;           // half length, metres
+        float life = 0;           // frames left; 0 = free
+    };
+    void Reset();
+    // `point` = the impact position in world metres, `strength` = the impact event's strength (0..1). The spread
+    // comes from a hash of the point, so one impact always throws the same shards.
+    void Spawn(const float point[3], float strength);
+    void Update(); // one race frame (30 Hz): gravity, spin, lifetime
+    // Camera-facing dark triangles (two vertices of each triangle share the shard's short radius), world space;
+    // the caller's mvp maps them to clip space. A shard shrinks over its last frames.
+    void AppendTriangles(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3]) const;
+
+private:
+    std::array<Shard, kCapacity> shards_{};
+    uint32_t next_ = 0; // round-robin allocation
 };
 
 // The sprite textures' VRAM places (0x8002EB08 rewrites the TIM headers of crstim.arc entries 1 and 2).

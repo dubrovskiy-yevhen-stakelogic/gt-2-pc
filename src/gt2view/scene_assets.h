@@ -1605,38 +1605,41 @@ public:
     }
 
     // Tyre smoke of this frame (particles.h, the original's 0x8002EB60): the pool's sprites in world space as one
-    // semi-transparent range per sprite kind, because the kinds differ in their blend: the tyre smoke adds (tpage
-    // 0x29: mode 1), the PC build's impact smoke (kind 2, the same 32 x 32 sprite) subtracts (mode 2) so the same
-    // sprite darkens. Opaque texels (none in the retail palettes) go with the opaque items.
-    void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const float* vp, const float eye[3],
-                          const float right[3], const float up[3], const float forward[3], float projectionDistance) {
+    // semi-transparent range, additive (tpage 0x29: mode 1) like the original; the retail palettes have no opaque
+    // texels. The impact debris share the vertex range: a second item, untextured and opaque, after the smoke's
+    // vertices.
+    void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const ImpactDebris* debris, const float* vp,
+                          const float eye[3], const float right[3], const float up[3], const float forward[3], float projectionDistance) {
         std::vector<SceneVertex> vertices;
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kTyreSmokeKind);
-        const size_t tyreVertices = vertices.size();
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kBigSmokeKind);
-        const size_t bigVertices = vertices.size();
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kImpactSmokeKind);
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance);
+        const size_t smokeVertices = vertices.size();
+        if (debris) debris->AppendTriangles(vertices, eye, right, up, forward);
         if (vertices.empty()) return;
         if (vertices.size() > kSmokeVertexLimit) vertices.resize(kSmokeVertexLimit);
-        const size_t tyreEnd = std::min(tyreVertices, vertices.size());
-        const size_t bigEnd = std::clamp(bigVertices, tyreEnd, vertices.size());
+        const size_t smokeEnd = std::min(smokeVertices, vertices.size());
+        const size_t debrisEnd = smokeEnd + (vertices.size() - smokeEnd) / 3 * 3; // whole triangles only
+        vertices.resize(debrisEnd);
         renderer_.SetVertices(smokeBase_, vertices);
-        auto append = [&](size_t first, size_t count, uint32_t blend) {
-            if (count == 0) return;
+        if (smokeEnd) {
             DrawItem item;
-            item.firstVertex = smokeBase_ + uint32_t(first);
-            item.vertexCount = uint32_t(count);
+            item.firstVertex = smokeBase_;
+            item.vertexCount = uint32_t(smokeEnd);
             std::copy(vp, vp + 16, item.mvp);
             item.stpPass = 1;
-            if (SmokeOpaquePassRequired(std::span<const SceneVertex>(vertices.data() + first, count), smokeOpaque_)) opaque.push_back(item);
+            if (SmokeOpaquePassRequired(std::span<const SceneVertex>(vertices.data(), smokeEnd), smokeOpaque_)) opaque.push_back(item);
             item.stpPass = 2;
-            item.blend = blend;
+            item.blend = 1;
             item.softParticle = true;
             blended.push_back(item);
-        };
-        append(0, tyreEnd, 1);
-        append(tyreEnd, bigEnd - tyreEnd, 1);
-        append(bigEnd, vertices.size() - bigEnd, 2);
+        }
+        if (debrisEnd > smokeEnd) {
+            DrawItem item;
+            item.firstVertex = smokeBase_ + uint32_t(smokeEnd);
+            item.vertexCount = uint32_t(debrisEnd - smokeEnd);
+            std::copy(vp, vp + 16, item.mvp);
+            item.blend = kBlendOpaque; // opaque pipeline: depth tested and written
+            opaque.push_back(item);
+        }
     }
 
     // The parsed .cdo of a slot (empty for an external mesh): its wheel entries place the smoke (particles.h).

@@ -112,20 +112,86 @@ void SmokePool::SpawnFromCar(const CarInput& car, int fieldsPerFrame) { // the w
     }
 }
 
-void SmokePool::SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame) {
-    SmokeParticle* r = Allocate(kind, fieldsPerFrame);
-    if (!r) return;
+void SmokePool::ModelToWorld(const CarInput& car, const float localPoint[3], int32_t fixed[3]) {
     // The wheel composition: a model point in metres becomes the wheel record's 1/4096 m units scaled by 16
     // (16.16 m), then the same 12-bit matrix slice and translation.
     const int64_t v[3] = {int64_t(std::llround(double(localPoint[0]) * 65536.0)), int64_t(std::llround(double(localPoint[1]) * 65536.0)),
                           int64_t(std::llround(double(localPoint[2]) * 65536.0))};
     for (int i = 0; i < 3; i++) {
         const int64_t dot = int64_t(car.rotation[i][0]) * v[0] + int64_t(car.rotation[i][1]) * v[1] + int64_t(car.rotation[i][2]) * v[2];
-        r->position[i] = int32_t(uint32_t(FloorShift12(dot)) + uint32_t(car.translation[i]));
+        fixed[i] = int32_t(uint32_t(FloorShift12(dot)) + uint32_t(car.translation[i]));
     }
+}
+
+void SmokePool::SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame) {
+    SmokeParticle* r = Allocate(kind, fieldsPerFrame);
+    if (!r) return;
+    ModelToWorld(car, localPoint, r->position);
     r->angle = uint16_t(uint32_t(r->position[0]) ^ uint32_t(r->position[1]) ^ uint32_t(r->position[2]));
     r->size = 0;
     r->intensity = int16_t(uint16_t(std::clamp(intensity, 0, 0xFF0)));
+}
+
+// ================================================================ impact debris
+
+void ImpactDebris::Reset() {
+    shards_.fill(Shard{});
+    next_ = 0;
+}
+
+void ImpactDebris::Spawn(const float point[3], float strength) {
+    uint32_t hash = 2166136261u; // FNV over the point's bits: one impact always throws the same shards
+    for (int i = 0; i < 3; i++) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &point[i], sizeof(bits));
+        hash = (hash ^ bits) * 16777619u;
+    }
+    const float yaw = float(hash & 0xFFFFu) / 65536.0f * 6.2831853f;
+    const float speed = 1.8f + std::clamp(strength, 0.0f, 1.0f) * 2.6f;
+    for (int i = 0; i < kPerImpact; i++) {
+        Shard& s = shards_[size_t(next_)];
+        next_ = (next_ + 1) % kCapacity;
+        const float a = yaw + float(i) * 1.2566371f; // 72 degrees apart
+        s.position[0] = point[0];
+        s.position[1] = point[1];
+        s.position[2] = point[2];
+        s.velocity[0] = std::cos(a) * speed * 0.8f;
+        s.velocity[1] = 1.5f + 1.5f * std::fabs(std::sin(a * 1.7f + float(i)));
+        s.velocity[2] = std::sin(a) * speed * 0.8f;
+        s.angle = a;
+        s.spin = (i % 2 ? 1.0f : -1.0f) * (0.12f + 0.05f * float(i));
+        s.size = 0.035f + 0.01f * float(i % 3); // 3.5..5.5 cm half length
+        s.life = 12.0f + 2.0f * float(i % 3);   // about the time the shard stays above the road
+    }
+}
+
+void ImpactDebris::Update() {
+    constexpr float kStep = 1.0f / 30.0f; // the race's frame (smoke.Update runs per step too)
+    for (Shard& s : shards_) {
+        if (s.life <= 0) continue;
+        s.life -= 1.0f;
+        if (s.life <= 0) continue;
+        s.velocity[1] -= 9.81f * kStep;
+        for (int i = 0; i < 3; i++) s.position[i] += s.velocity[i] * kStep;
+        s.angle += s.spin;
+    }
+}
+
+void ImpactDebris::AppendTriangles(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3]) const {
+    static constexpr float kCorner[3] = {0.0f, 2.0943951f, 4.1887902f}, kRadius[3] = {1.0f, 0.45f, 0.7f};
+    for (const Shard& s : shards_) {
+        if (s.life <= 0 || s.size <= 0) continue;
+        const float d[3] = {s.position[0] - eye[0], s.position[1] - eye[1], s.position[2] - eye[2]};
+        if (d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2] < 0.4f) continue; // behind the camera
+        const float scale = s.size * std::min(1.0f, s.life / 8.0f);
+        for (int k = 0; k < 3; k++) {
+            const float a = s.angle + kCorner[k], r = scale * kRadius[k];
+            SceneVertex o{};
+            for (int c = 0; c < 3; c++) o.pos[c] = s.position[c] + right[c] * (std::cos(a) * r) + up[c] * (std::sin(a) * r);
+            o.color[0] = o.color[1] = o.color[2] = 0.03f;
+            out.push_back(o); // flags 0 = untextured: the shader draws the vertex colour
+        }
+    }
 }
 
 // ================================================================ the original's projection

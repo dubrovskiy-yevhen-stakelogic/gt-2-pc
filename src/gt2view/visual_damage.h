@@ -53,11 +53,11 @@ inline float DentFalloff(float distance) {
     return 0.5f * (1.0f + std::cos(kPi * distance / VisualDamage::kDentRadius));
 }
 
-// Impact smoke of the PC build (gt2view/particles.h SmokePool::SpawnAt with kImpactSmokeKind): a black puff
-// at the impact point of a strong event, the tyre smoke's sprite drawn subtractively. Intensity 0x300..0x7F0
-// gives the kind 2 shade (intensity >> 3) a 0.75..1.98 texture modulation; the pool's fade shortens the puff.
+// Impact smoke of the PC build (gt2view/particles.h SmokePool::SpawnAt with kTyreSmokeKind): the tyre smoke's
+// original white puff at the impact point of a strong event, the only colour the retail sprite has. Intensity
+// 0x800..0xFF0 spans the original wheel skid levels, so the puff reads like the tyre smoke.
 constexpr float kImpactSmokeStrength = 0.25f;
-constexpr int kImpactSmokeIntensityMin = 0x300, kImpactSmokeIntensityMax = 0x7F0;
+constexpr int kImpactSmokeIntensityMin = 0x800, kImpactSmokeIntensityMax = 0xFF0;
 inline int ImpactSmokeIntensity(float strength) {
     const float t = (strength - kImpactSmokeStrength) / (1.0f - kImpactSmokeStrength);
     return kImpactSmokeIntensityMin + int(std::clamp(t, 0.0f, 1.0f) * float(kImpactSmokeIntensityMax - kImpactSmokeIntensityMin));
