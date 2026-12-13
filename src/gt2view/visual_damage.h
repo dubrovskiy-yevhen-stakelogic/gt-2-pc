@@ -6,8 +6,11 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <vector>
+
+#include "scene_types.h"
 
 namespace gt2 {
 
@@ -29,6 +32,11 @@ public:
     bool Empty() const { return dents_.empty(); }
     std::span<const Dent> Dents() const { return dents_; }
     void Displace(float pos[3]) const; // pristine position in, displaced out (identity when Empty)
+    // The pristine car mesh in, dents applied in place: only [0, bodyCount) is displaced and
+    // vertices inside a wheel sub-range [first, first + count) are skipped (the wheels draw in
+    // their own frames). Identity when Empty.
+    void DisplaceCarMesh(std::vector<gt2view::SceneVertex>& carVertices, size_t bodyCount,
+                         const std::array<std::array<uint32_t, 2>, 4>* wheelRanges) const;
 
 private:
     static float Dist2(const float* a, const float* b) {
@@ -84,6 +92,52 @@ inline void VisualDamage::Displace(float pos[3]) const {
     const float len = std::sqrt(disp[0] * disp[0] + disp[1] * disp[1] + disp[2] * disp[2]);
     const float scale = len > kDentDepthCap ? kDentDepthCap / len : 1.0f;
     for (int k = 0; k < 3; ++k) pos[k] += disp[k] * scale;
+}
+
+inline void VisualDamage::DisplaceCarMesh(std::vector<gt2view::SceneVertex>& carVertices, size_t bodyCount,
+                                          const std::array<std::array<uint32_t, 2>, 4>* wheelRanges) const {
+    if (dents_.empty()) return;
+    bodyCount = std::min(bodyCount, carVertices.size());
+    for (size_t i = 0; i < bodyCount; ++i) {
+        bool wheel = false;
+        if (wheelRanges)
+            for (const auto& range : *wheelRanges)
+                wheel = wheel || (range[1] != 0 && i >= range[0] && i < size_t(range[0]) + range[1]);
+        if (wheel) continue;
+        Displace(carVertices[i].pos);
+    }
+}
+
+// Per-vertex smooth normals of a displaced mesh, paired 1:1 with the mesh's vertices (the GT4
+// native attributes): triangles weld by exact position, each weld accumulates the area-weighted
+// (cross-product) face normals and is written back unit-length. Vertices outside every triangle
+// keep their stored normal; the attribute's second word is never touched.
+inline void RecomputeSmoothNormals(const std::vector<gt2view::SceneVertex>& body,
+                                   std::span<gt2view::NativeModelVertex> normals) {
+    std::map<std::array<float, 3>, std::array<float, 3>> welds;
+    const size_t count = std::min(body.size(), normals.size());
+    for (size_t i = 0; i + 2 < count; i += 3) {
+        const float* a = body[i].pos;
+        const float* b = body[i + 1].pos;
+        const float* c = body[i + 2].pos;
+        const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+        const float v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const std::array<float, 3> face{u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const float* p = body[i + corner].pos;
+            auto& sum = welds[std::array<float, 3>{p[0], p[1], p[2]}];
+            for (int k = 0; k < 3; ++k) sum[k] += face[k];
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const float* p = body[i].pos;
+        const auto it = welds.find(std::array<float, 3>{p[0], p[1], p[2]});
+        if (it == welds.end()) continue;
+        const auto& sum = it->second;
+        const float length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+        if (length <= 0) continue;
+        for (int k = 0; k < 3; ++k) normals[i].normal[k] = sum[k] / length;
+    }
 }
 
 }  // namespace gt2

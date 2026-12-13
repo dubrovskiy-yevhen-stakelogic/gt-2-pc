@@ -4,6 +4,7 @@
 #include "gt2view/visual_damage.h"
 
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -162,10 +163,10 @@ static void WallHitDentsAtFootprintCorner() {
     gt2::sim::CarBody body = BodyAtHeadingZero();
     body.wallImpact = 0x800;
     body.hitCorner = 0;  // the front-left footprint corner
-    // The wall's hit normal faces world -x (a wall on the car's left). The sim records the hit
-    // normal as (n1, -n0) of the wall normal (track_collision.h) and reads the push direction as
-    // (-hitNormal1, hitNormal0) (car_body.cpp MoveBody / UpdateScrapeDirection): world +x here,
-    // inward at the left flank.
+    // A wall on the car's left (toward world -x) pushes the surface toward world +x: the wall
+    // normal is world +x. The sim records the hit normal as (n1, -n0) of the wall normal
+    // (track_collision.h) and reads the push direction as (-hitNormal1, hitNormal0)
+    // (car_body.cpp MoveBody / UpdateScrapeDirection): world +x here, inward at the left flank.
     body.hitNormal0 = 0;
     body.hitNormal1 = -0x1000;
     gt2::sim::ExpandedCarContactState contact = NoContact();
@@ -244,6 +245,80 @@ static void CarCarContactPerPair() {
     Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "no car-car event without the contact flag");
 }
 
+// Mesh helpers on synthetic SceneVertex buffers (gt2view/scene_types.h): the displacement skips
+// wheel sub-ranges and is the identity without damage; the smooth-normal recompute welds by exact
+// position and bends into a dent.
+static void WheelRangesNeverMove() {
+    // Twelve vertices (four triangles) laid out on the y = 0 plane around a dent at the origin;
+    // indices 3..8 are one wheel sub-range (the wheel meshes draw in their own frames).
+    std::vector<gt2view::SceneVertex> mesh(12);
+    for (size_t i = 0; i < mesh.size(); ++i) {
+        mesh[i].pos[0] = 0.02f * float(i % 4);
+        mesh[i].pos[1] = 0.1f;
+        mesh[i].pos[2] = 0.02f * float(i / 4);
+    }
+    const std::vector<gt2view::SceneVertex> pristine = mesh;
+    const std::array<std::array<uint32_t, 2>, 4> wheelRanges{{{3, 6}, {0, 0}, {0, 0}, {0, 0}}};
+    gt2::VisualDamage damage;
+    damage.Add({{0, 0.1f, 0}, {0, 0, 1}, 0.02f});
+    damage.DisplaceCarMesh(mesh, mesh.size(), &wheelRanges);
+    Check(std::memcmp(mesh.data() + 3, pristine.data() + 3, 6 * sizeof(gt2view::SceneVertex)) == 0,
+          "wheel sub-range vertices stay byte-identical");
+    Check(std::memcmp(mesh.data(), pristine.data(), 3 * sizeof(gt2view::SceneVertex)) != 0,
+          "body vertices before the wheel range are displaced");
+    Check(std::memcmp(mesh.data() + 9, pristine.data() + 9, 3 * sizeof(gt2view::SceneVertex)) != 0,
+          "body vertices after the wheel range are displaced");
+}
+
+static void EmptyDamageLeavesMeshUntouched() {
+    std::vector<gt2view::SceneVertex> mesh(7);
+    for (size_t i = 0; i < mesh.size(); ++i) {
+        mesh[i].pos[0] = 0.3f * float(i);
+        mesh[i].pos[1] = -0.5f;
+        mesh[i].pos[2] = 1.25f * float(i % 3);
+        mesh[i].texel[0] = float(i);
+        mesh[i].color[1] = 0.5f;
+        mesh[i].page = uint32_t(i) * 7;
+        mesh[i].clut = uint32_t(i) * 11;
+        mesh[i].flags = uint32_t(i) * 13;
+    }
+    const std::vector<gt2view::SceneVertex> pristine = mesh;
+    const std::array<std::array<uint32_t, 2>, 4> wheelRanges{{{1, 3}, {0, 0}, {0, 0}, {0, 0}}};
+    gt2::VisualDamage damage;
+    damage.DisplaceCarMesh(mesh, mesh.size(), &wheelRanges);
+    Check(std::memcmp(mesh.data(), pristine.data(), mesh.size() * sizeof(gt2view::SceneVertex)) == 0,
+          "an empty damage list leaves the mesh byte-identical");
+}
+
+static void RecomputeNormalsUnitAndBent() {
+    // A flat 0.5 x 0.5 m quad in the y = 0 plane, wound for +y normals, as two triangles whose
+    // shared corners are duplicated (A and C each appear twice and weld by exact position).
+    const float kA[3] = {0, 0, 0}, kB[3] = {0.5f, 0, 0}, kC[3] = {0.5f, 0, 0.5f}, kD[3] = {0, 0, 0.5f};
+    const float* kCorners[6] = {kA, kC, kB, kA, kD, kC};
+    std::vector<gt2view::SceneVertex> quad(6);
+    for (size_t i = 0; i < quad.size(); ++i) std::copy_n(kCorners[i], 3, quad[i].pos);
+    std::vector<gt2view::NativeModelVertex> normals(6);
+    gt2::RecomputeSmoothNormals(quad, normals);
+    for (const auto& n : normals) {
+        const float length = std::sqrt(n.normal[0] * n.normal[0] + n.normal[1] * n.normal[1] + n.normal[2] * n.normal[2]);
+        Check(Near(length, 1.0f), "the undamaged normals are unit length");
+    }
+    const std::array<float, 3> flat = normals[0].normal;
+    // A dent at corner A pushed into the panel (-y), full depth; only A lies inside the falloff.
+    gt2::VisualDamage damage;
+    damage.Add({{kA[0], kA[1], kA[2]}, {0, -1, 0}, gt2::VisualDamage::kDentDepthCap});
+    damage.DisplaceCarMesh(quad, quad.size(), nullptr);
+    gt2::RecomputeSmoothNormals(quad, normals);
+    for (const auto& n : normals) {
+        const float length = std::sqrt(n.normal[0] * n.normal[0] + n.normal[1] * n.normal[1] + n.normal[2] * n.normal[2]);
+        Check(Near(length, 1.0f), "the dented normals stay unit length");
+    }
+    const std::array<float, 3> bent = normals[0].normal;
+    const float change = flat[1] - bent[1]; // (bent - flat) . the dent normal (0, -1, 0)
+    Check(!(bent[0] == flat[0] && bent[1] == flat[1] && bent[2] == flat[2]), "the dent-region normal differs from the undamaged one");
+    Check(change > 0, "the dent-region normal bends toward the dent normal");
+}
+
 int main() {
     try {
         DentConstantsMatchSpec();
@@ -259,6 +334,9 @@ int main() {
         ScrapeProducesNoEvent();
         CarCarSidesMapToInwardNormals();
         CarCarContactPerPair();
+        WheelRangesNeverMove();
+        EmptyDamageLeavesMeshUntouched();
+        RecomputeNormalsUnitAndBent();
         std::cout << checks << " checks passed\n";
         return 0;
     } catch (const std::exception& e) {
