@@ -735,10 +735,10 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                     SmokePool::CarInput pose;
                     for (const auto& e : sim::ImpactEventsOf(race.CarAt(car).body, race.Contact(), int(car))) {
                         damage[car].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
-                        if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                        if (smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                         pose = SmokePoseOf(race, car);
                         smoked = true;
-                        smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                        if (particles) smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
                         float world[3];
                         SmokePool::WorldPoint(pose, e.point.data(), world);
                         debris.Spawn(world, e.strength);
@@ -900,9 +900,9 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                     const uint32_t brakeLit = race.CarAt(car).body.brake > 0 ? 1u : 0u; // both players' brake pedals, CLUT 14 -> 15
                     assets.AppendCarItems(items, slot, mvp, car < data.paints.size() ? data.paints[car] : 0u, brakeLit, true, &wheelModels, shadowMvp);
                 }
-                if (particles) {
+                { // tyre smoke and dark shards (the debris is drawn even with the smoke setting off)
                     const float right[3] = {p.right[0], p.right[1], p.right[2]}, up[3] = {p.up[0], p.up[1], p.up[2]}, fwd[3] = {p.forward[0], p.forward[1], p.forward[2]};
-                    if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, p.eye, right, up, fwd, p.H);
+                    if (particles && interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, p.eye, right, up, fwd, p.H);
                     else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, p.eye, right, up, fwd, p.H);
                 }
                 items.insert(items.end(), blended.begin(), blended.end());

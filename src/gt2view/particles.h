@@ -123,13 +123,13 @@ public:
                           float projectionDistance, int kind = -1) const;
 };
 
-// Impact debris of the PC build: the strong impacts that raise the impact smoke puff also throw a few small dark
-// shards (presentation only, from the local impact events; the online modes send no extra packets). Fixed pool,
-// positions in world metres and velocities in m/s, lifetime in the race's 30 Hz frames. The shards are triangles
-// billboarded to the camera and drawn opaque, so cars and the road occlude them like any other geometry.
+// Impact debris of the PC build: the strong impacts that raise the impact smoke puff also throw a burst of small
+// dark shards (presentation only, from the local impact events; the online modes send no extra packets). Fixed
+// pool, positions in world metres and velocities in m/s, lifetime in the race's 30 Hz frames. The shards are
+// triangles billboarded to the camera and drawn opaque, so cars and the road occlude them like any other geometry.
 class ImpactDebris {
 public:
-    static constexpr int kCapacity = 96, kPerImpact = 5;
+    static constexpr int kCapacity = 1024, kMinPerImpact = 12, kMaxPerImpact = 30;
     struct Shard {
         float position[3] = {};   // world metres
         float velocity[3] = {};   // m/s
@@ -138,8 +138,9 @@ public:
         float life = 0;           // frames left; 0 = free
     };
     void Reset();
-    // `point` = the impact position in world metres, `strength` = the impact event's strength (0..1). The spread
-    // comes from a hash of the point, so one impact always throws the same shards.
+    // `point` = the impact position in world metres, `strength` = the impact event's strength (0..1): the count
+    // (kMinPerImpact..kMaxPerImpact), the speed and the upward throw scale with it, the shard size is random. The
+    // spread comes from a hash of the point, so one impact always throws the same shards.
     void Spawn(const float point[3], float strength);
     void Update(); // one race frame (30 Hz): gravity, spin, lifetime
     // Camera-facing dark triangles (two vertices of each triangle share the shard's short radius), world space;

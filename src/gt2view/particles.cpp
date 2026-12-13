@@ -146,22 +146,32 @@ void ImpactDebris::Spawn(const float point[3], float strength) {
         std::memcpy(&bits, &point[i], sizeof(bits));
         hash = (hash ^ bits) * 16777619u;
     }
+    uint32_t rng = hash | 1u;
+    auto random = [&rng] {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        return float(rng & 0xFFFFFFu) / 16777215.0f;
+    };
     const float yaw = float(hash & 0xFFFFu) / 65536.0f * 6.2831853f;
-    const float speed = 1.8f + std::clamp(strength, 0.0f, 1.0f) * 2.6f;
-    for (int i = 0; i < kPerImpact; i++) {
+    const float t = std::clamp(strength, 0.0f, 1.0f); // a harder hit throws more and faster
+    const int count = kMinPerImpact + int(t * float(kMaxPerImpact - kMinPerImpact));
+    const float speed = 1.5f + t * 4.0f;
+    for (int i = 0; i < count; i++) {
         Shard& s = shards_[size_t(next_)];
         next_ = (next_ + 1) % kCapacity;
-        const float a = yaw + float(i) * 1.2566371f; // 72 degrees apart
+        const float a = yaw + float(i) * 2.39996323f; // golden angle: an even spray at any count
         s.position[0] = point[0];
         s.position[1] = point[1];
         s.position[2] = point[2];
-        s.velocity[0] = std::cos(a) * speed * 0.8f;
-        s.velocity[1] = 1.5f + 1.5f * std::fabs(std::sin(a * 1.7f + float(i)));
-        s.velocity[2] = std::sin(a) * speed * 0.8f;
+        const float spread = 0.35f + 0.65f * random();
+        s.velocity[0] = std::cos(a) * speed * spread;
+        s.velocity[2] = std::sin(a) * speed * spread;
+        s.velocity[1] = 2.0f + t * 3.5f + 1.2f * random(); // mostly upward, higher with strength
         s.angle = a;
-        s.spin = (i % 2 ? 1.0f : -1.0f) * (0.12f + 0.05f * float(i));
-        s.size = 0.035f + 0.01f * float(i % 3); // 3.5..5.5 cm half length
-        s.life = 12.0f + 2.0f * float(i % 3);   // about the time the shard stays above the road
+        s.spin = (i % 2 ? 1.0f : -1.0f) * (0.08f + 0.12f * random());
+        s.size = 0.05f + 0.06f * random(); // 5..11 cm half length
+        s.life = 14.0f + 6.0f * random();  // 14..20 race frames
     }
 }
 
