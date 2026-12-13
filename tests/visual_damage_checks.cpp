@@ -152,6 +152,7 @@ static void ClearResets() {
 static void WallImpactBelowThresholdIgnored() {
     gt2::sim::CarBody body = BodyAtHeadingZero();
     body.wallImpact = 0x154;  // one below kImpactThreshold
+    body.contactFlags = 1;    // hit a wall this step
     body.hitCorner = 0;
     body.hitNormal0 = 0;
     body.hitNormal1 = -0x1000;
@@ -162,6 +163,7 @@ static void WallImpactBelowThresholdIgnored() {
 static void WallHitDentsAtFootprintCorner() {
     gt2::sim::CarBody body = BodyAtHeadingZero();
     body.wallImpact = 0x800;
+    body.contactFlags = 1;  // hit a wall this step
     body.hitCorner = 0;  // the front-left footprint corner
     // A wall on the car's left (toward world -x) pushes the surface toward world +x: the wall
     // normal is world +x. The sim records the hit normal as (n1, -n0) of the wall normal
@@ -189,9 +191,10 @@ static void ScrapeProducesNoEvent() {
     body.wallScrape = 0x1000;
     gt2::sim::ExpandedCarContactState contact = NoContact();
     Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "a scrape without wall fields yields no event");
-    // A rated step without the hit normal (the car-car impulse lands in wallImpact too) is not a
-    // wall dent: the gate needs both.
+    // A rated step with the wall bit but without the hit normal (the car-car impulse lands in
+    // wallImpact too) is not a wall dent: the gate needs both.
     body.wallImpact = 0x1000;
+    body.contactFlags = 1;
     Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "wallImpact without a hit normal yields no event");
 }
 
@@ -220,6 +223,47 @@ static void CarCarSidesMapToInwardNormals() {
                   NearM(events[0].point[2], kEdgeZ[side]),
               "the event point clamps onto the impacted edge");
     }
+}
+
+// The car-car impulse accumulates into wallImpact, and hitNormal/hitCorner persist from the last wall
+// contact: a car-car-only step must not fabricate a wall dent from those leftovers.
+static void CarCarImpulseDoesNotFabricateWallDent() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallImpact = 0x300;
+    body.contactFlags = 2;   // car-car contact only this step
+    body.hitCorner = 0;
+    body.hitNormal0 = 0;     // stale wall normal of an earlier hit
+    body.hitNormal1 = -0x1000;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    contact.fraction[0][0] = 0x800;
+    contact.corner[0][0] = 2;
+    contact.side[0][0] = 0;
+    contact.corners[0][0][2].x[0] = 0;
+    contact.corners[0][0][2].y[0] = 2 * 4096;
+    const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
+    Check(events.size() == 1, "a car-car-only step yields exactly the pair event, no wall event");
+    Check(Near(events[0].normal[0], 0) && Near(events[0].normal[1], 0) && Near(events[0].normal[2], 1),
+          "the single event is the car-car front normal, not the stale wall normal");
+}
+
+// The same step can hit a wall and another car: the wall bit is set and both event sources land.
+static void WallAndCarCarSameStepYieldBothEvents() {
+    gt2::sim::CarBody body = BodyAtHeadingZero();
+    body.wallImpact = 0x800;
+    body.contactFlags = 3;  // wall and car-car this step
+    body.hitCorner = 0;
+    body.hitNormal0 = 0;
+    body.hitNormal1 = -0x1000;
+    gt2::sim::ExpandedCarContactState contact = NoContact();
+    contact.fraction[0][0] = 0x800;
+    contact.corner[0][0] = 2;
+    contact.side[0][0] = 0;
+    contact.corners[0][0][2].x[0] = 0;
+    contact.corners[0][0][2].y[0] = 2 * 4096;
+    const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
+    Check(events.size() == 2, "a same-step wall and car-car hit yields both events");
+    Check(Near(events[0].normal[0], 1.0f), "the wall event comes first");
+    Check(Near(events[1].normal[2], 1.0f), "the car-car event follows");
 }
 
 static void CarCarContactPerPair() {
@@ -374,6 +418,8 @@ int main() {
         WallHitDentsAtFootprintCorner();
         ScrapeProducesNoEvent();
         CarCarSidesMapToInwardNormals();
+        CarCarImpulseDoesNotFabricateWallDent();
+        WallAndCarCarSameStepYieldBothEvents();
         CarCarContactPerPair();
         WheelRangesNeverMove();
         EmptyDamageLeavesMeshUntouched();

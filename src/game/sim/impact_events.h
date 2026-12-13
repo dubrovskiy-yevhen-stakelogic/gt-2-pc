@@ -58,11 +58,14 @@ inline std::vector<ImpactEvent> ImpactEventsOf(const CarBody& body, const Expand
     std::vector<ImpactEvent> events;
     const float strength = detail::StrengthOf(body.wallImpact);
 
-    // Wall: the rated hit at the flagged footprint corner. The hit-normal pair holds the wall normal
+    // Wall: the rated hit at the flagged footprint corner. bit 0 of contactFlags is the step's wall
+    // indicator (car_body.cpp MovePass); wallImpact also accumulates car-car impulses (car_contact.cpp)
+    // and the hit normal/corner persist across steps, so the wall event needs the per-step bit.
+    // The hit-normal pair holds the wall normal
     // in the sim's (n1, -n0) convention (track_collision.h); the direction the wall pushes the
     // surface is (-hitNormal1, hitNormal0) (car_body.cpp MoveBody / UpdateScrapeDirection), which is
     // the dent's inward normal. Scrapes (wallScrape alone) and zero pairs are not dents.
-    if (body.wallImpact >= kImpactThreshold && (body.hitNormal0 != 0 || body.hitNormal1 != 0)) {
+    if ((body.contactFlags & 1) && body.wallImpact >= kImpactThreshold && (body.hitNormal0 != 0 || body.hitNormal1 != 0)) {
         const int32_t* corner = body.footprint[body.footprintSet][body.hitCorner];
         float frame[3];
         detail::ToCarFrame(body.basis, int32_t(uint32_t(corner[0]) - uint32_t(body.position[0])),
