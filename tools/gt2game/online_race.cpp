@@ -208,6 +208,7 @@ void OnlineRace::Poll() {
     if (auto state = room_->TakeState()) {
         net::StateCodec::Restore(*session_, content_, state->bytes, state->nextTick);
         prediction_->AcceptRestoredState();
+        ++restores_;
         events_.clear(); lastInputs_.fill(net::SafeIdleInput());
         room_->StateApplied(state->nextTick);
         std::printf("online: restored authority snapshot at tick %u, %zu bytes\n", state->nextTick, state->bytes.size());

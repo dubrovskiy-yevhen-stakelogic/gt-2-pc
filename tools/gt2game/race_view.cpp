@@ -298,14 +298,15 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     ShellLog shellLog;
     shellLog.license = raceOptions.license;
     if (!online) shellLog.Attach(race);
-    // Visual damage (gt2view/visual_damage.h): the impacts of every step add dents to the cars, the shell's pit repair
-    // clears the repaired car's list (ShellLog::Attach's repaired hook). The online races take the session's confirmed
-    // events instead (Task 5), so the direct feed is offline only; GT2_VISUAL_DAMAGE=0 leaves every car pristine.
+    // Visual damage (gt2view/visual_damage.h): offline races feed the impacts of every step directly and
+    // clear the repaired car through ShellLog's repaired hook; online races consume the session's
+    // confirmed events (EventKind::Impact / Repair) below and clear everything on an authority restore.
+    // GT2_VISUAL_DAMAGE=0 leaves every car pristine.
     if (const char* off = std::getenv("GT2_VISUAL_DAMAGE"); off && off[0] == '0' && off[1] == '\0') pc::visualDamage = false;
-    const bool visualDamageEnabled = pc::visualDamage && !online;
+    const bool visualDamageEnabled = pc::visualDamage;
     std::vector<gt2::VisualDamage> damage(race.CarCount());
     std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
-    if (visualDamageEnabled) shellLog.visualDamage = &damage;
+    if (visualDamageEnabled && !online) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
@@ -906,6 +907,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         if (online) {
             const auto before = online->Status().nextTick;
+            const unsigned restores = online->Restores();
             online->Poll();
             if (online->Status().phase == net::RoomPhase::Failed || online->Status().phase == net::RoomPhase::Closed) { result.exit = RaceExit::kQuit; break; }
             if (!online->Active()) window.Input().StopFeedback();
@@ -913,10 +915,32 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 previous.valid = false;
                 raceCamera.Update(race, {});
             }
+            // A restored (or freshly joined) authority starts pristine: the cleared lists are pushed once
+            // by damagePushed at the end of the frame. Events confirmed after the restore still land below.
+            if (visualDamageEnabled && online->Restores() != restores)
+                for (auto& list : damage) list.Clear();
             for (const auto& event : online->TakeEvents()) {
                 if (event.kind == net::EventKind::Sound && uint32_t(event.a) == 0x800189C4u) {
                     if (raceAudio) raceAudio->StartLight(event.b);
                     if (event.b) { raceMusic.request = raceMusic.raceTrack; raceMusic.loop = 1; }
+                    continue;
+                }
+                if (!visualDamageEnabled || size_t(event.car) >= damage.size()) continue;
+                if (event.kind == net::EventKind::Impact) {
+                    // Packed by RaceSession::Step: millimetres and thousandths; the normal is int8 x 127.
+                    gt2::Dent dent;
+                    dent.point = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
+                    std::array<float, 3> normal{
+                        int8_t(uint8_t(uint32_t(event.d) >> 16)) / 127.0f,
+                        int8_t(uint8_t(uint32_t(event.d) >> 8)) / 127.0f,
+                        int8_t(uint8_t(event.d)) / 127.0f};
+                    const float length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+                    if (length > 0) for (float& component : normal) component /= length;
+                    dent.normal = normal;
+                    dent.depth = event.e * 0.001f * gt2::VisualDamage::kDentDepthCap;
+                    damage[size_t(event.car)].Add(dent);
+                } else if (event.kind == net::EventKind::Repair) {
+                    damage[size_t(event.car)].Clear();
                 }
             }
         }

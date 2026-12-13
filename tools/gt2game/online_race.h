@@ -49,6 +49,7 @@ public:
     gt2::net::RoomStatus Status() const { return {}; }
     const std::array<gt2::net::Result, gt2::net::kSlots>& Results() const { static const std::array<gt2::net::Result, gt2::net::kSlots> empty{}; return empty; }
     std::vector<gt2::net::Event> TakeEvents() { return {}; }
+    unsigned Restores() const { return 0; }
 };
 #else
 // Presentation-owned prediction; LanRoom owns the separate authoritative race.
@@ -61,6 +62,9 @@ public:
     bool CanPredict() const;
     void Predict(gt2::sim::PadRecord input);
     std::vector<gt2::net::Event> TakeEvents();
+    // Advances whenever Poll replaced the predicted state with a restored authority snapshot; the
+    // presentation-only event consumers (visual damage) start pristine when it does.
+    unsigned Restores() const { return restores_; }
     void SendEmote(uint8_t emote) { if(Active())room_->SendEmote(emote); }
     void SceneLoaded();
     void ToggleReady();
@@ -86,6 +90,7 @@ private:
     gt2::net::Inputs lastInputs_{};
     gt2::net::ContentKey content_{};
     std::vector<gt2::net::Event> events_;
+    unsigned restores_ = 0;
     std::function<void()> heartbeat_;
     std::function<std::vector<std::pair<uint8_t,std::string>>()> kickTargets_;
     std::function<void(uint8_t)> kick_;

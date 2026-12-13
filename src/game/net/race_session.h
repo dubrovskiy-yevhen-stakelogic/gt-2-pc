@@ -31,13 +31,16 @@ struct Result {
     bool lastLapValid = false;
     bool operator==(const Result&) const = default;
 };
-enum class EventKind : uint8_t { Sound, Lap, Split, Finish, RaceEnd };
+enum class EventKind : uint8_t { Sound, Lap, Split, Finish, RaceEnd, Impact, Repair };
 struct Event {
     Tick tick = 0;
     uint16_t sequence = 0;
     EventKind kind = EventKind::Sound;
     uint8_t car = 0;
     int32_t a = 0, b = 0, c = 0;
+    // Impact: a, b, c = point x 1000 (mm, car-local model axes); d = the inward normal as int8 x 127
+    // packed in bytes 2..0; e = strength x 1000. Repair: car only. Presentation-local, never on the wire.
+    int32_t d = 0, e = 0;
     bool operator==(const Event&) const = default;
 };
 
@@ -71,7 +74,7 @@ public:
     const Roster& Participants() const { return roster_; }
     size_t CarCount() const { return race_.CarCount(); }
 private:
-    void Add(EventKind kind, int car, int32_t a = 0, int32_t b = 0, int32_t c = 0);
+    void Add(EventKind kind, int car, int32_t a = 0, int32_t b = 0, int32_t c = 0, int32_t d = 0, int32_t e = 0);
     sim::RaceSim& race_;
     Roster roster_{};
     sim::ShellHooks previousHooks_{};
