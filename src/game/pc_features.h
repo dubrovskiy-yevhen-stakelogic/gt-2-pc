@@ -8,7 +8,7 @@ inline bool expandedGarage = false;
 inline bool unlockSimulationEvents = false;
 inline bool simulationDamage = false; // Latched when loading a GT event; changing preferences must not change its replay.
 inline bool skipRaceReplays = false; // no automatic replay after a race finish or a pause-menu exit
-inline bool visualDamage = true; // dents on the car bodies from race impacts (presentation only; GT2_VISUAL_DAMAGE=0 turns them off)
+inline bool visualDamage = true; // dents on the car bodies from race impacts (presentation only); the PC menu's Race settings page toggles it, GT2_VISUAL_DAMAGE=0 forces it off
 // GT2+'s stock-turbo Turbo section (Change Parts, 0x8005F7C8). Auto applies the mod's fix only on a GT2+ disc;
 // On applies it everywhere (A-Spec and retail included); Off keeps the retail menu on every disc.
 enum class TurboSectionFix : uint8_t { kAuto, kOn, kOff };

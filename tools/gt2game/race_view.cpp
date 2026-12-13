@@ -301,8 +301,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // Visual damage (gt2view/visual_damage.h): offline races feed the impacts of every step directly and
     // clear the repaired car through ShellLog's repaired hook; online races consume the session's
     // confirmed events (EventKind::Impact / Repair) below and clear everything on an authority restore.
-    // GT2_VISUAL_DAMAGE=0 leaves every car pristine.
-    if (const char* off = std::getenv("GT2_VISUAL_DAMAGE"); off && off[0] == '0' && off[1] == '\0') pc::visualDamage = false;
+    // The PC menu's Race settings page persists the preference (pc_features.h visualDamage); a race reads it once.
     const bool visualDamageEnabled = pc::visualDamage;
     std::vector<gt2::VisualDamage> damage(race.CarCount());
     std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame

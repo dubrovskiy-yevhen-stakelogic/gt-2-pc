@@ -375,8 +375,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
     shellLog.Attach(race);
     // Visual damage (gt2view/visual_damage.h): every step's impacts dent the cars, the pit repair clears the repaired
     // car's list (ShellLog::Attach's repaired hook). Both players' views show the same dents of each car; split-screen
-    // races are offline, and GT2_VISUAL_DAMAGE=0 leaves the cars pristine.
-    if (const char* off = std::getenv("GT2_VISUAL_DAMAGE"); off && off[0] == '0' && off[1] == '\0') pc::visualDamage = false;
+    // races are offline and read the Race settings preference once.
     const bool visualDamageEnabled = pc::visualDamage;
     std::vector<gt2::VisualDamage> damage(carCount);
     std::vector<bool> damagePushed(carCount, false); // the car's dents were on its slots at the last frame
