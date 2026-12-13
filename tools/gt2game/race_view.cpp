@@ -306,6 +306,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     const bool visualDamageEnabled = pc::visualDamage;
     std::vector<gt2::VisualDamage> damage(race.CarCount());
     std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
+    std::vector<int> ghostSlots(race.CarCount(), -1); // the alias slot the ghost look last used (-1 = none)
     if (visualDamageEnabled && !online) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
@@ -1665,7 +1666,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             for (size_t i = 0; i < damage.size() && i < data.carIds.size(); i++) {
                 if (damage[i].Empty() && !damagePushed[i]) continue;
                 const int slot = i == localCar ? carSlot : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
-                if (slot >= 0) assets.SetCarDamage(slot, damage[i]);
+                if (slot >= 0) {
+                    assets.SetCarDamage(slot, damage[i]);
+                    // The ghost look's alias slot is only updated while that look is drawn; a repair
+                    // on a frame without it must clear the alias too, or damagePushed blocks later
+                    // clears and the stale dents show when the ghost look returns.
+                    if (damage[i].Empty() && ghostSlots[i] >= 0) assets.SetCarDamage(ghostSlots[i], damage[i]);
+                }
             }
         // In VR the frame is built for the eye image, not for the desktop window (they are both 4:3 in the checks).
         const float aspect = stereoActive ? window.StereoAspect() : renderer.AspectRatio();
@@ -1956,6 +1963,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             const int slot = ghostLook ? assets.UseCar(data.carIds[i], "ghost:" + data.carIds[i]) : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
             if (slot < 0) continue;
+            if (ghostLook) ghostSlots[i] = slot;
             if (visualDamageEnabled && (!damage[i].Empty() || damagePushed[i])) assets.SetCarDamage(slot, damage[i]);
             float otherModel[16], otherMvp[16];
             carModel(i, otherModel, slot);
