@@ -66,9 +66,12 @@ const net::Event* FindEvent(const std::vector<net::Event>& events, net::EventKin
     for (const auto& event : events) if (event.kind == kind) return &event;
     return nullptr;
 }
+} // namespace
+
 // Online damage feed (Task 5). RaceSession packs one Event per ImpactEventsOf result plus the shell's
-// pit repair; PredictionTimeline delivers them exactly once, only on an authoritative tick.
-void OnlineDamageFeedCheck(const RaceData& data) {
+// pit repair; PredictionTimeline delivers them exactly once, only on an authoritative tick. Each
+// required check reports its own result line so a regression is attributable.
+int OnlineDamageFeedCheck(const RaceData& data) {
     using namespace net;
     const Roster solo = RoomRoster(1, 1);
     Inputs crash{};
@@ -126,6 +129,7 @@ void OnlineDamageFeedCheck(const RaceData& data) {
                 std::abs(component(packed->d, 8) - source.normal[1]) <= 1.0f / 127.0f + 1e-4f &&
                 std::abs(component(packed->d, 0) - source.normal[2]) <= 1.0f / 127.0f + 1e-4f,
                 "impact events: normal not packed as int8 x 127");
+        std::puts("ImpactEventsDeliveredOnceOnDivergentPrediction: PASS");
     }
     { // Speculative steps keep their effects in the frame; the confirmed boundary does not move.
         sim::RaceSim serverRace, clientRace;
@@ -146,6 +150,7 @@ void OnlineDamageFeedCheck(const RaceData& data) {
         Require(confirmed == authoritative && CountEvents(confirmed, EventKind::Impact) == 1,
                 "speculation: buffered impact differed from the authority");
         Require(prediction.Confirm(tick, crash).empty(), "speculation: buffered impact delivered twice");
+        std::puts("ImpactEventsNotDeliveredWhileSpeculative: PASS");
     }
     { // The pit box's tyre reset is a Repair event, delivered once on confirmation.
         sim::RaceSim race;
@@ -164,6 +169,7 @@ void OnlineDamageFeedCheck(const RaceData& data) {
         Require(repair->car == 0 && repair->a == 0 && repair->b == 0 && repair->c == 0 && repair->d == 0 && repair->e == 0,
                 "repair event: unexpected payload");
         Require(prediction.Confirm(tick, rest).empty(), "repair event: delivered twice");
+        std::puts("RepairEventDeliveredOnce: PASS");
     }
     { // A restored authority snapshot drops the speculative frames and their pending effects.
         sim::RaceSim serverRace, clientRace;
@@ -184,9 +190,9 @@ void OnlineDamageFeedCheck(const RaceData& data) {
         bool delivered = false;
         try { delivered = !prediction.Confirm(tick, crash).empty(); } catch (const std::exception&) { delivered = false; }
         Require(!delivered, "restore: pending impact events were delivered after the restore");
+        std::puts("RestoredStateDropsPendingEvents: PASS");
     }
-    std::puts("online damage feed: divergent re-step once, speculation buffered, repair once, restore drops events PASS");
-}
+    return 0;
 }
 
 int NetworkStateCheck(const RaceData& data, size_t carCount, const std::string& input, const std::string& output) {

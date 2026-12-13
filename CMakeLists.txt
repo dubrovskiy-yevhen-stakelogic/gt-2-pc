@@ -337,6 +337,13 @@ add_executable(gt2netcheck tools/gt2netcheck/main.cpp tools/gt2game/network_chec
   tools/gt2game/race_common.cpp tools/gt2game/mods.cpp ${GT2_DEV_DUMP_SOURCES})
 target_include_directories(gt2netcheck PRIVATE tools/gt2game)
 target_link_libraries(gt2netcheck PRIVATE gt2lan gt2audio gt2export gt2input gt2career)
+# The online damage feed checks need an owned disc (the free network_checks do not). Registered only
+# when one is supplied: cmake -DGT2_NETWORK_TEST_DISC=<disc-folder-or-image>.
+set(GT2_NETWORK_TEST_DISC "" CACHE PATH "Owned GT2 disc/folder for the disc-backed network checks")
+if(BUILD_TESTING AND GT2_NETWORK_TEST_DISC)
+  add_test(NAME network_check_online_damage COMMAND gt2netcheck "${GT2_NETWORK_TEST_DISC}" seattle 6 --online-damage-check)
+  set_tests_properties(network_check_online_damage PROPERTIES TIMEOUT 60 LABELS "network")
+endif()
 add_executable(gt2server tools/gt2server/main.cpp tools/gt2game/network_setup.cpp
   tools/gt2game/race_common.cpp tools/gt2game/mods.cpp ${GT2_DEV_DUMP_SOURCES})
 target_include_directories(gt2server PRIVATE tools/gt2game)

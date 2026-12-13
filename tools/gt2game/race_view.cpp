@@ -927,6 +927,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 }
                 if (!visualDamageEnabled || size_t(event.car) >= damage.size()) continue;
                 if (event.kind == net::EventKind::Impact) {
+                    if (event.e <= 0) continue; // quantized below the dent threshold: no visible effect
                     // Packed by RaceSession::Step: millimetres and thousandths; the normal is int8 x 127.
                     gt2::Dent dent;
                     dent.point = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
