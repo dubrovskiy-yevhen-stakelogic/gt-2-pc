@@ -108,15 +108,19 @@ inline void VisualDamage::DisplaceCarMesh(std::vector<gt2view::SceneVertex>& car
     }
 }
 
-// Per-vertex smooth normals of a displaced mesh, paired 1:1 with the mesh's vertices (the GT4
-// native attributes): triangles weld by exact position, each weld accumulates the area-weighted
-// (cross-product) face normals and is written back unit-length. Vertices outside every triangle
-// keep their stored normal; the attribute's second word is never touched.
-inline void RecomputeSmoothNormals(const std::vector<gt2view::SceneVertex>& body,
+// Per-vertex smooth normals of a displaced mesh: triangles weld by exact position over the whole
+// mesh, each weld accumulates the area-weighted (cross-product) face normals, and only the
+// vertices the displacement moved (position differing from `pristine`) are written — an
+// undisplaced vertex keeps its authored normal bit-identically even while the car is dented.
+// Each written normal keeps the vertex's encoding: the parallel native attribute, or the unit
+// normal the non-native reflection passes store in the vertex colour (kModelReflection without
+// kModelNative). Degenerate welds and vertices outside every triangle keep their stored normal;
+// the attribute's second word is never touched.
+inline void RecomputeSmoothNormals(std::vector<gt2view::SceneVertex>& body,
+                                   const std::vector<gt2view::SceneVertex>& pristine,
                                    std::span<gt2view::NativeModelVertex> normals) {
     std::map<std::array<float, 3>, std::array<float, 3>> welds;
-    const size_t count = std::min(body.size(), normals.size());
-    for (size_t i = 0; i + 2 < count; i += 3) {
+    for (size_t i = 0; i + 2 < body.size(); i += 3) {
         const float* a = body[i].pos;
         const float* b = body[i + 1].pos;
         const float* c = body[i + 2].pos;
@@ -129,14 +133,22 @@ inline void RecomputeSmoothNormals(const std::vector<gt2view::SceneVertex>& body
             for (int k = 0; k < 3; ++k) sum[k] += face[k];
         }
     }
-    for (size_t i = 0; i < count; ++i) {
+    for (size_t i = 0; i < body.size(); ++i) {
         const float* p = body[i].pos;
+        if (i < pristine.size()) {
+            const float* q = pristine[i].pos;
+            if (p[0] == q[0] && p[1] == q[1] && p[2] == q[2]) continue;
+        }
         const auto it = welds.find(std::array<float, 3>{p[0], p[1], p[2]});
         if (it == welds.end()) continue;
         const auto& sum = it->second;
         const float length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
         if (length <= 0) continue;
-        for (int k = 0; k < 3; ++k) normals[i].normal[k] = sum[k] / length;
+        if ((body[i].flags & gt2view::kModelReflection) && !(body[i].flags & gt2view::kModelNative)) {
+            for (int k = 0; k < 3; ++k) body[i].color[k] = sum[k] / length;
+        } else if (i < normals.size()) {
+            for (int k = 0; k < 3; ++k) normals[i].normal[k] = sum[k] / length;
+        }
     }
 }
 

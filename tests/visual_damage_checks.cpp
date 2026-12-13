@@ -297,26 +297,67 @@ static void RecomputeNormalsUnitAndBent() {
     const float* kCorners[6] = {kA, kC, kB, kA, kD, kC};
     std::vector<gt2view::SceneVertex> quad(6);
     for (size_t i = 0; i < quad.size(); ++i) std::copy_n(kCorners[i], 3, quad[i].pos);
-    std::vector<gt2view::NativeModelVertex> normals(6);
-    gt2::RecomputeSmoothNormals(quad, normals);
-    for (const auto& n : normals) {
-        const float length = std::sqrt(n.normal[0] * n.normal[0] + n.normal[1] * n.normal[1] + n.normal[2] * n.normal[2]);
-        Check(Near(length, 1.0f), "the undamaged normals are unit length");
-    }
-    const std::array<float, 3> flat = normals[0].normal;
-    // A dent at corner A pushed into the panel (-y), full depth; only A lies inside the falloff.
+    const std::vector<gt2view::SceneVertex> pristine = quad;
+    // The authored normals the loader stores: face +y everywhere.
+    std::vector<gt2view::NativeModelVertex> authored(6);
+    for (auto& n : authored) n.normal = {0, 1, 0};
+    const auto sameNormal = [](const gt2view::NativeModelVertex& a, const gt2view::NativeModelVertex& b) {
+        return std::memcmp(a.normal.data(), b.normal.data(), sizeof(float) * 3) == 0;
+    };
+
+    // No vertex moved: the recompute writes nothing, so the authored normals stay bit-identical.
+    std::vector<gt2view::NativeModelVertex> normals = authored;
+    gt2::RecomputeSmoothNormals(quad, pristine, normals);
+    for (size_t i = 0; i < normals.size(); ++i)
+        Check(sameNormal(normals[i], authored[i]), "without displacement the authored normals stay bit-identical");
+
+    // A dent at corner A pushed into the panel (-y), full depth; only A (indices 0 and 3) lies
+    // inside the falloff, so only A moves and only A's normal may be rewritten.
     gt2::VisualDamage damage;
     damage.Add({{kA[0], kA[1], kA[2]}, {0, -1, 0}, gt2::VisualDamage::kDentDepthCap});
     damage.DisplaceCarMesh(quad, quad.size(), nullptr);
-    gt2::RecomputeSmoothNormals(quad, normals);
-    for (const auto& n : normals) {
-        const float length = std::sqrt(n.normal[0] * n.normal[0] + n.normal[1] * n.normal[1] + n.normal[2] * n.normal[2]);
+    gt2::RecomputeSmoothNormals(quad, pristine, normals);
+    for (size_t i = 0; i < normals.size(); ++i) {
+        const float length = std::sqrt(normals[i].normal[0] * normals[i].normal[0] +
+                                        normals[i].normal[1] * normals[i].normal[1] +
+                                        normals[i].normal[2] * normals[i].normal[2]);
         Check(Near(length, 1.0f), "the dented normals stay unit length");
+        if (i == 0 || i == 3) continue;
+        Check(sameNormal(normals[i], authored[i]),
+              "an undisplaced vertex keeps its authored normal while its neighbour is dented");
     }
-    const std::array<float, 3> bent = normals[0].normal;
-    const float change = flat[1] - bent[1]; // (bent - flat) . the dent normal (0, -1, 0)
-    Check(!(bent[0] == flat[0] && bent[1] == flat[1] && bent[2] == flat[2]), "the dent-region normal differs from the undamaged one");
-    Check(change > 0, "the dent-region normal bends toward the dent normal");
+    for (size_t i : {size_t(0), size_t(3)}) {
+        const std::array<float, 3> bent = normals[i].normal;
+        Check(!(bent[0] == authored[i].normal[0] && bent[1] == authored[i].normal[1] &&
+                bent[2] == authored[i].normal[2]),
+              "the dent-region normal differs from the authored one");
+        Check(authored[i].normal[1] - bent[1] > 0, "the dent-region normal bends toward the dent normal");
+    }
+
+    // The non-native reflection copies carry their sheen normal in the vertex colour; a displaced
+    // one is re-encoded there and its parallel native attribute is never touched.
+    std::vector<gt2view::SceneVertex> sheen = pristine;
+    std::vector<gt2view::NativeModelVertex> sheenNormals = authored;
+    for (size_t i : {size_t(0), size_t(3)}) {
+        sheen[i].flags = gt2view::kModelReflection;
+        std::copy_n(authored[i].normal.data(), 3, sheen[i].color);
+    }
+    damage.DisplaceCarMesh(sheen, sheen.size(), nullptr);
+    gt2::RecomputeSmoothNormals(sheen, pristine, sheenNormals);
+    for (size_t i = 0; i < sheenNormals.size(); ++i)
+        Check(sameNormal(sheenNormals[i], authored[i]),
+              "a colour-encoded sheen normal never overwrites the native attribute");
+    for (size_t i : {size_t(0), size_t(3)}) {
+        const float length = std::sqrt(sheen[i].color[0] * sheen[i].color[0] + sheen[i].color[1] * sheen[i].color[1] +
+                                       sheen[i].color[2] * sheen[i].color[2]);
+        Check(Near(length, 1.0f), "the dented sheen normal stays unit length");
+        Check(sheen[i].color[1] < 1.0f, "the colour-encoded sheen normal follows the dent");
+    }
+    for (size_t i = 1; i < sheen.size(); ++i) {
+        if (i == 3) continue;
+        Check(std::memcmp(sheen[i].color, pristine[i].color, sizeof(float) * 3) == 0,
+              "an undisplaced reflection vertex keeps its authored sheen colour");
+    }
 }
 
 int main() {

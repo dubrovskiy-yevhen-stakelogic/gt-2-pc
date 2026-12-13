@@ -896,22 +896,12 @@ public:
                 };
                 for (size_t i = 0; i < body.size(); ++i)
                     if (!fixed(uint32_t(i))) s.damage.Displace(body[i].pos);
-                if (!s.damage.Empty() && body.size() == attributes.size()) {
-                    // The parallel native normals recompute per load-time buffer (the body and each
-                    // mirror/reflection/lamp range), welding within each so surfaces that only touch
-                    // keep their creases. Empty damage restores the pristine authored normals.
-                    const auto recompute = [&](uint32_t first, uint32_t count) {
-                        if (!count || size_t(first) + count > body.size()) return;
-                        const std::vector<SceneVertex> region(body.begin() + first, body.begin() + first + count);
-                        gt2::RecomputeSmoothNormals(region, std::span<NativeModelVertex>(attributes).subspan(first, count));
-                    };
-                    const uint32_t bodyEnd = car.count + car.cockpitCount;
-                    recompute(0, bodyEnd);
-                    recompute(bodyEnd, car.mirrorCount);
-                    recompute(bodyEnd + car.mirrorCount, car.reflectionCount);
-                    recompute(car.cockpitReflectionFirst, car.cockpitReflectionCount);
-                    for (const auto& range : car.lamps) recompute(range.first, range.count);
-                    for (const auto& range : car.cabinLamps) recompute(range.first, range.count);
+                if (!s.damage.Empty()) {
+                    // Only the displaced vertices' normals recompute — the rest keep their authored
+                    // values bit-identically even while the car is dented — each in its own encoding:
+                    // the parallel native attribute, or the colour-encoded sheen normal of the
+                    // non-native reflection copies. The weld walks the whole model-set mesh.
+                    gt2::RecomputeSmoothNormals(body, car.pristineVertices, attributes);
                 }
                 renderer_.SetVertices(SceneRenderer::kModelSetVertexBase + uint32_t(slot) * SceneRenderer::kModelSetVertexStride, body);
                 if (!attributes.empty())
