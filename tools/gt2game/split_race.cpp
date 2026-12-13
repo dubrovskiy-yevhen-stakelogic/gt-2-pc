@@ -794,6 +794,14 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
         size_t sceneCount = 0;
         auto buildFrame = [&](double alpha) {
             items.clear();
+            // Every car's dents reach both views' slots before the draw: a car repaired on a frame where one view hides it
+            // (the driver camera) or culls it (draw distance) still gets the empty list - the repair's only push - so no
+            // slot keeps stale dents. The slots exist for both views (ReserveSecondView) whether or not they are drawn.
+            if (visualDamageEnabled)
+                for (size_t car = 0; car < carCount; car++) {
+                    if (damage[car].Empty() && !damagePushed[car]) continue;
+                    for (int view = 0; view < 2; view++) assets.SetCarDamage(slots[size_t(view)][car], damage[car]);
+                }
             const bool interp = alpha >= 0 && previous.valid;
             const float at = float(std::clamp(alpha, 0.0, 1.0));
             auto appendView = [&](int view, const float* rect) {
@@ -838,7 +846,6 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                         if (carKey > int64_t(graphics.drawDistance) * 65536 - 1) continue;
                     }
                     const int slot = slots[size_t(view)][car];
-                    if (visualDamageEnabled && (!damage[car].Empty() || damagePushed[car])) assets.SetCarDamage(slot, damage[car]);
                     const bool blend = interp && !PoseJump(previous.poses[car], race.Pose(car));
                     float model[16], mvp[16];
                     if (blend) InterpolatedModelMatrix(previous.poses[car], race.Pose(car), at, model);
@@ -930,7 +937,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 }
                 panels->Append(renderer.AspectRatio(), items);
             }
-            if (visualDamageEnabled) // after both views' calls of this frame: a cleared list is pushed once (the repair)
+            if (visualDamageEnabled) // after the frame's calls: a cleared list is pushed once (the repair), then forgotten
                 for (size_t car = 0; car < carCount; car++) damagePushed[car] = !damage[car].Empty();
         };
         if (panels) panels->SoundFrame(); // the panels' sound tick: once per field
