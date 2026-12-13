@@ -23,8 +23,8 @@ struct Dent {
 class VisualDamage {
 public:
     static constexpr std::size_t kMaxDents = 12;
-    static constexpr float kDentRadius = 0.30f;    // falloff radius, m
-    static constexpr float kDentDepthCap = 0.03f;  // per-dent and per-vertex cap, m
+    static constexpr float kDentRadius = 1.00f;    // falloff radius, m
+    static constexpr float kDentDepthCap = 0.35f;  // per-dent and per-vertex cap, m
     static constexpr float kMergeRadius = 0.15f;   // two events closer than this become one dent, m
 
     void Add(const Dent& dent);        // merge or append

@@ -17,12 +17,16 @@
 namespace gt2::sim {
 
 constexpr int32_t kImpactThreshold = 0x155; // car_body.cpp:216, the wheel-damage threshold
-constexpr float kImpactHeight = 0.20f;     // model-space height of a dent centre (mid-flank)
+// wallImpact of a hard wall strike (a real race contact at ~55 km/h measures ~0x4C5, an unmitigated
+// crash far less than 0x1000); full dent depth from this value up. Normalising against 0x1000 left every
+// realistic dent in the millimetres (measured: 7 mm centre, 2 mm at the vertices, no visible pixel change).
+constexpr int32_t kFullImpact = 0x600;
+constexpr float kImpactHeight = 0.45f;     // model-space height of a dent centre (mid-flank between sill and shoulder)
 
 struct ImpactEvent {
     std::array<float, 3> point{};   // car-local model axes, m (fields map 1:1 onto gt2::Dent)
     std::array<float, 3> normal{};  // unit, inward
-    float strength = 0;             // (0,1]: (wallImpact - kImpactThreshold) / (0x1000 - kImpactThreshold), clamped
+    float strength = 0;             // (0,1]: (wallImpact - kImpactThreshold) / (kFullImpact - kImpactThreshold), clamped
 };
 
 namespace detail {
@@ -45,7 +49,7 @@ inline float Metres(int32_t fixed) { return float(fixed) / 4096.0f; }
 
 // The step's impact strength in [0,1]; car_contact.cpp adds the car-car impulse to wallImpact too.
 inline float StrengthOf(int32_t wallImpact) {
-    return std::clamp((float(wallImpact) - float(kImpactThreshold)) / float(0x1000 - kImpactThreshold), 0.0f, 1.0f);
+    return std::clamp((float(wallImpact) - float(kImpactThreshold)) / float(kFullImpact - kImpactThreshold), 0.0f, 1.0f);
 }
 
 }  // namespace detail
@@ -85,7 +89,9 @@ inline std::vector<ImpactEvent> ImpactEventsOf(const CarBody& body, const Expand
     // Car-car: one event per pair record that crossed an edge this step (fraction 0x1000 is the
     // "none" marker, race_sim.cpp InitContactState). The normal is the inward axis of the swept side;
     // the point is the crossing corner's recorded across/along clamped onto the impacted edge.
-    if (body.contactFlags & 2) {
+    // Below the wheel-damage threshold (light rubbing) the strength is 0: a zero-depth dent must not
+    // occupy one of the 12 slots or force a mesh rebuild, so the pair records are skipped.
+    if ((body.contactFlags & 2) && strength > 0) {
         const float half = detail::Metres(body.width) / 2.0f, front = detail::Metres(body.frontExtent),
                     rear = detail::Metres(body.rearExtent);
         for (size_t slot = 0; slot < std::size(contact.fraction[0]); ++slot) {

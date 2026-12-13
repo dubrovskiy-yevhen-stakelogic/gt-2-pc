@@ -59,15 +59,15 @@ static gt2::sim::ExpandedCarContactState NoContact() {
 
 static void DentConstantsMatchSpec() {
     Check(gt2::VisualDamage::kMaxDents == 12, "the dent list holds 12 dents");
-    Check(gt2::VisualDamage::kDentRadius == 0.30f, "the falloff radius is 0.30 m");
-    Check(gt2::VisualDamage::kDentDepthCap == 0.03f, "the depth cap is 0.03 m");
+    Check(gt2::VisualDamage::kDentRadius == 1.00f, "the falloff radius is 1.00 m");
+    Check(gt2::VisualDamage::kDentDepthCap == 0.35f, "the depth cap is 0.35 m");
     Check(gt2::VisualDamage::kMergeRadius == 0.15f, "the merge radius is 0.15 m");
 }
 
 static void DentFalloffShape() {
     Check(gt2::DentFalloff(0) == 1.0f, "the falloff is 1 at the dent centre");
-    Check(Near(gt2::DentFalloff(0.15f), 0.5f), "the falloff is 0.5 at half the radius");
-    Check(gt2::DentFalloff(0.30f) == 0.0f, "the falloff reaches 0 at the radius");
+    Check(Near(gt2::DentFalloff(0.50f), 0.5f), "the falloff is 0.5 at half the radius");
+    Check(gt2::DentFalloff(1.00f) == 0.0f, "the falloff reaches 0 at the radius");
     Check(gt2::DentFalloff(1.0f) == 0.0f, "the falloff stays 0 beyond the radius");
 }
 
@@ -102,13 +102,13 @@ static void NearbyDentsMerge() {
     Check(Near(merged.normal[0], 0) && Near(merged.normal[1], 0) && Near(merged.normal[2], 1),
           "the merged normal is the depth-weighted direction");
     gt2::VisualDamage capped;
-    capped.Add({{0, 0, 0}, {0, 0, 1}, 0.02f});
-    capped.Add({{0.10f, 0, 0}, {0, 0, 1}, 0.02f});
+    capped.Add({{0, 0, 0}, {0, 0, 1}, 0.30f});
+    capped.Add({{0.10f, 0, 0}, {0, 0, 1}, 0.30f});
     Check(capped.Dents().size() == 1, "the second pair also collapses into one dent");
     Check(capped.Dents()[0].depth == gt2::VisualDamage::kDentDepthCap,
           "the merged depth is clamped to kDentDepthCap");
     gt2::VisualDamage over;
-    over.Add({{0, 0, 0}, {0, 0, 1}, 0.09f});
+    over.Add({{0, 0, 0}, {0, 0, 1}, 0.40f});
     Check(over.Dents()[0].depth == gt2::VisualDamage::kDentDepthCap, "a single event's depth is capped at kDentDepthCap");
 }
 
@@ -182,8 +182,10 @@ static void WallHitDentsAtFootprintCorner() {
     Check(events[0].point[0] < 0 && events[0].point[2] < 0, "the front-left corner lands at x < 0, z < 0");
     Check(Near(events[0].normal[0], 1.0f) && Near(events[0].normal[1], 0.0f) && Near(events[0].normal[2], 0.0f),
           "the normal points inward (+x)");
-    Check(Near(events[0].strength, float(0x800 - 0x155) / float(0x1000 - 0x155)),
-          "the strength is the clamped wallImpact formula");
+    Check(Near(events[0].strength, 1.0f), "a kFullImpact wall hit carries the full strength");
+    body.wallImpact = 0x4C5; // a measured real wall strike (race drive, ~55 km/h)
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0)[0].strength > 0.4f,
+          "a realistic wall strike carries enough strength for a visible dent");
 }
 
 static void ScrapeProducesNoEvent() {
@@ -283,10 +285,13 @@ static void CarCarContactPerPair() {
     contact.corners[0][7][3].y[0] = -4096;
     const std::vector<gt2::sim::ImpactEvent> events = gt2::sim::ImpactEventsOf(body, contact, 0);
     Check(events.size() == 2, "one event per pair record with a crossing");
-    Check(Near(events[0].strength, float(0x800 - 0x155) / float(0x1000 - 0x155)),
+    Check(Near(events[0].strength, 1.0f),
           "car-car events carry the step's wallImpact strength");
     body.contactFlags = 0;
     Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "no car-car event without the contact flag");
+    body.contactFlags = 2;
+    body.wallImpact = 0x100; // below kImpactThreshold: a light rub, no visible dent
+    Check(gt2::sim::ImpactEventsOf(body, contact, 0).empty(), "a below-threshold car-car rub yields no zero-depth events");
 }
 
 // Mesh helpers on synthetic SceneVertex buffers (gt2view/scene_types.h): the displacement skips
@@ -335,9 +340,10 @@ static void EmptyDamageLeavesMeshUntouched() {
 }
 
 static void RecomputeNormalsUnitAndBent() {
-    // A flat 0.5 x 0.5 m quad in the y = 0 plane, wound for +y normals, as two triangles whose
-    // shared corners are duplicated (A and C each appear twice and weld by exact position).
-    const float kA[3] = {0, 0, 0}, kB[3] = {0.5f, 0, 0}, kC[3] = {0.5f, 0, 0.5f}, kD[3] = {0, 0, 0.5f};
+    // A flat 1 x 1 m quad in the y = 0 plane, wound for +y normals, as two triangles whose
+    // shared corners are duplicated (A and C each appear twice and weld by exact position). The
+    // corners beyond A sit outside kDentRadius so the falloff moves only A.
+    const float kA[3] = {0, 0, 0}, kB[3] = {1.0f, 0, 0}, kC[3] = {1.0f, 0, 1.0f}, kD[3] = {0, 0, 1.0f};
     const float* kCorners[6] = {kA, kC, kB, kA, kD, kC};
     std::vector<gt2view::SceneVertex> quad(6);
     for (size_t i = 0; i < quad.size(); ++i) std::copy_n(kCorners[i], 3, quad[i].pos);
