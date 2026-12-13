@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <fstream>
 #include <iomanip>
@@ -36,6 +37,7 @@
 #include "game/career/events.h"
 #include "game/menu/menu_car.h"
 #include "game/pc_features.h"
+#include "game/sim/impact_events.h"
 #include "game/shell/title_draw.h"
 #include "game/shell/title_options.h"
 #include "gt2view/machine_test_views.h"
@@ -296,6 +298,14 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     ShellLog shellLog;
     shellLog.license = raceOptions.license;
     if (!online) shellLog.Attach(race);
+    // Visual damage (gt2view/visual_damage.h): the impacts of every step add dents to the cars, the shell's pit repair
+    // clears the repaired car's list (ShellLog::Attach's repaired hook). The online races take the session's confirmed
+    // events instead (Task 5), so the direct feed is offline only; GT2_VISUAL_DAMAGE=0 leaves every car pristine.
+    if (const char* off = std::getenv("GT2_VISUAL_DAMAGE"); off && off[0] == '0' && off[1] == '\0') pc::visualDamage = false;
+    const bool visualDamageEnabled = pc::visualDamage && !online;
+    std::vector<gt2::VisualDamage> damage(race.CarCount());
+    std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
+    if (visualDamageEnabled) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
@@ -1470,7 +1480,14 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 }
                 online->Predict(pads[localCar]);
             }
-            else race.Step(pads.data(), buttons);
+            else {
+                race.Step(pads.data(), buttons);
+                // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local axes).
+                if (visualDamageEnabled)
+                    for (size_t i = 0; i < damage.size(); i++)
+                        for (const auto& e : sim::ImpactEventsOf(race.CarAt(i).body, race.Contact(), int(i)))
+                            damage[i].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
+            }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(localCar), race.CarAt(localCar).body.gear, !replaying && phase == Phase::kRacing);
             {
                 const auto& b = race.CarAt(localCar).body;
@@ -1617,6 +1634,14 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         auto buildFrame = [&](double alpha, bool fieldFrame) {
         input::InputCallTimer buildTimer("race scene preparation", 50);
         items.clear();
+        // Every car's slot carries its dents (the ghost's own "ghost:" slot follows in the car loop). A pristine car whose
+        // list was never applied keeps its slot untouched, so GT2_DEBUG_DAMAGE's seeded dent shows until a real impact.
+        if (visualDamageEnabled)
+            for (size_t i = 0; i < damage.size() && i < data.carIds.size(); i++) {
+                if (damage[i].Empty() && !damagePushed[i]) continue;
+                const int slot = i == localCar ? carSlot : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
+                if (slot >= 0) assets.SetCarDamage(slot, damage[i]);
+            }
         // In VR the frame is built for the eye image, not for the desktop window (they are both 4:3 in the checks).
         const float aspect = stereoActive ? window.StereoAspect() : renderer.AspectRatio();
         const float hudAspect = stereoActive ? 4.0f / 3.0f : aspect;
@@ -1906,6 +1931,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             const int slot = ghostLook ? assets.UseCar(data.carIds[i], "ghost:" + data.carIds[i]) : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
             if (slot < 0) continue;
+            if (visualDamageEnabled && (!damage[i].Empty() || damagePushed[i])) assets.SetCarDamage(slot, damage[i]);
             float otherModel[16], otherMvp[16];
             carModel(i, otherModel, slot);
             Multiply(vp, otherModel, otherMvp);
@@ -2208,6 +2234,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             } else online->DrawPanel(*panels,window);
             AppendNetworkPanel(*panels,window,hudAspect,items);
         }
+        if (visualDamageEnabled) // after every slot's call of this frame: a cleared list is pushed exactly once (the repair)
+            for (size_t i = 0; i < damagePushed.size(); i++) damagePushed[i] = !damage[i].Empty();
         }; // buildFrame
 
         // The field's frame: the original's presentation (the last step as it is), or with the high frame rate the state of

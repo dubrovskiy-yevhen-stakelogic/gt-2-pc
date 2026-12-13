@@ -199,6 +199,7 @@ struct ShellHooks {
     void (*split)(void* user, int car, int sector, int32_t splitTime) = nullptr;                // a sector split
     void (*finished)(void* user, int car, int position, int32_t elapsed) = nullptr;             // `car` crossed the finish
     void (*license)(void* user, int car, int32_t result, uint32_t time) = nullptr;              // a licence test ended (0x800156EC)
+    void (*repaired)(void* user, int car) = nullptr;                                            // the pit box gave `car` fresh tyres (ResetTyreWear 0x80032A1C)
     // Game mode 6: player 1's lap became the ghost's reference (0x8001286C). What the original does there outside the race state
     // is the caller's: the race block's entry 1 = entry 0 (0x8C bytes) with kind 2, car 1's parameter record = car 0's, the car
     // sound restarts (0x80014674 / 0x800145F4 on car 1) and car 1's render block (+ 0x878, + 0x7C4 .. + 0x804) = car 0's.

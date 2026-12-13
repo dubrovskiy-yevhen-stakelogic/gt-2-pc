@@ -26,6 +26,8 @@
 #include "game/camera/game_camera.h"
 #include "game/career/career_state.h"
 #include "game/menu/menu_car.h"
+#include "game/pc_features.h"
+#include "game/sim/impact_events.h"
 #include "game/shell/title_options.h"
 #include "game_window.h"
 #include "gt2export/car_mesh.h"
@@ -371,6 +373,14 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
     race.SetPadSource(&SplitPads::Source, &splitPads);
     ShellLog shellLog;
     shellLog.Attach(race);
+    // Visual damage (gt2view/visual_damage.h): every step's impacts dent the cars, the pit repair clears the repaired
+    // car's list (ShellLog::Attach's repaired hook). Both players' views show the same dents of each car; split-screen
+    // races are offline, and GT2_VISUAL_DAMAGE=0 leaves the cars pristine.
+    if (const char* off = std::getenv("GT2_VISUAL_DAMAGE"); off && off[0] == '0' && off[1] == '\0') pc::visualDamage = false;
+    const bool visualDamageEnabled = pc::visualDamage;
+    std::vector<gt2::VisualDamage> damage(carCount);
+    std::vector<bool> damagePushed(carCount, false); // the car's dents were on its slots at the last frame
+    if (visualDamageEnabled) shellLog.visualDamage = &damage;
     std::printf("2 player %s: %s, %u lap(s), hold %u fields, cars %s / %s\n", replaying ? "replay" : "race", trackName.c_str(), raceOptions.laps, race.HoldFrames(),
                 data.carIds[0].c_str(), data.carIds[1].c_str());
     if (replaying)
@@ -711,6 +721,11 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             if (particles) smoke.Update();
             const uint32_t buttons[2] = {enterForShell, enterForShell};
             race.Step(pads.data(), buttons);
+            // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h's car-local axes).
+            if (visualDamageEnabled)
+                for (size_t car = 0; car < carCount; car++)
+                    for (const auto& e : sim::ImpactEventsOf(race.CarAt(car).body, race.Contact(), int(car)))
+                        damage[car].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
             wheelShiftHint.Tick(race.WheelDirectionBlocked(0), race.CarAt(0).body.gear, !replaying);
             {
                 const auto& b = race.CarAt(0).body;
@@ -823,6 +838,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                         if (carKey > int64_t(graphics.drawDistance) * 65536 - 1) continue;
                     }
                     const int slot = slots[size_t(view)][car];
+                    if (visualDamageEnabled && (!damage[car].Empty() || damagePushed[car])) assets.SetCarDamage(slot, damage[car]);
                     const bool blend = interp && !PoseJump(previous.poses[car], race.Pose(car));
                     float model[16], mvp[16];
                     if (blend) InterpolatedModelMatrix(previous.poses[car], race.Pose(car), at, model);
@@ -914,6 +930,8 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 }
                 panels->Append(renderer.AspectRatio(), items);
             }
+            if (visualDamageEnabled) // after both views' calls of this frame: a cleared list is pushed once (the repair)
+                for (size_t car = 0; car < carCount; car++) damagePushed[car] = !damage[car].Empty();
         };
         if (panels) panels->SoundFrame(); // the panels' sound tick: once per field
         auto alphaAt = [&](Clock::time_point t) { return std::clamp(std::chrono::duration<double>(t - stepAnchor).count() / stepSeconds, 0.0, 1.0); };
