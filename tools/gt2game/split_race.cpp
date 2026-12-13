@@ -737,7 +737,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                         if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                         pose = SmokePoseOf(race, car);
                         smoked = true;
-                        smoke.SpawnAt(pose, e.point.data(), 1, gt2::ImpactSmokeIntensity(e.strength));
+                        smoke.SpawnAt(pose, e.point.data(), kImpactSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
                     }
                 }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(0), race.CarAt(0).body.gear, !replaying);

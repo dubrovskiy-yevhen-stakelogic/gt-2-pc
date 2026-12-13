@@ -178,12 +178,12 @@ std::vector<SmokePool::Primitive> SmokePool::BuildPrimitives(const PsxView& view
         const int16_t cx = int16_t(std::clamp(sx, -0x400, 0x3FF)), cy = int16_t(std::clamp(sy, -0x400, 0x3FF));
         const int32_t a = (radius * gt2::sim::Sin(r.angle & 0xFFFu)) >> 12, b = (radius * gt2::sim::Cos(r.angle & 0xFFFu)) >> 12;
         Primitive p;
-        p.shade = uint8_t(int32_t(r.intensity) >> (r.kind == 0 ? 5 : 3));
+        p.shade = uint8_t(int32_t(r.intensity) >> SmokeShadeShift(r.kind));
         p.x[0] = int16_t(cx - b + a); p.y[0] = int16_t(cy - a - b);
         p.x[1] = int16_t(cx + b + a); p.y[1] = int16_t(cy + a - b);
         p.x[2] = int16_t(cx - b - a); p.y[2] = int16_t(cy - a + b);
         p.x[3] = int16_t(cx + b - a); p.y[3] = int16_t(cy + a + b);
-        const SpriteWords& s = kSprite[r.kind == 0 ? 0 : 1];
+        const SpriteWords& s = kSprite[SmokeSpriteOf(r.kind)];
         const uint32_t uv[4] = {s.uv0Clut & 0xFFFF, s.uv1Tpage & 0xFFFF, s.uv2, s.uv3};
         for (int k = 0; k < 4; k++) { p.u[k] = uint8_t(uv[k] & 0xFF); p.v[k] = uint8_t(uv[k] >> 8); }
         p.clut = uint16_t(s.uv0Clut >> 16);
@@ -214,10 +214,10 @@ void SmokePool::AppendBillboards(std::vector<SceneVertex>& out, const float eye[
         const float s = float(gt2::sim::Sin(r.angle & 0xFFFu)) / 4096.0f * half, c = float(gt2::sim::Cos(r.angle & 0xFFFu)) / 4096.0f * half;
         // PS1 corners (screen y down) -> camera plane: v0 (a - b, -a - b), v1 (a + b, a - b), v2 (-a - b, b - a), v3 (b - a, a + b).
         const float k[4][2] = {{s - c, s + c}, {s + c, c - s}, {-s - c, s - c}, {c - s, -s - c}};
-        const SpriteWords& w = kSprite[r.kind == 0 ? 0 : 1];
+        const SpriteWords& w = kSprite[SmokeSpriteOf(r.kind)];
         const uint32_t uv[4] = {w.uv0Clut & 0xFFFF, w.uv1Tpage & 0xFFFF, w.uv2, w.uv3};
         const uint16_t clut = uint16_t(w.uv0Clut >> 16), tpage = uint16_t(w.uv1Tpage >> 16);
-        const float shade = float(uint8_t(int32_t(r.intensity) >> (r.kind == 0 ? 5 : 3))) / 255.0f;
+        const float shade = float(uint8_t(int32_t(r.intensity) >> SmokeShadeShift(r.kind))) / 255.0f;
         static constexpr int kSplit[6] = {0, 1, 2, 1, 2, 3}; // the GPU's two triangles of a quad
         for (int corner : kSplit) {
             SceneVertex o{};

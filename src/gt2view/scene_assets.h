@@ -1606,17 +1606,20 @@ public:
 
     // Tyre smoke of this frame (particles.h, the original's 0x8002EB60): the pool's sprites in world space as one
     // semi-transparent range per sprite kind, because the kinds differ in their blend: the tyre smoke adds (tpage
-    // 0x29: mode 1), the PC build's impact smoke subtracts (mode 2) so the same sprite darkens. Opaque texels of
-    // either kind (none in the retail palettes) go with the opaque items.
+    // 0x29: mode 1), the PC build's impact smoke (kind 2, the same 32 x 32 sprite) subtracts (mode 2) so the same
+    // sprite darkens. Opaque texels (none in the retail palettes) go with the opaque items.
     void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const float* vp, const float eye[3],
                           const float right[3], const float up[3], const float forward[3], float projectionDistance) {
         std::vector<SceneVertex> vertices;
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, 0);
-        size_t tyreVertices = vertices.size();
-        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, 1);
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kTyreSmokeKind);
+        const size_t tyreVertices = vertices.size();
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kBigSmokeKind);
+        const size_t bigVertices = vertices.size();
+        pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance, kImpactSmokeKind);
         if (vertices.empty()) return;
         if (vertices.size() > kSmokeVertexLimit) vertices.resize(kSmokeVertexLimit);
-        tyreVertices = std::min(tyreVertices, vertices.size());
+        const size_t tyreEnd = std::min(tyreVertices, vertices.size());
+        const size_t bigEnd = std::clamp(bigVertices, tyreEnd, vertices.size());
         renderer_.SetVertices(smokeBase_, vertices);
         auto append = [&](size_t first, size_t count, uint32_t blend) {
             if (count == 0) return;
@@ -1631,8 +1634,9 @@ public:
             item.softParticle = true;
             blended.push_back(item);
         };
-        append(0, tyreVertices, 1);
-        append(tyreVertices, vertices.size() - tyreVertices, 2);
+        append(0, tyreEnd, 1);
+        append(tyreEnd, bigEnd - tyreEnd, 1);
+        append(bigEnd, vertices.size() - bigEnd, 2);
     }
 
     // The parsed .cdo of a slot (empty for an external mesh): its wheel entries place the smoke (particles.h).

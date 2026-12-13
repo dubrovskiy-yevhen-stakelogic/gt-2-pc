@@ -26,7 +26,8 @@ namespace gt2view {
 // 48 x 48 at (624, 0), CLUT (368, 510)) is drawn by 0x8002EB60 but no race routine allocates it.
 
 struct SmokeParticle {    // 0x18 bytes, the original's record
-    int16_t kind;         // + 0x00  0 = tyre smoke (the only kind the race spawns), 1 = the 48 x 48 sprite
+    int16_t kind;         // + 0x00  0 = tyre smoke (the only kind the race spawns), 1 = the 48 x 48 sprite,
+                          //         2 = the PC build's impact smoke (see kImpactSmokeKind)
     int16_t next;         // + 0x02  next record of the active / free list, -1 = end
     int16_t size;         // + 0x04  half size of the sprite, 1/64 m (0 at the spawn: not drawn in that frame)
     int16_t intensity;    // + 0x06  skid level << 4 at the spawn; the record dies when it turns negative
@@ -35,6 +36,13 @@ struct SmokeParticle {    // 0x18 bytes, the original's record
     int32_t position[3];  // + 0x0C  world position, 16.16 m (render axes: x, y up, z)
 };
 static_assert(sizeof(SmokeParticle) == 0x18);
+
+// Record kinds. Kind 2 lives only in the native product: it reuses the tyre smoke's 32 x 32 sprite (the only
+// one whose palette is fully semi-transparent) with the kind 1 shade and fade, and the renderer draws it
+// subtractively so the same sprite darkens instead of adding light.
+inline constexpr int kTyreSmokeKind = 0, kBigSmokeKind = 1, kImpactSmokeKind = 2;
+inline int SmokeSpriteOf(int kind) { return kind == kBigSmokeKind ? 1 : 0; }
+inline int SmokeShadeShift(int kind) { return kind == kTyreSmokeKind ? 5 : 3; }
 
 class SmokePool {
 public:
@@ -74,8 +82,8 @@ public:
     void SpawnFromCar(const CarInput& car, int fieldsPerFrame = 2);
 
     // One record at a point of the car's model axes (the same axes as CarInput's wheel records and
-    // ImpactEvent::point), metres. `kind` 1 is the 48 x 48 sprite, the PC build's impact smoke; `intensity`
-    // is the record's starting intensity (kind 1's shade is intensity >> 3, so stay at or below 0x7F0).
+    // ImpactEvent::point), metres. `kind` selects the sprite (kTyreSmokeKind / kBigSmokeKind / kImpactSmokeKind);
+    // `intensity` is the record's starting intensity, 0..0xFF0.
     void SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame = 2);
 
     // ---- drawing

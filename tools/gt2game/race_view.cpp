@@ -949,7 +949,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     damage[size_t(event.car)].Add(dent);
                     if (particles && smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
                         const float point[3] = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
-                        smoke.SpawnAt(SmokePose(race, size_t(event.car)), point, 1, gt2::ImpactSmokeIntensity(event.e * 0.001f));
+                        smoke.SpawnAt(SmokePose(race, size_t(event.car)), point, kImpactSmokeKind, gt2::ImpactSmokeIntensity(event.e * 0.001f));
                         smokePuffs++;
                     }
                 } else if (event.kind == net::EventKind::Repair) {
@@ -1530,7 +1530,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                             if (!particles || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                             pose = SmokePose(race, i);
                             smoked = true;
-                            smoke.SpawnAt(pose, e.point.data(), 1, gt2::ImpactSmokeIntensity(e.strength));
+                            smoke.SpawnAt(pose, e.point.data(), kImpactSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
                         }
                     }
             }
