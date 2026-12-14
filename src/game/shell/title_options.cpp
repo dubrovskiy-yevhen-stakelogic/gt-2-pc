@@ -123,6 +123,7 @@ bool GraphicsSettings::Parse(const std::string& key, const std::string& value) {
     else if (key == "output_height") outputHeight = v >= 240 && v <= 4320 ? v : 0;
     else if (key == "render_height") renderHeight = v == 720 || v == 1080 || v == 1440 || v == 2160 ? v : 0;
     else if (key == "msaa") msaa = v >= 8 ? 8 : v >= 4 ? 4 : v >= 2 ? 2 : 1;
+    else if (key == "static_course_cache") staticCourseCache = value == "1";
     else if (key == "texture_filter") smoothTextures = value == "smooth";
     else if (key == "modern_car_reflections") { modernCarReflections = v != 0; if (v) carReflections = true; }
     else if (key == "car_reflections") { carReflections = value != "off"; if (value == "modern") modernCarReflections = true; else if (value == "original" || value == "off") modernCarReflections = false; }
@@ -143,6 +144,7 @@ std::string GraphicsSettings::Serialize() const {
     o << "render_scale=" << renderScale << "\n";
     o << "render_height=" << renderHeight << "\n";
     o << "msaa=" << msaa << "\n";
+    o << "static_course_cache=" << (staticCourseCache ? 1 : 0) << "\n";
     o << "texture_filter=" << (smoothTextures ? "smooth" : "nearest") << "\n";
     o << "modern_car_reflections=" << int(modernCarReflections) << "\n";
     o << "car_reflections=" << (!carReflections ? "off" : modernCarReflections ? "modern" : "original") << "\n";

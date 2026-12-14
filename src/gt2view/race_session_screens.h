@@ -55,6 +55,7 @@ struct SessionInput {
     bool savedBest = false;           // 0x8002F4B1: the race end handed a new reference to the next race ("Save Ghost ..." row)
     bool ghostLoaded = false;         // 0x801D55AA: a ghost was loaded from a card (0x80050304)
     bool garageCar = false;           // 0x801D5DDE / 0x801D5DE0: a garage car ("Settings ..." row)
+    bool legacyReplaySupported = true;
     bool replayAvailable = true;      // 0x801C90B4 == 0 ("Replay" / "Save Replay ..." rows)
 };
 

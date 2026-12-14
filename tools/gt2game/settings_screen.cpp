@@ -46,7 +46,7 @@ constexpr KeyBit kKeys[] = {
     {gt2::keys::kUp, menu_list_pad::kUp},       {gt2::keys::kDown, menu_list_pad::kDown},    {gt2::keys::kLeft, menu_list_pad::kLeft},  {gt2::keys::kRight, menu_list_pad::kRight},
     {gt2::keys::kReturn, menu_list_pad::kCross}, {gt2::keys::kBack, menu_list_pad::kTriangle}, {gt2::keys::kEscape, menu_list_pad::kTriangle},
     {'Q', menu_list_pad::kL1},          {gt2::keys::kPageUp, menu_list_pad::kL1},      {'W', menu_list_pad::kR1},        {gt2::keys::kPageDown, menu_list_pad::kR1},
-    {gt2::keys::kHome, menu_list_pad::kStart},
+    {gt2::keys::kHome, menu_list_pad::kStart}, {gt2::keys::kTab, menu_list_pad::kSelect},
     // The names gt2game's scripts use elsewhere (game_window.cpp): circle = Space, square = Delete, start = S.
     {gt2::keys::kSpace, menu_list_pad::kCircle}, {gt2::keys::kDelete, menu_list_pad::kSquare}, {'S', menu_list_pad::kStart},
 };

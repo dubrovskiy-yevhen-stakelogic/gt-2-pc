@@ -82,7 +82,7 @@ inline float ModelWheelBumpStop(std::span<const std::array<float,3>> painted,
         const float weights[]{float(a)/4,float(b)/4,float(4-a-b)/4};
         for(size_t k=0;k<3;++k)for(size_t j=0;j<3;++j)p[k]+=painted[i+j][k]*weights[j];
         const float dz=p[2]-well[2],dy=p[1]-well[1];
-        if(p[0]*sign<std::abs(well[0]) || std::abs(dz)>well[3]*.65f ||
+        if(p[0]*sign<std::abs(well[0])-well[4]*.5f || std::abs(dz)>well[3]*.9f ||
            dy<well[3]*.65f || dy>well[3]*1.5f)continue;
         limit=std::min(limit,p[1]-std::sqrt(std::max(0.f,well[3]*well[3]-dz*dz))-.01f);
         ++samples;

@@ -43,6 +43,7 @@ bool OverlayMetricUnits(bool fallback);
 int OverlayVrScale(); // -1 unless the player saved an eye scale
 int OverlayRumbleStrength(); // 0..100 percent
 void ShowPcOverlay(GameWindow& window, const std::vector<gt2view::DrawItem>& background, size_t sceneCount);
+void SetRacePhysicsContext(std::function<std::string()> label, std::function<std::string(int)> toggle);
 void SetArcadeGarageCheatContext(std::function<std::string()> action);
 void SetSimulationCheatContext(gt2::career::CareerSave* save, const gt2::career::CareerData* data, const std::string& path = {}, const gt2::career::NewGameDefaults* defaults = nullptr);
 bool TakeCampaignChangeRequest();

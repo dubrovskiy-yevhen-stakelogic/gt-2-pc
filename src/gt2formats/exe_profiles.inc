@@ -458,8 +458,9 @@ constexpr std::array<ProfileRange, 214> kArcadeUs11Rev1Ranges{{
     {4, ProfileRange::kAligned, 0x800510FCu, 0x800529E4u, 0xB0}, // aligned_ovl4_800510FC
     {5, ProfileRange::kAligned, 0x80010000u, 0x800120E0u, 0x0}, // aligned_ovl5_80010000
 }};
-// SimEu: 1 fact(s), 73 reference run(s), 111 aligned run(s) from db/sim_eu_symbols.yaml
-constexpr std::array<ProfileRange, 185> kSimEuRanges{{
+// SimEu: 2 fact(s), 73 reference run(s), 111 aligned run(s) from db/sim_eu_symbols.yaml
+constexpr std::array<ProfileRange, 186> kSimEuRanges{{
+    {-1, ProfileRange::kFact, 0x800923E2u, 0x80092412u, 0x3C}, // gear_auto_table
     {-1, ProfileRange::kRefRun, 0x1F800000u, 0x80010929u, 0x0}, // ref_run_exe_1F800000
     {-1, ProfileRange::kRefRun, 0x80011D30u, 0x80011DF5u, -0x20}, // ref_run_exe_80011D30
     {-1, ProfileRange::kRefRun, 0x80033DA0u, 0x80033DD1u, -0x1BAC}, // ref_run_exe_80033DA0
@@ -646,8 +647,9 @@ constexpr std::array<ProfileRange, 185> kSimEuRanges{{
     {5, ProfileRange::kAligned, 0x800114FCu, 0x800120E0u, -0x1C}, // aligned_ovl5_800114FC
     {-1, ProfileRange::kFact, 0x800959C0u, 0x80095ABCu, 0x3C}, // music_track_table
 }};
-// ArcadeEu: 1 fact(s), 75 reference run(s), 114 aligned run(s) from db/arcade_eu_symbols.yaml
-constexpr std::array<ProfileRange, 190> kArcadeEuRanges{{
+// ArcadeEu: 2 fact(s), 75 reference run(s), 114 aligned run(s) from db/arcade_eu_symbols.yaml
+constexpr std::array<ProfileRange, 191> kArcadeEuRanges{{
+    {-1, ProfileRange::kFact, 0x800923E2u, 0x80092412u, 0x3C}, // gear_auto_table
     {-1, ProfileRange::kRefRun, 0x1F800000u, 0x80010929u, 0x0}, // ref_run_exe_1F800000
     {-1, ProfileRange::kRefRun, 0x80011D30u, 0x80011DF5u, -0x28}, // ref_run_exe_80011D30
     {-1, ProfileRange::kRefRun, 0x80033DA0u, 0x80033DD1u, -0x1BB4}, // ref_run_exe_80033DA0

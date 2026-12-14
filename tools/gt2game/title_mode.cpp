@@ -73,6 +73,7 @@ uint32_t TitleKeyBit(int key) {
     case 'S': return pad::kStart;
     case 'Q': return pad::kL1;
     case 'W': return pad::kR1;
+    case gt2::keys::kTab: return pad::kSelect;
     default: return 0;
     }
 }
@@ -80,7 +81,7 @@ uint32_t TitleKeyBit(int key) {
 // The keyboard (and the global --script) through the shared game window (game_window.h).
 uint32_t TitleHeldKeys(const gt2game::GameWindow& window) {
     uint32_t bits = 0;
-    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W')})
+    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W'), gt2::keys::kTab})
         if (window.Held(k)) bits |= TitleKeyBit(int(k));
     return bits;
 }
@@ -642,7 +643,7 @@ int RunTitleMode(const DiscImage& disc, const GtfsVolume& vol, const TitleModeOp
                     break;
                 }
                 case shell::kOptions:
-                    optionsScreen = std::make_unique<shell::OptionsScreen>(assets, save.state, &settings);
+                    optionsScreen = std::make_unique<shell::OptionsScreen>(cardAssets, save.state, &settings);
                     music->Play(6, uint8_t(shell::OptionValue(save.state, shell::kMusicVolume)));
                     screen = Screen::kOptions;
                     break;

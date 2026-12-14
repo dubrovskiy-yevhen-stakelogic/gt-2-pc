@@ -20,22 +20,28 @@ In Arcade, choose **GT2 only**, **GT4 only** or **Mixed** opponents. GT Mode kee
 the event's opponent selection and rules. GT4 cars require the optional
 [GT4 car pack](docs/GT4-CARS.md).
 
-All cars use GT2 physics, including imported GT4 cars. Online multiplayer still supports 2–6 players.
+**GT2 physics is the default for all cars**, including imported GT4 cars. Online multiplayer still supports 2–6 players.
 Rally ghost events, licences and solo tests retain their original formats.
 Championship points and prizes keep the original top-six awards; places 7–16
 receive no points or finishing prize.
 
 ![A 16-car Arcade race on Seattle](docs/images/arcade-16-cars-seattle.png)
 
-## Planned next: GT4 tracks and physics
+## Experimental GT4 physics
 
-The next planned features are **GT4 track importing** and **GT4 physics integration**,
-including support for driving GT4 cars on GT2 tracks. Neither feature is included
-in this release; imported cars currently use GT2 physics.
+The source build includes an experimental C++ physics adapter. It reads setup
+tables from `CORE.GT4` and vehicle and tyre specifications from the GT4 database.
+[Import cars](docs/GT4-CARS.md) from **GT4 USA v1.01** to install these files
+automatically. If you have an older car bundle, repeat the import from the ISO.
+Spec II imports include cars only.
 
-These areas are already on the project roadmap. If you want to contribute to either
-one, please open an issue to coordinate with the maintainer before starting a
-separate implementation, so we can avoid duplicating work.
+To try [experimental physics](docs/GT4-GT2-PHYSICS.md#switching-physics), open
+**F10 > Race settings > Physics** during an offline race. **GT4** applies GT4 physics to every car. **Hybrid** applies it
+to imported cars and active GT4 replacements. Both modes are experimental.
+A new event starts with GT2 physics by default.
+
+GT4 track importing is still planned. Please open an issue before starting work
+on track importing or the physics adapter so we can coordinate development.
 
 ## Cross-platform multiplayer
 
@@ -66,6 +72,13 @@ possible; please report them with your game version and steps to reproduce.
 ![Cross-platform race with player names and emotes](docs/images/multiplayer-1.0.0.png)
 
 ## HD textures support
+
+Download the HD textures for your disc from release 1.0.0. If you play both modes, download both packs.
+
+| Disc | Download |
+|---|---|
+| Arcade | [Arcade HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-arcade-1.0.0.zip) |
+| Simulation | [Simulation HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-simulation-1.0.0.zip) |
 
 HD textures are an **optional, separate image pack**. Put its `textures` folder
 in your game-data folder, beside `arcade` and `simulation`, then enable
@@ -338,16 +351,44 @@ platform. A 2048-byte ISO omits XA audio/video sectors.
 
 ## Controls and saves
 
-Menus use arrows/D-pad, Enter to select and Space to go back. Driving uses Up to
-accelerate, Down to brake and reverse after stopping with automatic transmission,
-Left/Right to steer, Space for the handbrake, C to change camera and Esc to pause.
-Brake-to-reverse can be disabled in controls settings; manual transmission keeps
-its explicit reverse binding. Desktop graphics settings offer 5% scale steps.
-In the browser, Shift+Q opens settings without using the browser's F10 shortcut.
+### Tuning shortcuts
+
+In **Change Parts**, press **L1** to open **Part Settings**. Press **R1** to return.
+
+| PS1 button | Touch controllers | Keyboard |
+| --- | --- | --- |
+| L1 | Hold the left Grip, then press Y | Q or Page Up |
+| R1 | Y with the left Grip released | W or Page Down |
+| Select | Click the left stick | Tab |
+| Start | Left Menu | S |
+
+Page Up and Page Down are extra shortcuts on the tuning screens. Select only has an effect in menus that use it.
+
+### Touch controllers
+
+![Touch controllers with race controls and the left Grip and Y highlighted for tuning](docs/images/controls-touch.svg)
+
+Use the left stick to navigate game menus, **A** to confirm and **B** to go back.
+In a race, **Y** changes the camera and clicking the left stick looks back.
+The right trigger accelerates and the left trigger brakes. Use **A** to shift up and **X** to shift down.
 
 PCVR and Quest offer stick, virtual-wheel and motion steering. Open VR settings
-with both stick clicks or both grips plus Menu. See [Quest controls](docs/QUEST.md),
-[cockpit adjustments](docs/COCKPIT.md) and [wheel setup](docs/WHEELS.md).
+with both grips plus Menu. On Quest you can also click both sticks together.
+See [Quest controls](docs/QUEST.md), [cockpit adjustments](docs/COCKPIT.md) and [wheel setup](docs/WHEELS.md).
+
+### Keyboard
+
+![Keyboard with Tab, Q, W, Page Up and Page Down highlighted and a legend for menus and driving](docs/images/controls-keyboard.svg)
+
+In menus, use the arrow keys to move, **Enter** (Cross) to confirm and **Backspace** (Triangle) to go back.
+**Space** sends Circle and **Delete** sends Square. **F10** opens PC settings. In the browser use **Shift+Q**.
+
+In a race, steer with **Left/Right**, accelerate with **Up** and brake with **Down**.
+Use **Space** for the handbrake, **R** for reverse, **Q/A** to shift up/down,
+**C** to change camera, **V** to look back and **Esc** to pause.
+With automatic transmission, holding the brake after stopping engages reverse unless disabled in Controls.
+Desktop graphics settings offer 5% scale steps.
+
 Windows supports native DualSense controls and adaptive pedal resistance.
 Physical wheels use the native Windows input backend; browser force feedback is
 not available. Browser gamepads rumble where the browser exposes the Gamepad

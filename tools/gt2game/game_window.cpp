@@ -28,7 +28,7 @@ namespace keys = gt2::keys;
 // The pad's buttons as the keys of the menus' keyboard convention (game_window.h).
 constexpr std::pair<uint16_t, int> kPadKeys[] = {
     {ps1::kUp, keys::kUp},       {ps1::kDown, keys::kDown},        {ps1::kLeft, keys::kLeft},    {ps1::kRight, keys::kRight}, {ps1::kCross, keys::kReturn}, {ps1::kCircle, keys::kSpace},
-    {ps1::kTriangle, keys::kBack}, {ps1::kSquare, keys::kDelete}, {ps1::kStart, int('S')}, {ps1::kL1, int('Q')},     {ps1::kR1, int('W')},
+    {ps1::kTriangle, keys::kBack}, {ps1::kSquare, keys::kDelete}, {ps1::kSelect, keys::kTab}, {ps1::kStart, int('S')}, {ps1::kL1, int('Q')},     {ps1::kR1, int('W')},
 };
 std::string g_fakePad, g_fakePad2;
 int g_rumbleScale = 100;
@@ -332,6 +332,7 @@ void GameWindow::DrawFrame(const std::vector<gt2view::DrawItem>& items, size_t s
         f.previousMirrorGpuMs = previousMirrorGpuMs;
         f.foveationActive = wasStereo && renderer.FoveationActive();
         f.dynamicRendering = renderer.UsesDynamicRendering();
+        f.staticCourseCache = CurrentGraphics().staticCourseCache;
         f.draws = unsigned(items.size()); f.sceneDraws = unsigned(sceneItems);
         for (const auto& item : items) {
             f.vertices += item.vertexCount;

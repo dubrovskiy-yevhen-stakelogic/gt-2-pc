@@ -4,6 +4,7 @@
 #include <vulkan/vulkan.h>
 
 #include "game_window.h"
+#include "platform/xr/vr_controls.h"
 #include "pc_overlay.h"
 #include "game/audio/pause.h"
 #include "gt2view/vr_driving_visuals.h"
@@ -345,6 +346,7 @@ private:
     gt2::vr::DrivingController driving_;
     gt2::vr::TrackedControllers tracking_;
     std::unique_ptr<gt2view::VrDrivingVisuals> hands_;
+    gt2::vr::TouchMenuShoulder menuShoulder_;
     bool drivingActive_ = false, vrMenuActive_ = false;
     float steering_ = 0, drivingMatrix_[16]{};
 
@@ -495,6 +497,7 @@ void XrWindow::Pump() {
     gt2::input::Ps1PadFrame pad;
     session_->ReadController(pad, pad_->vibration);
     UpdateDriving();
+    menuShoulder_.Apply(pad, tracking_.grip[0], !drivingActive_ && !vrMenuActive_);
     if (!vrMenuActive_ && drivingActive_ && OverlayControlBindings().steeringStick == 1) {
         std::swap(pad.analog[0],pad.analog[2]); std::swap(pad.analog[1],pad.analog[3]);
         pad.buttons &= ~(gt2::input::ps1::kLeft|gt2::input::ps1::kRight|gt2::input::ps1::kUp|gt2::input::ps1::kDown);

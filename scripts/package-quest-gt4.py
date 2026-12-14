@@ -1,7 +1,7 @@
 """Package a complete 0.9.0 GT4 model set for desktop or Quest installation.
 
-The bundle contains only model assets and optional catalogue expansions. Saves,
-settings, original disc files and HD menus are never included or replaced.
+The local bundle includes models, catalogue expansions and optional physics data.
+Keep it private. Saves, settings and HD menus are never included or replaced.
 Diagnostic subsets are intentionally rejected, including model-only bundles.
 """
 import argparse
@@ -37,6 +37,34 @@ def allowed(name):
     return bool(re.fullmatch(r'(modelsets/gt4|arcade/expansions/gt4|simulation/expansions/gt4)(/[A-Za-z0-9_.-]+)+', name)) and '..' not in PurePosixPath(name).parts and PurePosixPath(name).as_posix() == name
 
 
+PHYSICS = 'modelsets/gt4/physics/'
+
+
+def validate_physics(names, read_bytes, source):
+    files = {name for name in names if name.startswith(PHYSICS)}
+    if not files:
+        if source.get('physics'):
+            raise ValueError('Missing GT4 physics files')
+        print('Car-only bundle. Re-import GT4 US v1.01 from ISO for experimental physics.')
+        return
+    if not source.get('core', True) or source.get('catalogueCars', 722) != 722:
+        raise ValueError('Incompatible GT4 physics source')
+    marker, core = PHYSICS+'COMPONENTS.json', PHYSICS+'CORE.GT4'
+    if not {marker, core} <= files or json.loads(read_bytes(marker)) != dict(
+            format='gt4-native-source-data', version=3, components=['physics']):
+        raise ValueError('Incomplete GT4 physics data')
+    if hashlib.sha1(read_bytes(core)).hexdigest() != '30031137ce494323816bb707b90d3ec0d07937d2':
+        raise ValueError('Unsupported GT4 physics image')
+    digest = hashlib.sha256()
+    for name in sorted(files - {marker, core}):
+        table = name.removeprefix(PHYSICS+'vol/specdb/GT4_US2560/')
+        if not re.fullmatch(r'\w+\.(dbt|idi)', table):
+            raise ValueError('Unexpected GT4 physics file: '+name)
+        digest.update(table.encode('ascii') + hashlib.sha256(read_bytes(name)).digest())
+    if digest.hexdigest() != 'aa4191dfe74aac73da257493f56261430ea18829d6a254dee848c6ada1e1cece':
+        raise ValueError('Incomplete or modified GT4 US v1.01 physics tables')
+
+
 def validate_catalogue(names, read_bytes):
     """Validate active catalogue references as well as the checksum inventory."""
     def data(name):
@@ -68,6 +96,7 @@ def validate_catalogue(names, read_bytes):
     source = manifest.get('source') or {}
     if not isinstance(source, dict):
         raise ValueError('Invalid GT4 source metadata')
+    validate_physics(names, read_bytes, source)
     replacements = source.get('replacementCars', 388)
     catalogue = source.get('catalogueCars', 722)
     if not isinstance(replacements, int) or not isinstance(catalogue, int) or replacements < 1 or catalogue < 1:
@@ -186,6 +215,10 @@ def build(args):
         if name in files and files[name] != path:
             raise ValueError('Conflicting model asset: ' + name)
         files[name] = path
+    for path in (pack/'physics').rglob('*'):
+        if path.is_file():
+            add(path, PHYSICS+path.relative_to(pack/'physics').as_posix())
+
     def native_asset(path):
         # Follow explicit glTF/palette references, never recursively traverse
         # source junctions. Some textures are beside the native overlay.

@@ -93,26 +93,6 @@ void TranslatePointers(GuestImage& image, const GuestImage& ovl0, const std::vec
     }
 }
 
-// Data words of member 0 that look like addresses (TranslatePointers maps every such word): CHANGE PARTS' part entries (the group
-// tables 0x8005C364 / 0x8005C384 / 0x8005C3A4 -> 0x90-byte records, part p at + 0x10 + p * 0x10 with + 0xC s16 kind, s8 picture, u8
-// flags; flags bit 7, a power part, makes the word 0x80xxxxxx: e.g. the muffler's 0x80060011 read as an executable address). They
-// get the arcade image's words back (the address through the profile).
-void RestoreDataWords(GuestImage& simLayout, const GuestImage& ovl0, const ExeProfile& p) {
-    for (const uint32_t table : {0x8005C364u, 0x8005C384u, 0x8005C3A4u})
-        for (uint32_t g = 0; g < 8; g++) {
-            const uint32_t record = simLayout.Get<uint32_t>(table + g * 4);
-            if (!simLayout.Contains(record, 0x90)) continue;
-            for (uint32_t part = 0; part < 8; part++) {
-                const uint32_t e = record + 0x10 + part * 0x10;
-                if (simLayout.Get<uint32_t>(e) == 0) break;
-                const std::optional<uint32_t> at = p.TryData(e + 0xC, 0);
-                if (!at) throw std::runtime_error("arcade race menus: no arcade address of the CHANGE PARTS entry word 0x" + std::to_string(e + 0xC));
-                const uint32_t word = ovl0.Get<uint32_t>(*at);
-                std::memcpy(simLayout.bytes.data() + (e + 0xC - simLayout.base), &word, 4);
-            }
-        }
-}
-
 MenuListPad ReadPad(GameWindow& window, uint32_t& previousHeld, int& repeatTimer) {
     auto bit = [](int key) -> uint32_t {
         switch (key) {
@@ -127,11 +107,12 @@ MenuListPad ReadPad(GameWindow& window, uint32_t& previousHeld, int& repeatTimer
         case 'S': return pad::kStart; // the title's keys: S = Start, Q / W = L1 / R1 (the card list's delete mode)
         case 'Q': return pad::kL1;
         case 'W': return pad::kR1;
+        case gt2::keys::kTab: return pad::kSelect;
         default: return 0;
         }
     };
     uint32_t held = 0;
-    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W')})
+    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W'), gt2::keys::kTab})
         if (window.Held(k)) held |= bit(k);
     uint32_t presses = 0;
     for (int k : window.PressedKeys()) presses |= bit(k);
@@ -279,7 +260,7 @@ RaceMenuAssets LoadArcadeRaceMenuAssets(const DiscImage& disc, const GtfsVolume&
     }
     TranslatePointers(a.ovl0, ovl0, ovl0Inverse, exe, exeInverse, kArcadeRaceTextStride, &p);
     TranslatePointers(a.exe, ovl0, ovl0Inverse, exe, exeInverse, kArcadeRaceTextStride, &p);
-    RestoreDataWords(a.ovl0, ovl0, p);
+    RestoreChangePartsFields(a.ovl0, ovl0, p);
     // data-global.txd of the arcade title is another build (docs/formats/title.md section 8; member 1 copies its block to
     // 0x801EF0E0): its strings at the Simulation addresses the profile maps (the reference runs of the EXE's code, e.g. the
     // keyboard's OK / CANCEL 0x801EFBE4 / 0x801EFBE7 at -0x5D8), each run's last string completed up to its NUL.

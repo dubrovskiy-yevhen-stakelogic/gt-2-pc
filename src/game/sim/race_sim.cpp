@@ -695,6 +695,16 @@ void RaceSim::AiInputHook(void* user, CarBody& body, int car, const AiDispatch& 
     // The original's steering rate limit reads the scratchpad's word 0, which the physics core set to this
     // body's step time (body + 0x6FE) right before the input routine.
     RunAiDriver(self.aiContext_, body, self.requests_[size_t(car)], dispatch, body.stepTime);
+    if (self.externalDynamics_ && self.externalDynamics_->UsesHostDriver(size_t(car))) {
+        self.externalDynamics_->HostDriverInput(size_t(car),body,self.requests_[size_t(car)]);
+        auto& saved=self.externalBefore_[size_t(car)].body;
+        saved.aiScriptThrottleOn=body.aiScriptThrottleOn;
+        saved.aiSlowZone=body.aiSlowZone;saved.aiRecovery=body.aiRecovery;
+        saved.aiLine=body.aiLine;saved.aiSection=body.aiSection;
+        saved.aiPreviousType=body.aiPreviousType;saved.aiSectionType=body.aiSectionType;
+        saved.aiPreviousTargetSpeed=body.aiPreviousTargetSpeed;saved.aiTargetSpeed=body.aiTargetSpeed;
+        saved.resetState=body.resetState;saved.raceState=body.raceState;
+    }
 }
 
 void RaceSim::LoadState(std::span<const Car> cars, const CarContactState& contact) {
@@ -759,9 +769,14 @@ void RaceSim::RestoreCheckpoint(const Checkpoint& c) {
 }
 
 void RaceSim::SetExternalDynamics(std::unique_ptr<ExternalDynamics> dynamics) {
-    if (dynamics && (!setupIdentity_ || networkDrivers_ || HasGhost()))
-        throw std::runtime_error("alternate dynamics requires an offline race without a legacy ghost");
+    if (dynamics && (!setupIdentity_ || networkDrivers_))
+        throw std::runtime_error("alternate dynamics requires an offline race");
     externalBefore_.resize(dynamics ? cars_.size() : 0);
+    if (dynamics && HasGhost()) {
+        ghost_->legacyCompatible = false;
+        ghost_->ghostPresent = 0;
+        ghostDisplayValid_ = false;
+    }
     externalDynamics_ = std::move(dynamics);
 }
 
@@ -834,26 +849,47 @@ void RaceSim::Step(const PadRecord* pads, const uint32_t* buttons) {
     }
 
     // Keep original GT2 computation unchanged for the remaining cars. Alternate
-    // cars are restored before their own engine advances: no GT2 acceleration or
-    // AI state is carried into that engine. Shared contacts run below for everyone.
+    // cars are restored before their own engine advances. Host AI controls and
+    // race timers survive, but GT2 acceleration does not. Contacts are shared.
     if (externalDynamics_)
         for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) externalBefore_[size_t(i)]=cars_[size_t(i)];
     PhysicsCore(physics_, cars_.data(), count, pads, work_, requests_.data(), deltas_);
     if (externalDynamics_) {
-        for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) cars_[size_t(i)]=externalBefore_[size_t(i)];
+        for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) {
+            auto& saved=externalBefore_[size_t(i)].body;
+            const auto& stepped=cars_[size_t(i)].body;
+            saved.impactTimer=stepped.impactTimer;saved.penaltyFrames=stepped.penaltyFrames;
+            saved.messageFrames=stepped.messageFrames;saved.scriptedControl=stepped.scriptedControl;
+            saved.stepTime=stepped.stepTime;saved.stepRate12=stepped.stepRate12;
+            // During the countdown the host runs the disconnected drivetrain on the grid.
+            if (!holdFrames) cars_[size_t(i)]=externalBefore_[size_t(i)];
+        }
         externalDynamics_->Advance(cars_,pads,holdFrames!=0,deltas_);
     }      // 0x8003E0C4
     if (holdFrames == 0) SimulateCars(physics_, cars_.data(), count, deltas_);            // 0x80034480
+    // Transfer only shared wall/car responses before GT2 suspension runs.
+    if (externalDynamics_) externalDynamics_->AfterMovement(cars_,holdFrames!=0);
     PrepareContactQueries(cars_.data(), count, scratch_.data());                                 // 0x80043388
     QueryContacts(course_.Surface(), count, scratch_.data());                                    // 0x800434DC
     ApplyContacts(cars_.data(), count, scratch_.data(), constants_.ground, groundGlobals_);      // 0x80043578
     GroundPass(cars_.data(), count, scratch_.data(), constants_.ground, groundGlobals_);         // 0x8003E8E4
-    if (externalDynamics_) externalDynamics_->AfterContacts(cars_,holdFrames!=0);
+    if (externalDynamics_) {
+        externalDynamics_->AfterContacts(cars_,holdFrames!=0);
+        for (int i=0;i<count;++i) if (externalDynamics_->Owns(size_t(i))) {
+            auto& body=cars_[size_t(i)].body;
+            const auto& before=externalBefore_[size_t(i)].body;
+            // Follow the final solver pose, not the temporary GT2 suspension pose.
+            body.viewYaw=before.viewYaw;body.viewYawRate=before.viewYawRate;
+            body.viewYawAccel=before.viewYawAccel;
+            body.viewPitch=before.viewPitch;body.viewPitchRate=before.viewPitchRate;
+            SmoothViewAttitude(body,body.stepTime,constants_.ground,groundGlobals_);
+        }
+    }
     shell_.ProgressCars(raceOrder_.data(), count, course_);                              // 0x8003CF94 (course distance, laps, sections)
     shell_.AdvanceClock();                                                                // 0x8003D168
     shell_.LicenseChecks(course_);                                                        // 0x8003D5F8 per car (mode 3 only)
     // 0x800133F0 (render transforms: see Pose), 0x80042230 (AI time scale): see the header.
-    const bool ghostPose = ghost && count == 2;
+    const bool ghostPose = ghost && ghost_->legacyCompatible && count == 2;
     if (ghostPose) { // 0x8003F2F0(1): car 1 is drawn (and ordered) at its blended pose
         GhostBlendPose(shell_.Context(), 1);
         ghostDisplay_ = cars_[1];

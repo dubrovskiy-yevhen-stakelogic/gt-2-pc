@@ -44,6 +44,13 @@ creates the verified `gt4-models.tar` bundle when conversion finishes. The first
 run requires internet access for tools and their dependencies; later runs reuse
 the cache. All downloaded tool archives are checked against pinned hashes.
 
+Importing **GT4 USA v1.01** also prepares [experimental physics](GT4-GT2-PHYSICS.md#switching-physics)
+for GT2 tracks. The game starts each event with GT2 physics. To try GT4 or
+Hybrid, open **F10 > Race settings > Physics** during an offline race.
+Older bundles and Spec II imports still work with GT2 physics. To add the
+physics files, choose a fresh USA v1.01 ISO conversion when prompted to
+reuse a bundle. Keep the generated bundle private.
+
 After conversion, the importer installs the cars on the selected destination.
 For Quest it automatically transfers and extracts the bundle, then verifies
 every installed file and application read access. No manual copying or terminal

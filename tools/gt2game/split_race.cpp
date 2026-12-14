@@ -328,6 +328,7 @@ std::string DiffHud(const HudFrame& a, const HudFrame& b) {
 
 SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage& disc, const GtfsVolume& vol, RaceData& data, const RaceOptions& raceOptions,
                              const SplitRaceConfig& splitConfig) {
+    gt2::input::InputSystem::BattlePorts battlePorts(window.Input());
     const RaceViewConfig& config = splitConfig.view;
     const ReplayFile* replay = splitConfig.replay;
     const bool replaying = replay != nullptr;

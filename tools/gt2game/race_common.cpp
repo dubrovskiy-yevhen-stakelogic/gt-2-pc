@@ -613,21 +613,37 @@ std::array<uint16_t, 16> PedalTable(const DiscImage& disc) {
     return t;
 }
 
-std::optional<ReplayFile> ReadDirtGhostFile(const GtfsVolume& vol, char region, char letter, const std::string& course) {
+std::optional<ReplayFile> ReadDirtGhostFile(const GtfsVolume& vol, char letter, const std::string& course,
+                                            const std::string& event, std::optional<sim::CarParams>& params) {
     // A-Spec 1.2.1 retains the retail input recordings but changes the physics tables: those ghosts leave the
     // recorded line and do not finish. Keep its previous solo races until compatible recordings are available.
     if (IdentifyDataset(vol).suffix == "aspec") return std::nullopt;
-    const GtfsEntry* entry = vol.Find(std::string("dirt/") + region + letter + "_" + course);
+    const GtfsEntry* entry = vol.Find(std::string("dirt/a") + letter + "_" + course);
     if (!entry) return std::nullopt;
-    return ParseDirtGhostFile(vol.Read(*entry));
-}
+    ReplayFile ghost = ParseDirtGhostFile(vol.Read(*entry));
+    params.reset();
+    if (!EuropeanData(vol)) return ghost;
 
-char DirtGhostRegion(const DiscImage& disc) {
-    const GuestImage image = LoadExeImage(disc);
-    const ExeProfile& profile = ProfileOf(image);
-    // A European disc's dirt recordings are 25 fps (PAL); the port steps every build at 30 Hz, so they cannot be
-    // played back (the car leaves its recorded line). 0 = no ghost playback on this build.
-    return profile.build == ExeBuild::kSimEu || profile.build == ExeBuild::kArcadeEu ? 0 : 'a';
+    // The 30 Hz input stream was recorded with the US tyre curves. Keep regional
+    // part indices in the save and replay, and rebuild only the opponent's physics.
+    if (ghost.cars.size() != 1 || !vol.Has("carparam/usa_gtmode_race.dat") || !vol.Has("carparam/usa_gtmode_data.dat"))
+        return std::nullopt;
+    const auto races = GtModeRaceData::Load(vol, "carparam/usa_gtmode_race.dat");
+    const int row = races.FindEvent(event);
+    if (row < 0) return std::nullopt;
+    const auto race = races.EventAt(size_t(row));
+    if (race.course != course) return std::nullopt;
+    const auto tables = CarParamTables::Load(vol, "carparam/usa_gtmode_data.dat");
+    for (uint32_t slot : race.slots) {
+        const uint32_t number = slot & 0x03ffffffu;
+        if (!number) continue;
+        CarConfig config = OpponentCarConfig(tables, races.OpponentBytes(number));
+        if (tables.RowAs<RacingModifyRow>(kTableRacingModify, config.racingModify).modelId != ghost.cars[0].carId) continue;
+        config.flags |= 0x40;
+        params = BuildCarParams(vol, tables, config);
+        return ghost;
+    }
+    return std::nullopt;
 }
 
 void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFile& replay, RaceData& data, RaceOptions& options) {
@@ -696,25 +712,22 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
         data.transmissions.push_back(e.transmission());
     }
     if (replay.GameMode() == 11) { // a rally race: the opponent's input is the disc's ghost recording, not in the replay
-        const char region = DirtGhostRegion(disc);
-        if (region == 0) {
-            std::printf("replay: dirt ghost: a European build's 25 Hz recording is not played by the 30 Hz simulation; the replay runs without the ghost\n");
-        } else {
-            const std::string event = replay.EventName();
-            const char last = event.empty() ? 0 : event.back();
-            if (last >= '1' && last <= '3')
-                try {
-                    if (const std::optional<ReplayFile> ghost = ReadDirtGhostFile(vol, region, char('a' + (last - '1')), course);
-                        ghost && ghost->GameMode() == 11 && ghost->cars.size() == 1 && replay.cars.size() > 1 &&
-                        ghost->cars[0].carId == replay.cars[1].carId &&
-                        ghost->cars[0].gridSlot() == replay.cars[1].gridSlot()) {
-                        data.ghostStream = ghost->stream;
-                        data.shell.pedalTable = PedalTable(disc); // the recorded frames' pedals
-                    }
-                } catch (const std::exception& e) {
-                    std::printf("replay: dirt ghost: %s\n", e.what());
+        const std::string event = replay.EventName();
+        const char last = event.empty() ? 0 : event.back();
+        if (last >= '1' && last <= '3')
+            try {
+                std::optional<sim::CarParams> params;
+                if (const auto ghost = ReadDirtGhostFile(vol, char('a' + (last - '1')), course, event, params);
+                    ghost && ghost->GameMode() == 11 && ghost->cars.size() == 1 && replay.cars.size() > 1 &&
+                    ghost->cars[0].carId == replay.cars[1].carId &&
+                    ghost->cars[0].gridSlot() == replay.cars[1].gridSlot()) {
+                    if (params) data.params[1] = *params;
+                    data.ghostStream = ghost->stream;
+                    data.shell.pedalTable = PedalTable(disc); // the recorded frames' pedals
                 }
-        }
+            } catch (const std::exception& e) {
+                std::printf("replay: dirt ghost: %s\n", e.what());
+            }
     }
     options.laps = replay.Laps();
     options.countdown = replay.Countdown() != 0;

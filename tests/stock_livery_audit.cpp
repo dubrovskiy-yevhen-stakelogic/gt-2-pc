@@ -17,8 +17,8 @@ int main(int argc, char** argv) {
         gt2view::VkSceneRenderer renderer(context,{size,size},VK_FORMAT_R8G8B8A8_UNORM);
         renderer.CreateStereoTarget({size,size},VK_FORMAT_R8G8B8A8_UNORM,true);
         std::ofstream report(output/"livery.csv"); report << "model,mode,angle,distance,expected,visible,missing\n";
-        struct Fixture { const char* id; std::vector<size_t> polygons; };
-        const Fixture fixtures[] = {{"gatlr",{85}},{"ils4r",{181,182,228,229}}};
+        struct Fixture { const char* id; std::vector<size_t> polygons; bool rear = false; };
+        const Fixture fixtures[] = {{"nt32r",{34,35}},{"gatlr",{85}},{"ils4r",{181,182,228,229}},{"n2m4n",{140,185},true}};
         bool passed = true;
         for (const auto& fixture : fixtures) {
             const auto model = gt2::ParseCarModel(volume.Read(std::string("carobj/")+fixture.id+".cdo"));
@@ -40,9 +40,11 @@ int main(int argc, char** argv) {
             }
             if (decal.empty()) throw std::runtime_error("empty livery fixture");
             renderer.SetVertices(0,body); renderer.SetVertices(uint32_t(body.size()),decal);
-            for (bool stereo : {false,true}) for (float distance : {2.5f,5.f}) for (int angle : {150,180,210}) {
+            for (bool stereo : {false,true}) for (float range : {2.5f,5.f}) for (int offset : {-15,0,15}) {
+                const float distance = fixture.rear ? range+2.f : range;
+                const int angle = fixture.rear ? offset : 180+2*offset;
                 const float radians=float(angle)*3.14159265f/180.f;
-                const auto vp=View({-distance*std::sin(radians),.8f+distance*.4f,distance*std::cos(radians)},float(angle),-22);
+                const auto vp=View({-distance*std::sin(radians),.8f+distance*(fixture.rear ? .1f : .4f),distance*std::cos(radians)},float(angle),fixture.rear ? -6.f : -22.f);
                 gt2view::StereoViews views;
                 for (int eye=0;eye<2;++eye)std::copy(vp.begin(),vp.end(),views.worldVP[eye]);
                 renderer.SetStereoViews(views);
