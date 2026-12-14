@@ -183,6 +183,7 @@ void Save() {
         out << "race_laps_multiplier=" << careerLapsMultiplier << '\n';
         out << "career_tyre_wear_scale=" << careerTyreWearScale << '\n';
         out << "ai_catch_up=" << int(aiCatchUp) << '\n';
+        out << "cpu_variation=" << int(cpuVariation) << '\n';
         out << "gt4_model_set=" << int(gt4ModelSet) << '\n';
         if (raceView >= 0) out << "race_view=" << raceView << "\nrace_view_version=2\n";
         for(const auto& [key,height]:carSeatHeights) out << "cockpit_car_height_" << key << '=' << height << '\n';
@@ -244,6 +245,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     careerLapsMultiplier = 1;
     careerTyreWearScale = 0;
     aiCatchUp = true;
+    cpuVariation = false;
     gt4ModelSet = gt2::Gt4ModelSetInstalled();
     desktopBindings = gt2::vr::DesktopBindings(); desktopCustom = false; rightStickPedals = false;
     keyboardBindings = {};
@@ -284,6 +286,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "race_laps_multiplier") careerLapsMultiplier=gt2::shell::ValidLapsMultiplier(std::atoi(value.c_str()));
         else if (key == "career_tyre_wear_scale") careerTyreWearScale=gt2::shell::ValidTyreWearScale(std::atoi(value.c_str()));
         else if (key == "ai_catch_up") aiCatchUp = value == "1";
+        else if (key == "cpu_variation") cpuVariation = value == "1";
         else if (key == "gt4_model_set") gt4ModelSet = value == "1";
         else if (key == "cockpit") legacyOpenView = value == "0";
         else if (key == "race_view") {
@@ -1257,7 +1260,8 @@ void ShowSettingsMenu(GameWindow& window) {
                 std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"),
                 "Career laps: x"+std::to_string(careerLapsMultiplier),
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
-                "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF")};
+                "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"),
+                "CPU Variation: "+std::string(cpuVariation ? "ON" : "OFF")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
             rows.push_back("Back");
         }
@@ -1520,18 +1524,21 @@ void ShowSettingsMenu(GameWindow& window) {
                     }
                     if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
+                    const int physicsRow = racePhysicsLabel ? 6 : -1;
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
                     if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
                     if (selected==3 && direction) careerTyreWearScale=gt2::shell::StepTyreWearScale(careerTyreWearScale,direction);
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
+                    if (selected==5 && direction) cpuVariation=!cpuVariation;
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
-                    else if(selected==5 && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
+                    else if(selected==physicsRow && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
                     else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."
                         : selected==2 ? "Saved. Career laps apply to the next GT Mode event or championship race."
                         : selected==3 ? "Saved. Career tyre wear applies to the next GT Mode event or championship race."
-                        : "Saved. CPU Handicap applies to the next Arcade race or GT Mode race.";
+                        : selected==4 ? "Saved. CPU Handicap applies to the next Arcade race or GT Mode race."
+                        : "Saved. CPU Variation applies to the next offline Arcade race or GT Mode race. Network races always use the standard AI.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;

@@ -149,6 +149,9 @@ struct ReplayFile {
     // The AI catch-up enable the race was recorded with (native trailer; true for retail / legacy files): a replay
     // re-simulates the recording whatever the live "CPU Handicap" option is.
     bool catchUpEnabled = true;
+    // The PC "CPU Variation" enable the race was recorded with (native trailer bit 4; false for retail / legacy files):
+    // a replay re-simulates with the recorded enable whatever the live option is.
+    bool cpuVariationEnabled = false;
     // The PC tyre-wear scale the race was recorded with (native trailer bits 1..3; 0 for retail / legacy files):
     // a replay re-simulates with the recorded scale whatever the live "Career tyre wear" option is.
     int tyreWearScale = 0;

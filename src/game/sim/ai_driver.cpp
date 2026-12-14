@@ -3,6 +3,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "game/sim/cpu_variation.h"
 #include "game/sim/fixed.h"
 #include "game/sim/physics_core.h"
 #include "game/sim/drive_shafts.h"
@@ -46,6 +47,37 @@ int32_t LineOneFrom(const AiCourseData& course, int32_t line) {
 
 // 0x80036980(body, 7): the race-state change to "finished" (jump-table case 7 only writes the state).
 void SetFinished(CarBody& body) { body.raceState = 7; }
+
+// The grip / surface / gradient scalar of the AI's braking model (0x8003643C). Constant along a braking run for a
+// given road section, so a speed profile can invert the model without recomputing the four-wheel grip each step.
+int32_t BrakeFactor(const AiContext& context, const CarBody& body, const RaceSection& section) {
+    int32_t grip;
+    if (context.wear.wearLimit == 0 || (body.flags78D & 0x10)) {
+        grip = int32_t(uint32_t(uint16_t(body.inverseGripWeight)) << 16) >> 17; // the original reads the halfword unsigned
+    } else {
+        int32_t wearSum = 0;
+        for (uint32_t w = 0; w < 4; w++) wearSum = Add(wearSum, int32_t(uint16_t(body.wheels[w].wearGrip)));
+        grip = MulLo(int32_t(int16_t(wearSum)), body.inverseGripWeight) >> 15;
+    }
+    // The original indexes body + 0x358 by the signed section surface (s8 * 2): a negative surface would read
+    // the halfwords below the table; the index arithmetic is kept as it is.
+    const int32_t surfaceTerm = MulLo(grip, body.inverseSurfaceGrip[int32_t(section.surface)]) >> 8;
+    int32_t factor = body.brakeBalanceSpeed;
+    if (factor < surfaceTerm) factor = surfaceTerm;
+    return MulLo(Sub(0x1000, Sin(uint32_t(section.gradient))), factor) >> 12;
+}
+
+int32_t BrakingDistanceFromFactor(int32_t speed, int32_t target, int32_t factor) {
+    const int32_t ratio = Mul12Floor(Add(speed, target), Sub(speed, target)); // ~ (v^2 - vt^2)
+    return Mul12Floor(ratio, factor);
+}
+
+int32_t WrapDistance(int32_t delta, int32_t length) {
+    if (length <= 0) return 0;
+    delta %= length;
+    if (delta < 0) delta += length;
+    return delta;
+}
 
 } // namespace
 
@@ -240,7 +272,64 @@ void StopCar(CarBody& body, int32_t steer, int32_t stepTime) { // 0x800376D8
     }
 }
 
-int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation) { // 0x8003643C
+int32_t BrakingDistance(const AiContext& context, const CarBody& body, const RaceSection& section, int32_t speed, int32_t target) {
+    return BrakingDistanceFromFactor(speed, target, BrakeFactor(context, body, section));
+}
+
+namespace {
+
+// The persona's corner target: the driver's own target scaled by the persona's pace, with the driver's floors.
+int32_t PersonaTarget(int32_t target, int32_t topSpeed, const AiPersona& persona) {
+    if (persona.pace == 0x1000 || target >= topSpeed) return target;
+    int32_t scaled = Mul12Floor(target, persona.pace);
+    if (scaled < 0x58E8) scaled = 0x58E8;
+    if (scaled > topSpeed) scaled = topSpeed;
+    return scaled;
+}
+
+// The largest speed that can still reach `target` in `remaining` distance under the braking model. The model is
+// monotonic in the speed, so a short binary search inverts it without a second formula.
+int32_t MaxSpeedFor(int32_t topSpeed, int32_t target, int32_t factor, int32_t remaining) {
+    if (target >= topSpeed) return topSpeed;
+    if (BrakingDistanceFromFactor(topSpeed, target, factor) <= remaining) return topSpeed;
+    int32_t low = target, high = topSpeed;
+    for (int i = 0; i < 12; ++i) {
+        const int32_t mid = low + (high - low) / 2;
+        if (BrakingDistanceFromFactor(mid, target, factor) <= remaining) low = mid;
+        else high = mid;
+    }
+    return low;
+}
+
+// The speed profile over the corners *beyond* the approached one: the lowest speed allowed now by any of them,
+// measured over the road under the car. It skips the approached section on purpose: that corner keeps the original's
+// decision exactly, so the layer can only add braking for a corner the single-section original cannot see. (The
+// abandoned Smart CPU attempt added a margin to every brake and made the field slower.)
+int32_t HorizonTargetSpeed(const AiContext& context, const CarBody& body, const RaceSectionList& list, const AiPersona& persona, int32_t count) {
+    if (count <= 1 || list.sections == nullptr || context.course.courseLength <= 0) return body.topSpeed;
+    const int32_t base = body.aiSection < count ? int32_t(body.aiSection) : count - 1;
+    const RaceSection& road = list.sections[(base + count - 1) % count];
+    const int32_t factor = BrakeFactor(context, body, road);
+    const uint32_t lap = uint32_t(body.lap);
+    int32_t limit = body.topSpeed;
+    for (int32_t k = 1; k <= kCpuVariationHorizonSections && k < count; ++k) {
+        const int32_t index = (base + k) % count;
+        const RaceSection& section = list.sections[index];
+        if (section.type <= 0 || section.type >= 3) continue; // a straight or a bookkeeping marker has no speed limit
+        const int32_t target = PersonaTarget(SectionTargetSpeed(body, list, index, context.classTuning, context.wear), body.topSpeed, persona);
+        if (target >= body.topSpeed) continue;
+        int32_t remaining = Sub(WrapDistance(Sub(section.distance, body.courseDistance), context.course.courseLength) >> 4,
+                                CpuVariationBrakeBias(persona, lap, uint32_t(index)));
+        if (remaining < 0) remaining = 0;
+        const int32_t allowed = MaxSpeedFor(body.topSpeed, target, factor, remaining);
+        if (allowed < limit) limit = allowed;
+    }
+    return limit;
+}
+
+} // namespace
+
+int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation, const AiPersona* persona, int32_t* horizonTarget) { // 0x8003643C
     situation = 0;
     int32_t scale = 0x1000;
     const uint32_t line = body.aiLine;
@@ -261,7 +350,47 @@ int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation)
     const DriveClassTuning& tuning = context.classTuning[body.driveClass];
     const bool braking = (uint32_t(body.aiPreviousType) - 3u) < 2u; // 0x78B is 3 or 4
     bool tail = true;                                                // reach the common tail (the class throttle scale)
-    if (!braking) {
+    // The persona shapes a racing car's line only: the pit / formation lines and the shell's own states (grid,
+    // start, recovery) keep the original decisions.
+    const bool personaActive = persona != nullptr && line != 3 && body.raceState == 0 && body.aiRecovery == 0;
+    if (personaActive) {
+        const int32_t speed = body.forwardSpeed;
+        // The approached corner keeps the original decision, with the persona's pace on its target. This is the
+        // original block byte for byte, including the car-ahead addition and the event's margin easing.
+        if (!braking) {
+            const int32_t target = PersonaTarget(body.aiTargetSpeed, body.topSpeed, *persona);
+            if (body.aiSectionType != 0 && speed > target) {
+                const uint32_t sectionIndex = body.aiSection;
+                const RaceSection& section = list.sections[sectionIndex < uint32_t(count) ? sectionIndex : uint32_t(count - 1)];
+                int32_t need = BrakingDistance(context, body, section, speed, target);
+                if (body.neighbourClass != 0) need = Add(need, MulLo(body.neighbourClass, 0x14000) >> 12);
+                const int32_t remaining = ApproxLength(Sub(section.x, body.position[0]), Sub(section.y, body.position[1]));
+                if (need < remaining) {
+                    if (tuning.brakeMarginFactor > 0x1000) {
+                        const int32_t margin = Mul12Floor(need, tuning.brakeMarginFactor - 0x1000);
+                        const int32_t gap = Sub(remaining, need);
+                        if (gap < Add(margin, 0x32000)) situation = 1;
+                        if (gap < margin) scale = Div12Shift(gap, margin);
+                    }
+                } else {
+                    body.aiPreviousType = uint8_t(body.aiPreviousType == 0 ? 3 : 4);
+                    tail = false;
+                }
+            }
+        } else {
+            tail = false;
+        }
+        // The horizon only adds braking while the approached section is a straight: there the original never
+        // brakes for the corner behind it. A corner sequence keeps the original decision, so this cannot slow it.
+        if (body.aiSectionType == 0) {
+            const int32_t farAllowed = HorizonTargetSpeed(context, body, list, *persona, count);
+            if (horizonTarget != nullptr) *horizonTarget = farAllowed;
+            if (speed > farAllowed) {
+                if (body.aiPreviousType != 3 && body.aiPreviousType != 4) body.aiPreviousType = 3;
+                tail = false;
+            }
+        }
+    } else if (!braking) {
         const int32_t speed = body.forwardSpeed, target = body.aiTargetSpeed;
         if (body.aiSectionType != 0 && speed > target) {
             const int32_t ratio = Mul12Floor(Add(speed, target), Sub(speed, target)); // ~ (v^2 - vt^2)
@@ -432,7 +561,7 @@ void ConsiderLineChange(const AiContext& context, CarBody& body, int32_t situati
 
 } // namespace
 
-void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int32_t stepTime) { // 0x80037834
+void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int32_t stepTime, const AiPersona* persona) { // 0x80037834
     if (body.raceState == 6) { StopCar(body, 0, stepTime); return; }
     int32_t motion = 0;    // sign of the forward speed beyond 2 km/h
     int32_t mode = 0;      // 1 drive forward, -1 reverse, 0 brake
@@ -440,8 +569,9 @@ void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int3
     int32_t steer = 0;
     int32_t overshoot = 0; // steering demand / window (12.12) when the demand exceeded the window
     int32_t situation = 0;
+    int32_t horizonTarget = 0x7FFFFFFF; // the persona's speed profile (AdvanceLine); untouched without a persona
     const DriveClassTuning& tuning = context.classTuning[body.driveClass];
-    const int32_t throttleScale = AdvanceLine(context, body, situation);
+    const int32_t throttleScale = AdvanceLine(context, body, situation, persona, persona != nullptr ? &horizonTarget : nullptr);
     const int32_t speed = body.forwardSpeed;
     if (body.aiPreviousType == 0 && context.raceClock < 9000u) { // the start straight in the first 3 s: no steering
         mode = 1;
@@ -596,6 +726,14 @@ void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int3
             speedCurrent = body.aiTargetSpeed;
             control = body.aiPreviousType;
         }
+        if (persona != nullptr && line != 3 && line != 4) {
+            speedPrevious = PersonaTarget(speedPrevious, body.topSpeed, *persona);
+            speedCurrent = PersonaTarget(speedCurrent, body.topSpeed, *persona);
+            // The speed profile is the authoritative limit during braking: a far slower corner can bind before the
+            // approached section's own target, and the original's single-section latch cannot see it.
+            if (horizonTarget < speedPrevious) speedPrevious = horizonTarget;
+            if (horizonTarget < speedCurrent) speedCurrent = horizonTarget;
+        }
         switch (control) {
         case 0: body.effectiveThrottle = 0x1000; break;
         case 1:
@@ -664,9 +802,9 @@ void AiScripted(CarBody& body, int32_t framesLeft, int32_t rate) { // 0x800372EC
     body.steerAngle = 0;
 }
 
-void RunAiDriver(const AiContext& context, CarBody& body, GearRequest& request, const AiDispatch& dispatch, int32_t stepTime) {
+void RunAiDriver(const AiContext& context, CarBody& body, GearRequest& request, const AiDispatch& dispatch, int32_t stepTime, const AiPersona* persona) {
     switch (dispatch.control) {
-    case AiControl::Drive: AiDrive(context, body, request, stepTime); break;
+    case AiControl::Drive: AiDrive(context, body, request, stepTime, persona); break;
     case AiControl::Finished: AiFinished(body, stepTime); break;
     case AiControl::Scripted: AiScripted(body, dispatch.argument, context.rate); break;
     case AiControl::None: break;

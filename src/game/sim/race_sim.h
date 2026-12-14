@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "game/sim/ai_driver.h"
+#include "game/sim/cpu_variation.h"
 #include "game/sim/car_body.h"
 #include "game/sim/car_contact.h"
 #include "game/sim/car_setup.h"
@@ -89,6 +90,7 @@ struct SimConstants {
     uint32_t word801C98A0 = 0;                         // StartCar: byte 2 == 1 forces control class 1 for car 0
     uint8_t byte801D5869 = 0;
     CatchUpTuning catchUp;                             // 0x80046F6C..0x80046F84 / 0x801C98B6 (the AI catch-up of the arcade modes)
+    CpuVariationTuning cpuVariation;                       // PC "CPU Variation": the optional persona layer (cpu_variation.h)
     // Build differences (gt2formats/exe_profile.h): the Simulation build's tail of UpdateWheelEffects (ground.h).
     bool wheelEffectsTail = true;
 };
@@ -445,6 +447,7 @@ private:
     bool rallyGhostPlay_ = false;
     std::shared_ptr<const uint8_t> setupIdentity_;
     bool networkDrivers_ = false;
+    std::vector<AiPersona> cpuVariation_;  // per-car "CPU Variation" personas (derived from the seed; no saved state)
     std::unique_ptr<ExternalDynamics> externalDynamics_;
     std::vector<Car> externalBefore_;
 };

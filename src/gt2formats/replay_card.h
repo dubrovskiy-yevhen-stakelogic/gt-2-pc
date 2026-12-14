@@ -124,6 +124,8 @@ struct ReplayPayload {
     std::vector<uint8_t> nativeSettings;
     std::vector<Player> players;      // game mode 0: 2, 6: none, else 1
     bool catchUpEnabled = true;       // the AI catch-up enable recorded with the race (native trailer; true without one)
+    // The PC "CPU Variation" enable recorded with the race (native trailer bit 4; false without one).
+    bool cpuVariationEnabled = false;
     int tyreWearScale = 0;            // the tyre-wear scale recorded with the race (native trailer bits 1..3; 0 without one)
     // Game mode 6 (the arcade Time Trial): the results record and the ghosts {0xE0 bytes, stream object}.
     std::vector<uint8_t> results6;

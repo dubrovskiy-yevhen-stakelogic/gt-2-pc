@@ -44,4 +44,10 @@ inline int StepTyreWearScale(int value, int direction) {
 inline bool AiCatchUpForMode(int gameMode, bool rubberBanding) {
     return rubberBanding && (gameMode == 2 || gameMode == 4 || gameMode == 0xC);
 }
+// The PC "CPU Variation" persona layer runs only in the normal circuit modes (2 arcade / 4 GT event / 0xC
+// championship). Licence tests, time trials, the 2 player Battle and dirt events (mode 11) keep the standard AI;
+// network races are excluded by the session (SetupNetworkRace / ConfigureNetworkDrivers), not by this gate.
+inline bool CpuVariationForMode(int gameMode, bool enabled) {
+    return enabled && (gameMode == 2 || gameMode == 4 || gameMode == 0xC);
+}
 }

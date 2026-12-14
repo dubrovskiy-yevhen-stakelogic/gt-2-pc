@@ -281,6 +281,8 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     // `--frames-compare` of that capture's race in mode 2: 1630 frames, 0 differ). The PC "CPU Handicap" option gates the catch-up.
     out.catchUpEnabled = AiCatchUpEnabled(); // recorded into the race's replay
     out.constants.catchUp = sim::CatchUpFromSettings(p.settings, out.catchUpEnabled);
+    out.cpuVariationEnabled = gt2::shell::CpuVariationForMode(out.constants.gameMode, CpuVariationEnabled());
+    out.constants.cpuVariation.enabled = out.cpuVariationEnabled;
     for (const career::GridCar& car : p.grid) AddCarRecord(vol, data.tables, car.carId, car.config, PaintIndexOf(data, car.carId, car.paint), out);
     if (p.dirt && p.grid.size() == 2) { // car 1: the recorded opponent (entry kind 2, no contact), starting from its grid slot
         out.gridSlots = {0, p.ghostGridSlot}; // the player's slot and the recorded opponent's: they must not share a grid box

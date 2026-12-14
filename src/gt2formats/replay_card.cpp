@@ -264,11 +264,12 @@ std::vector<uint8_t> PackReplayPayload(const ReplayPayload& p) { // 0x80069948
         for (const auto& car : p.extraCars) put(car.slot, kReplayCarStride);
     }
     // The native trailer (a PC extension at the end of the payload): the AI catch-up enable the race was recorded with,
-    // so a replay re-simulates the recording whatever the live "CPU Handicap" option is, and the tyre-wear scale in
-    // bits 1..3. The original's parser (0x80069AC4) stops before it, and a payload without it (retail / legacy) reads
-    // back as enabled with no wear scale.
+    // so a replay re-simulates the recording whatever the live "CPU Handicap" option is, the tyre-wear scale in
+    // bits 1..3, and the "CPU Variation" enable in bit 4 (bits 5..7 unused). The original's parser (0x80069AC4) stops
+    // before it, and a payload without it (retail / legacy) reads back as enabled with no wear scale and no CPU Variation.
     const std::array<uint8_t, 9> trailer{'G', '2', 'F', 'X', 2, 0, 0, 0,
-                                        uint8_t((p.catchUpEnabled ? 1 : 0) | (EncodeTyreWearScale(p.tyreWearScale) << 1))};
+                                        uint8_t((p.catchUpEnabled ? 1 : 0) | (EncodeTyreWearScale(p.tyreWearScale) << 1) |
+                                                (p.cpuVariationEnabled ? 0x10 : 0))};
     put(trailer, trailer.size());
     return out;
 }
@@ -325,6 +326,7 @@ ReplayPayload UnpackReplayPayload(std::span<const uint8_t> bytes) { // 0x80069AC
         if (trailer[4] == 2) { // an unknown trailer version keeps the defaults
             p.catchUpEnabled = (trailer[8] & 1) != 0;
             p.tyreWearScale = DecodeTyreWearScale(uint8_t((trailer[8] >> 1) & 7));
+            p.cpuVariationEnabled = (trailer[8] & 0x10) != 0;
         }
     }
     return p;
@@ -345,6 +347,7 @@ ReplayFile ReplayPayload::ToReplayFile() const {
     r.cars.insert(r.cars.end(), extraCars.begin(), extraCars.end());
     r.nativeSettings = nativeSettings;
     r.catchUpEnabled = catchUpEnabled;
+    r.cpuVariationEnabled = cpuVariationEnabled;
     r.tyreWearScale = tyreWearScale;
     r.stream = players[0].stream;
     if (GameMode() == 0 && players.size() > 1) r.stream2 = players[1].stream; // 0x80069AC4: the second player of mode 0
@@ -358,6 +361,7 @@ ReplayPayload PayloadOfReplay(const ReplayFile& replay, std::span<const uint8_t>
     if (replay.CarCount() > kReplayCars) p.extraCars.assign(replay.cars.begin() + kReplayCars, replay.cars.begin() + replay.CarCount());
     p.nativeSettings = replay.nativeSettings;
     p.catchUpEnabled = replay.catchUpEnabled;
+    p.cpuVariationEnabled = replay.cpuVariationEnabled;
     p.tyreWearScale = replay.tyreWearScale;
     std::memcpy(p.race.data(), replay.raceBlock.data(), kReplayRaceBlockSize);
     for (size_t i = 0; i < replay.cars.size() && i < kReplayCars; i++)
