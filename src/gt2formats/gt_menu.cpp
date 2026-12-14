@@ -293,10 +293,10 @@ const MenuItem* MenuNearestItem(const MenuPage& page, int x, int y, int directio
 MenuPages MenuPages::Load(const GtfsVolume& vol, const std::string& language) {
     MenuPages m;
     const std::string dir = "gtmenu/" + language + "/";
-    m.index_ = ParseMenuPackIndex(vol.Read(dir + "gtmenudat.idx"));
     const GtfsEntry* dat = vol.Find(dir + "gtmenudat.dat");
     if (!dat) throw std::runtime_error("no " + dir + "gtmenudat.dat");
     m.dat_ = vol.ReadStored(*dat);
+    m.index_ = ParseMenuPackIndex(vol.Read(dir + "gtmenudat.idx"), dat->size);
     m.solo_ = ParseSoloData(vol.Read(dir + "solodata.dat"));
     m.LoadExpansion(vol);
     return m;

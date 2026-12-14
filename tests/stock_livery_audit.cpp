@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
         renderer.CreateStereoTarget({size,size},VK_FORMAT_R8G8B8A8_UNORM,true);
         std::ofstream report(output/"livery.csv"); report << "model,mode,angle,distance,expected,visible,missing\n";
         struct Fixture { const char* id; std::vector<size_t> polygons; };
-        const Fixture fixtures[] = {{"gatlr",{85}},{"ils4r",{181,182,228,229}}};
+        const Fixture fixtures[] = {{"nt32r",{34,35}},{"gatlr",{85}},{"ils4r",{181,182,228,229}}};
         bool passed = true;
         for (const auto& fixture : fixtures) {
             const auto model = gt2::ParseCarModel(volume.Read(std::string("carobj/")+fixture.id+".cdo"));

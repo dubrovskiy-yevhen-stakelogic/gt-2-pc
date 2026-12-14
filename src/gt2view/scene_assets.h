@@ -3567,6 +3567,9 @@ private:
         auto emitShape = [&](size_t ci, const TrackChunk& chunk, const TrackShape& shape,bool extended=false) {
             std::vector<bool> physical(shape.polygons.size(),false);
             for(const auto& cell:chunk.surfaceGrid.cells)for(auto pi:cell)if(pi<physical.size())physical[pi]=true;
+            std::vector<CourseSurfaceMesh> surfaces(physical.size());
+            for (size_t pi = 0; pi < physical.size(); ++pi)
+                if (physical[pi]) surfaces[pi] = CoursePolygonMesh(chunk, shape.polygons[pi], true);
             for (size_t pi=0; pi<shape.polygons.size(); ++pi) {
                 if(extended && maskedPolygons[ci][pi])continue;
                 const TrackPolygon& p=shape.polygons[pi];
@@ -3582,7 +3585,7 @@ private:
                 for (size_t c = 0; c < (p.IsQuad() ? 4u : 3u); c++) ring.push_back(TrackVertexToWorld(chunk, shape.vertices[p.vertex[c]]));
                 // Saturated, pale or thin horizontal road faces are decals (start/finish line, kerb, painted strip)
                 // lying on the asphalt; give them their own tiny depth offset. The road itself is large and grey.
-                if (!extended && &shape==&chunk.road && ring.size() >= 3) {
+                if (&shape==&chunk.road && ring.size() >= 3) {
                     const int lo = std::min({int(p.color[0][0]), int(p.color[0][1]), int(p.color[0][2])});
                     const int hi = std::max({int(p.color[0][0]), int(p.color[0][1]), int(p.color[0][2])});
                     bool decal = hi - lo > 24 || lo > 0x80;
@@ -3602,8 +3605,13 @@ private:
                     if (decal) extra |= kCourseDecal;
                     extra |= kCourseSoft;
                 }
-                CourseSurfaceMesh mesh;
-                if(&shape==&chunk.road)mesh=CoursePolygonMesh(chunk,p,physical[pi]);
+                CourseSurfaceMesh temporary;
+                auto& mesh = physical[pi] ? surfaces[pi] : temporary;
+                if (&shape == &chunk.road) {
+                    if (!physical[pi]) mesh = CoursePolygonMesh(chunk, p, false);
+                    if (!physical[pi] && p.IsQuad() && uv && !semi && (p.renderOrder & 3) == 0 && (extra & kCourseDecal))
+                        FitRoadMarking(mesh, surfaces);
+                }
                 else{mesh.positions.assign(ring.begin(),ring.end());mesh.weights.resize(4);for(size_t k=0;k<4;++k)mesh.weights[k][k]=1;const auto order=CoursePolygonTriangles(p.IsQuad());mesh.indices.assign(order.begin(),order.end());}
                 for (size_t i : mesh.indices) {
                     SceneVertex o{};
@@ -3973,7 +3981,10 @@ private:
                 o.pos[2] = v.z;
                 const size_t slot = p.IsQuad() ? kPacketSlot[i] : i;
                 for (int k = 0; k < 3; k++) o.color[k] = p.color[slot][size_t(k)] / 255.0f;
-                if (p.IsTextured()) SetTexture(o, p.tpage, p.clut, p.u[slot], p.v[slot]);
+                if (p.IsTextured()) {
+                    SetTexture(o, p.tpage, p.clut, p.u[slot], p.v[slot]);
+                    if (p.primCode & 1) o.flags |= kRawTexture;
+                }
                 if (p.IsSemiTransparent()) o.flags |= kSemiTransparent;
                 return o;
             };

@@ -27,6 +27,39 @@ struct CourseSurfaceMesh {
     std::vector<size_t> indices;
     bool contactFan=false;
 };
+// On banked roads the painted strips use a coarser slope than the road mesh.
+// Keep the drawing above its supporting surface without moving collision vertices.
+inline void FitRoadMarking(CourseSurfaceMesh& marking, const std::vector<CourseSurfaceMesh>& surfaces) {
+    constexpr float unit = 1.f / 64.f;
+    constexpr float maxGap = 8 * unit;
+    std::array<float,4> height{};
+    for (size_t k = 0; k < 4; ++k) {
+        const auto& v = marking.positions[k];
+        float best = maxGap;
+        for (const auto& surface : surfaces) {
+            for (size_t i = 0; i < surface.indices.size(); i += 3) {
+                const auto& a = surface.positions[surface.indices[i]];
+                const auto& b = surface.positions[surface.indices[i + 1]];
+                const auto& c = surface.positions[surface.indices[i + 2]];
+                const float bx = b[0]-a[0], bz = b[2]-a[2], cx = c[0]-a[0], cz = c[2]-a[2];
+                const float det = bx*cz - bz*cx;
+                if (std::abs(det) < 1e-5f) continue;
+                const float x = v[0]-a[0], z = v[2]-a[2];
+                const float u = (x*cz-z*cx)/det, w = (z*bx-x*bz)/det;
+                if (u < -.001f || w < -.001f || u+w > 1.001f) continue;
+                const float y = a[1]+u*(b[1]-a[1])+w*(c[1]-a[1]);
+                if (std::abs(y-v[1]) < best) {
+                    best = std::abs(y-v[1]);
+                    height[k] = y;
+                }
+            }
+        }
+        if (best >= maxGap) return;
+    }
+    for (size_t k = 0; k < 4; ++k)
+        marking.positions[k][1] = std::max(marking.positions[k][1], height[k] + unit);
+}
+
 // The contact solver uses four planes through the quantised centroid. Only
 // non-planar, convex drivable quads need extra triangles; flat roads and walls
 // keep the original GPU diagonal. This changes native geometry, never physics.

@@ -407,6 +407,24 @@ static void CheckPcChanges(const char* discPath) {
                 try { checkArcade(); } catch (...) { SetCombinedArcadeFlow(false); throw; }
                 SetCombinedArcadeFlow(false);
             }
+            const bool pal = ProfileOf(disc).build == ExeBuild::kSimEu;
+            const auto logoPath = pal ? "carlogo/nprinp--.tim" : "carlogo/nprinn--.tim";
+            if (vol.Has(logoPath)) {
+                const auto logo = menu::LoadMenuCarLogo(vol, PackCarId("nprin"));
+                Check(logo && logo->image == menu::ParseMenuCarLogo(vol.Read(logoPath)).image, "regional Primera/G20 logo");
+            }
+            if (pal) {
+                const auto layout = TitleAssets::Load(disc, vol).SimLayoutScreens();
+                career::CareerState state{};
+                shell::OptionsScreen options(layout, state);
+                for (int i = 0; i < 60; ++i) options.Update(nullptr, nullptr);
+                Check(!options.Frame().empty(), "European Simulation Options opens");
+                const auto race = RaceMenuAssets::Load(disc, vol, RaceMenuAssets::Pictures::kSettings);
+                for (uint32_t table : {0x8005C364u, 0x8005C384u}) {
+                    const auto turbo = race.ovl0.Get<uint32_t>(table + 5 * 4);
+                    Check(race.ovl0.Get<int16_t>(turbo + 0x2C) == career::kTuneIntercooler, "PAL Turbo intercooler entry");
+                }
+            }
             const auto data = menu::MenuData::Load(disc, vol);
             const auto pages = MenuPages::Load(vol);
             const auto assets = MenuAssets::Load(disc, vol);
@@ -523,6 +541,17 @@ static void CheckLicenceBonusModelMotion() {
 
 int main(int argc, char** argv) {
     try {
+        {
+            const uint8_t compact[] = {2,0,0,0, 0,0,0,0, 8,0,0,0};
+            const auto pages = gt2::ParseMenuPackIndex(compact, 20);
+            Check(pages.Count() == 2 && pages.ReadLength(1) == 12, "implicit last menu page end");
+            for (uint32_t size : {0u, 7u, 8u}) {
+                bool rejected = false;
+                try { gt2::ParseMenuPackIndex(compact, size); }
+                catch (const std::runtime_error&) { rejected = true; }
+                Check(rejected, "missing or invalid menu pack boundary");
+            }
+        }
         {
             gt2::ReplayFile replay;
             replay.raceBlock[0xA] = 2;

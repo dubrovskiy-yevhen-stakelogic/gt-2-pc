@@ -630,7 +630,7 @@ void ArcNameLogo::Set(const ArcadeMenuAssets& a, MenuVram& vram, int model, uint
         if (!a.vol) throw std::logic_error("arcade car page: no volume for the VOL name logos");
         const std::string id = UnpackCarId(carId);
         const GtfsEntry* named = nullptr;
-        for (const char* kind : {"n", "l"}) {
+        for (const char* kind : {a.europeanLogos ? "p" : "n", "l"}) {
             const std::string path = "carlogo/" + id + kind + "--.tim";
             named = a.vol->Find(path);
             if (!named) named = a.vol->Find(path + ".gz");

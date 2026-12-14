@@ -642,7 +642,7 @@ int RunTitleMode(const DiscImage& disc, const GtfsVolume& vol, const TitleModeOp
                     break;
                 }
                 case shell::kOptions:
-                    optionsScreen = std::make_unique<shell::OptionsScreen>(assets, save.state, &settings);
+                    optionsScreen = std::make_unique<shell::OptionsScreen>(cardAssets, save.state, &settings);
                     music->Play(6, uint8_t(shell::OptionValue(save.state, shell::kMusicVolume)));
                     screen = Screen::kOptions;
                     break;

@@ -507,11 +507,19 @@ std::string CarColorNames::Name(uint16_t index) const {
 
 // ---------------------------------------------------------------- gtmenu containers
 
-MenuPackIndex ParseMenuPackIndex(std::span<const uint8_t> idx) {
+MenuPackIndex ParseMenuPackIndex(std::span<const uint8_t> idx, uint32_t packSize) {
     const size_t count = U32(idx, 0);
-    if (4 + 4 * (count + 1) != idx.size()) throw std::runtime_error("menu index: size is not 4 + 4 * (count + 1)");
+    const size_t entries = idx.size() / 4 - 1;
+    // GT2 Plus 6.1 omits the final offset. The stored pack ends at the last page.
+    const bool implicitEnd = packSize && count && entries == count;
+    if (idx.size() % 4 || (!implicitEnd && (entries == 0 || entries - 1 != count)))
+        throw std::runtime_error("menu index: invalid offset count");
     MenuPackIndex m;
-    for (size_t i = 0; i <= count; i++) m.offsets.push_back(U32(idx, 4 + 4 * i));
+    for (size_t i = 0; i < entries; i++) m.offsets.push_back(U32(idx, 4 + 4 * i));
+    if (implicitEnd) {
+        if (m.offsets.back() >= packSize) throw std::runtime_error("menu index: last page outside pack");
+        m.offsets.push_back(packSize);
+    }
     for (size_t i = 0; i < count; i++)
         if (m.offsets[i + 1] < m.offsets[i]) throw std::runtime_error("menu index: offsets not ascending");
     return m;

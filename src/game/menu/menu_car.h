@@ -49,7 +49,7 @@ struct MenuCarLogo {
 };
 MenuCarLogo ParseMenuCarLogo(std::span<const uint8_t> tim);
 // The logo of a car as the boot's car file table (0x801DF5D0: {u32 car id, u16 .cdo file, u16 logo file}, count
-// s16 0x801C93C8, binary search 0x8005D950) names it: "carlogo/" + id + "n--.tim" (US GT), else id + "l--.tim"
+// s16 0x801C93C8, binary search 0x8005D950) names it: "carlogo/" + id + "n--.tim" (US GT) or "p--.tim" (Europe), else id + "l--.tim"
 // (JP GT: the race cars have only l / m), else the directory's first file (a-a7rl--.tim; 26 cars) - the rule holds
 // for all 1110 entries of the table in work\re\gtmode\ram.bin. nullopt when carlogo/ is empty.
 std::optional<MenuCarLogo> LoadMenuCarLogo(const GtfsVolume& vol, uint32_t carId);

@@ -110,9 +110,9 @@ foreach ($inputPath in $DiscImage) {
             & $seven x $source "-o$unpacked" -y
             if ($LASTEXITCODE -ne 0) { throw '7-Zip could not unpack the disc archive.' }
         }
-        $images = @(Get-ChildItem -LiteralPath $unpacked -Recurse -File | Where-Object { $_.Extension -in '.bin','.iso' })
+        $images = @([IO.Directory]::EnumerateFiles($unpacked, '*', [IO.SearchOption]::AllDirectories) | Where-Object { [IO.Path]::GetExtension($_) -in '.bin','.iso' })
         if ($images.Count -eq 0) { throw 'Archive has no BIN or ISO images.' }
-        $sources += @($images | ForEach-Object FullName)
+        $sources += $images
     } elseif ($extension -eq '.cue') {
         $cue = Get-Content -LiteralPath $source -Raw
         $files = [regex]::Matches($cue, '(?im)^\s*FILE\s+"([^"]+)"\s+BINARY\s*$')
@@ -141,8 +141,8 @@ foreach ($source in ($sources | Select-Object -Unique)) {
     $checks = Join-Path $build 'gt2checks.exe'
     if (!(Test-Path -LiteralPath $checks)) { throw 'gt2checks.exe is required to validate disc menus and media.' }
     Invoke-InstallValidation -Exe $checks -Arguments @($data) -Log (Join-Path $data 'media-check.log') -Description 'Installed menu/media regression checks failed'
-    $assetHashes = @(Get-ChildItem -LiteralPath (Join-Path $data 'assets') -Recurse -File | ForEach-Object {
-        [ordered]@{ path = $_.FullName.Substring($data.Length + 1).Replace('\','/'); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+    $assetHashes = @([IO.Directory]::EnumerateFiles((Join-Path $data 'assets'), '*', [IO.SearchOption]::AllDirectories) | ForEach-Object {
+        [ordered]@{ path = $_.Substring($data.Length + 1).Replace('\','/'); sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }
     })
     [ordered]@{ format = 1; mode = $mode; combined = [bool]$info.combined; exeSha1 = $info.exeSha1; discSha256 = $hash; assets = $assetHashes } |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $data 'install-manifest.json') -Encoding UTF8

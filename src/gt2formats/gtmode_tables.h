@@ -311,7 +311,7 @@ struct MenuPackIndex {
     uint32_t Start(size_t i) const { return offsets.at(i) & ~3u; }
     uint32_t ReadLength(size_t i) const { return offsets.at(i + 1) - offsets.at(i); }
 };
-MenuPackIndex ParseMenuPackIndex(std::span<const uint8_t> idx);
+MenuPackIndex ParseMenuPackIndex(std::span<const uint8_t> idx, uint32_t packSize = 0);
 // The entry's bytes as the loader reads them (`dat` = the stored .dat file); gunzipped when `gzip`.
 std::vector<uint8_t> MenuPackEntry(std::span<const uint8_t> dat, const MenuPackIndex& index, size_t i, bool gzip);
 

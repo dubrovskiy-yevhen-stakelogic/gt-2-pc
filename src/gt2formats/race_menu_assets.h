@@ -49,6 +49,8 @@ namespace gt2 {
 class DiscImage;
 class GtfsVolume;
 
+void RestoreChangePartsFields(GuestImage& layout, const GuestImage& original, const ExeProfile& profile);
+
 struct RaceMenuAssets {
     static constexpr int kScreenWidth = 352, kScreenHeight = 480;
     static constexpr uint32_t kRaceTextBase = 0x801C6C50u, kRaceTextStride = 0x1915;
