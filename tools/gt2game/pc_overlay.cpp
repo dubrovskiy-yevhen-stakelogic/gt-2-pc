@@ -1261,7 +1261,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Career laps: x"+std::to_string(careerLapsMultiplier),
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"),
-                "CPU Variation: "+std::string(cpuVariation ? "ON" : "OFF")};
+                "CPU Skill: "+std::string(cpuVariation ? "Advanced" : "Original")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
             rows.push_back("Back");
         }
@@ -1538,7 +1538,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         : selected==2 ? "Saved. Career laps apply to the next GT Mode event or championship race."
                         : selected==3 ? "Saved. Career tyre wear applies to the next GT Mode event or championship race."
                         : selected==4 ? "Saved. CPU Handicap applies to the next Arcade race or GT Mode race."
-                        : "Saved. CPU Variation applies to the next offline Arcade race or GT Mode race. Network races always use the standard AI.";
+                        : "Saved. CPU Skill applies to the next offline Arcade race or GT Mode race. Network races always use the Original AI.";
                 } else if (page == 13) {
                     const int importRow = discImportAvailable ? 1 : -1;
                     const int hdRow = discImportAvailable ? 2 : 1;
