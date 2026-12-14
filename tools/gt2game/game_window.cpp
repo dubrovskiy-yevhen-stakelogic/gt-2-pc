@@ -332,6 +332,7 @@ void GameWindow::DrawFrame(const std::vector<gt2view::DrawItem>& items, size_t s
         f.previousMirrorGpuMs = previousMirrorGpuMs;
         f.foveationActive = wasStereo && renderer.FoveationActive();
         f.dynamicRendering = renderer.UsesDynamicRendering();
+        f.staticCourseCache = CurrentGraphics().staticCourseCache;
         f.draws = unsigned(items.size()); f.sceneDraws = unsigned(sceneItems);
         for (const auto& item : items) {
             f.vertices += item.vertexCount;

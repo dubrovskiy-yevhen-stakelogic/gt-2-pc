@@ -226,12 +226,16 @@ static void CheckPcChanges(const char* discPath) {
     shell::GraphicsSettings graphics;
     Check(!graphics.modernCarReflections,"legacy car reflections remain the default");
     graphics.Parse("modern_car_reflections", "1");
+    graphics.Parse("static_course_cache", "1");
     graphics.Parse("render_height", "2160");
     shell::GraphicsSettings restored;
     std::istringstream settings(graphics.Serialize());
     std::string line;
     while (std::getline(settings, line)) { const auto at = line.find('='); if (at != std::string::npos) restored.Parse(line.substr(0, at), line.substr(at + 1)); }
     Check(restored == graphics && restored.renderHeight * 16 / 9 == 3840, "4K fixed resolution survives settings round trip");
+    Check(restored.staticCourseCache,"static course cache survives settings round trip");
+    restored.Parse("static_course_cache","0");
+    Check(!restored.staticCourseCache,"static course cache can be disabled");
     Check(restored.modernCarReflections,"modern car reflections survive settings round trip");
     Check(restored.carReflections,"car reflections are on by default");
     restored.Parse("car_reflections", "off");

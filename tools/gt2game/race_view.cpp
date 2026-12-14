@@ -1838,6 +1838,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     }
                 } catch (const std::exception& e) { std::fprintf(stderr, "F7 capture: %s\n", e.what()); }
             }
+            assets.SetCoursePreparation(graphics.staticCourseCache);
+            assets.SetCourseBatching(graphics.staticCourseCache);
             assets.AppendTrackItems(items, blended, vp, view);
         }
         AppendCourseObjects(assets, items, vp, courseObjects); // a mod course's glTF objects (mod_scene.h)

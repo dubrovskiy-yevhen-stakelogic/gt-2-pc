@@ -1150,7 +1150,7 @@ gt2::shell::GraphicsSettings CycleGraphicsPreset(gt2::shell::GraphicsSettings g,
 // The port menu's graphics page, top to bottom: the preset first, so one row changes everything. The panel paginates
 // the list, so every option fits on the page instead of a "More graphics" sub-page.
 enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit, kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
-             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxSceneScale, kGfxBack };
+             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxSceneScale, kGfxStaticCache, kGfxBack };
 
 void ShowSettingsMenu(GameWindow& window) {
     const gt2::audio::ScopedMixPause pause;
@@ -1228,6 +1228,7 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Texture mapping: " + std::string(graphics.affine ? "Affine PS1" : "Perspective"));
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
+            rows.push_back("Static course cache: " + std::string(graphics.staticCourseCache ? "ON" : "OFF"));
             rows.push_back("Back");
         }
         if(page==15) {
@@ -1448,6 +1449,11 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (!vr && selected == kGfxSceneScale && direction) {
                         static constexpr int scales[] = {50, 75, 100, 125, 150, 200};
                         graphics.renderScale = Cycle(graphics.renderScale, scales, direction);
+                    }
+                    if (selected == kGfxStaticCache && direction) {
+                        graphics.staticCourseCache = !graphics.staticCourseCache;
+                        status = "Applied immediately. Compare FPS profiler in the same view.";
+                        std::printf("graphics: static course cache %s\n",graphics.staticCourseCache?"ON":"OFF");
                     }
                     if (selected == kGfxBack) { page = 0; selected = 0; }
                     SetGraphicsFromOverlay(graphics); window.Renderer().SetOptions(RenderOptionsOf(graphics));

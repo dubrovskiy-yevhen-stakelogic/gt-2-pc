@@ -323,15 +323,21 @@ public:
             renderer_.ClearPaintProbes();paintProbeEyes_.clear();
         }
         stats_ = {};
+        const size_t opaqueStart=opaque.size();
         if (!track_) return;
         const Track& track = *track_;
         const int camera = view.cameraChunk >= 0 && size_t(view.cameraChunk) < track.chunks.size() ? view.cameraChunk : NearestChunk(view.eye);
         stats_.cameraChunk = camera;
-        std::vector<uint16_t> entries = track.chunks[size_t(camera)].renderList;
+        std::vector<uint16_t> entries;
+        uint32_t authoredMask=0;
+        std::vector<bool> referenceVisible;
+        if(coursePreparation_)entries=courseViews_[size_t(camera)].entries;
+        else {
+        entries = track.chunks[size_t(camera)].renderList;
         // The scenery lists the original draws from this camera chunk, before a Draw Distance extends the list. A broad
         // proxy that wraps the eye but is not authored here is a distant-copy wall (e.g. Apricot's forest backdrop) and
         // would otherwise be depth-drawn over the road.
-        uint32_t authoredMask = track.chunks[size_t(camera)].sceneryMask;
+        authoredMask = track.chunks[size_t(camera)].sceneryMask;
         if (!entries.empty()) {
             authoredMask = 0;
             for (uint16_t e : entries) {
@@ -341,8 +347,12 @@ public:
         }
         if (entries.empty())
             for (size_t i = 0; i < track.chunks.size(); i++) entries.push_back(uint16_t(i));
-        std::vector<bool> authoredVisible(track.chunks.size(),false);
-        for(auto e:entries)if((e&0x3fff)<authoredVisible.size() && (e>>14)<=2)authoredVisible[e&0x3fff]=true;
+        referenceVisible.assign(track.chunks.size(),false);
+        for(auto e:entries)if((e&0x3fff)<referenceVisible.size() && (e>>14)<=2)referenceVisible[e&0x3fff]=true;
+
+        }
+        if(coursePreparation_)authoredMask=courseViews_[size_t(camera)].authoredMask;
+        const auto& authoredVisible=coursePreparation_?courseViews_[size_t(camera)].visible:referenceVisible;
         ExtendTrackEntries(entries,track,view.eye,view.extendedDistance);
         // The camera's screen-down axis for the glow stars (glow.h): forward x right (the PS1 camera frame right, down, forward
         // is right-handed; e.g. forward +z, right -x -> down -y).
@@ -364,7 +374,17 @@ public:
             if (r.opaque.count) {
                 item.firstVertex = r.opaque.first;
                 item.vertexCount = r.opaque.count;
-                opaque.push_back(item);
+                bool merged=false;
+                if(courseBatching_ && opaque.size()>opaqueStart) {
+                    auto& previous=opaque.back();
+                    if(previous.stpPass==0 && std::memcmp(previous.mvp,item.mvp,sizeof(item.mvp))==0) {
+                        const BatchKey key{previous.firstVertex,previous.vertexCount,item.firstVertex,item.vertexCount};
+                        if(const auto found=courseBatches_.find(key);found!=courseBatches_.end()) {
+                            previous.firstVertex=found->second.first;previous.vertexCount=found->second.count;merged=true;
+                        }
+                    }
+                }
+                if(!merged)opaque.push_back(item);
             }
             for (uint32_t m = 0; m < 4; m++) {
                 if (!r.semi[m].count) continue;
@@ -439,14 +459,16 @@ public:
         }
         const std::array<double, 3> eye = {view.eye[0], view.eye[1], view.eye[2]};
         const int32_t projection = int32_t(std::lround(view.projectionDistance));
-        for (size_t instanceIndex=0;instanceIndex<track.sceneryInstances.size();++instanceIndex) {
+        const auto& instanceCandidates=coursePreparation_ && view.extendedDistance==0 && !view.maxDetail
+            ?courseViews_[size_t(camera)].instances:allCourseInstances_;
+        for (size_t instanceIndex:instanceCandidates) {
             const auto& inst=track.sceneryInstances[instanceIndex];
             const std::array<double, 3> offset = {inst.position[0] / 65536.0 - view.eye[0], inst.position[1] / 65536.0 - view.eye[1],
                                                   inst.position[2] / 65536.0 - view.eye[2]};
             const double distanceSquared = offset[0]*offset[0] + offset[1]*offset[1] + offset[2]*offset[2];
             // A positive Draw Distance caps scenery too; the model radius keeps an instance whose near edge is still
             // inside the radius. "Scenery Detail: Max" explicitly keeps every instance except the unauthored proxies below.
-            const double radius = SceneryInstanceRadius(track, inst);
+            const double radius = coursePreparation_?courseInstances_[instanceIndex].radius:SceneryInstanceRadius(track, inst);
             if (!view.maxDetail && BeyondDrawDistance(distanceSquared, view.extendedDistance, radius)) continue;
             // A Draw Distance may reach a distant-copy scenery list; if such a broad proxy surrounds the camera and the
             // PS1 did not author it for this view, keep the authored visibility: its wall otherwise covers the course.
@@ -463,7 +485,7 @@ public:
             if (entry < 0) continue;
             const size_t modelIndex = lods[entry].model;
             const TrackSceneryModel& model = track.sceneryModels[modelIndex];
-            const std::array<float, 16> m = SceneryInstanceMatrix(inst, model);
+            const std::array<float, 16> m = coursePreparation_?courseInstances_[instanceIndex].matrices[size_t(entry)]:SceneryInstanceMatrix(inst, model);
             float mvp[16];
             MultiplyColumnMajor(vp, m.data(), mvp);
             const float instanceDistance=float(std::sqrt(offset[0]*offset[0]+offset[1]*offset[1]+offset[2]*offset[2]));
@@ -535,6 +557,9 @@ public:
         for (const auto& b : blendedItems) blended.push_back(b.second);
     }
     const TrackStats& LastTrackStats() const { return stats_; }
+    void SetCoursePreparation(bool enabled) {coursePreparation_=enabled;}
+    void SetCourseBatching(bool enabled) {courseBatching_=enabled;}
+    size_t CourseBatchVertices() const {return courseBatchVertices_;}
     size_t CourseVertexCount() const {return courseVertexCount_;}
     size_t DroppedCourseVertices() const {return droppedCourseVertices_;}
 
@@ -3795,6 +3820,7 @@ private:
             }
         }
         std::printf("native scene: %zu coarse scenery polygons have detailed course replacements\n",replacedPolygons);
+        PrepareCourseStatics(track,vertices);
         originalCourseVertices_.clear();generatedCourseVertices_.clear();
         generatedWorldActive_=gt2::generated::ActiveMask();
         if(!generatedWorld_.Empty()) {
@@ -3806,6 +3832,61 @@ private:
         std::printf("native scene: course polygon check: %zu polygons, %zu whose triangles do not cover the polygon's area\n", checked, mismatched);
         std::printf("native scene: course, %zu chunk + %zu scenery-model vertices (%zu chunks, %zu models, %zu instances)\n", chunkVertices,
                     vertices.size() - chunkVertices, track.chunks.size(), track.sceneryModels.size(), track.sceneryInstances.size());
+    }
+
+    void PrepareCourseStatics(const Track& track,std::vector<SceneVertex>& vertices) {
+        courseViews_.clear();courseInstances_.clear();allCourseInstances_.clear();courseBatches_.clear();courseBatchVertices_=0;
+        for(size_t i=0;i<track.sceneryInstances.size();++i) {
+            const auto& instance=track.sceneryInstances[i];CourseInstance cached;
+            cached.radius=SceneryInstanceRadius(track,instance);
+            for(const auto& lod:track.sceneryLods.at(instance.lodList))
+                cached.matrices.push_back(SceneryInstanceMatrix(instance,track.sceneryModels.at(lod.model)));
+            courseInstances_.push_back(std::move(cached));allCourseInstances_.push_back(i);
+        }
+        std::map<BatchKey,size_t> frequencies;
+        auto collect=[&](const std::vector<uint16_t>& entries) {
+            Range previous{};
+            for(auto e:entries) {
+                const size_t index=e&0x3fff;
+                if(index>=chunkRanges_.size() || (e>>14)>2){previous={};continue;}
+                const auto& shape=chunkRanges_[index];
+                if(previous.count && shape.opaque.count)
+                    ++frequencies[{previous.first,previous.count,shape.opaque.first,shape.opaque.count}];
+                previous=shape.opaque;
+                for(const auto& semi:shape.semi)if(semi.count)previous={};
+            }
+        };
+        for(const auto& chunk:track.chunks) {
+            CourseView cached;cached.entries=chunk.renderList;cached.authoredMask=chunk.sceneryMask;
+            if(!cached.entries.empty()) {
+                cached.authoredMask=0;
+                for(auto e:cached.entries)if((e&0x3fff)<track.chunks.size())cached.authoredMask|=track.chunks[e&0x3fff].sceneryMask;
+            } else for(size_t i=0;i<track.chunks.size();++i)cached.entries.push_back(uint16_t(i));
+            cached.visible.assign(track.chunks.size(),false);uint32_t mask=0;
+            for(auto e:cached.entries)if((e&0x3fff)<track.chunks.size()) {
+                mask|=track.chunks[e&0x3fff].sceneryMask;
+                if((e>>14)<=2)cached.visible[e&0x3fff]=true;
+            }
+            for(size_t i=0;i<track.sceneryInstances.size();++i) {
+                const auto list=track.sceneryInstances[i].list;
+                if(list>=32 || (mask&(1u<<list)))cached.instances.push_back(i);
+            }
+            collect(cached.entries);courseViews_.push_back(std::move(cached));
+        }
+        std::vector<uint16_t> entire;for(size_t i=0;i<track.chunks.size();++i)entire.push_back(uint16_t(i));collect(entire);
+        std::vector<std::pair<BatchKey,size_t>> ranked(frequencies.begin(),frequencies.end());
+        std::stable_sort(ranked.begin(),ranked.end(),[](const auto& a,const auto& b){return a.second>b.second;});
+        // Bound duplicate vertices and keep batches small enough for useful frustum rejection.
+        constexpr size_t budget=65536,maxBatch=4096;
+        for(const auto& [key,frequency]:ranked) {
+            (void)frequency;const size_t count=size_t(key[1])+key[3];
+            if(count>maxBatch || courseBatchVertices_+count>budget || vertices.size()+count>kTrackVertexLimit)continue;
+            std::vector<SceneVertex> joined;joined.reserve(count);
+            joined.insert(joined.end(),vertices.begin()+key[0],vertices.begin()+key[0]+key[1]);
+            joined.insert(joined.end(),vertices.begin()+key[2],vertices.begin()+key[2]+key[3]);
+            courseBatches_.emplace(key,Range{uint32_t(vertices.size()),uint32_t(count)});
+            vertices.insert(vertices.end(),joined.begin(),joined.end());courseBatchVertices_+=count;
+        }
     }
 
     int NearestChunk(const std::array<float, 3>& eye) const {
@@ -4024,6 +4105,15 @@ private:
     std::array<bool, 2> smokeOpaque_{true, true};
     std::string trackName_;
     std::unique_ptr<Track> track_;
+    struct CourseView {std::vector<uint16_t> entries;std::vector<bool> visible;uint32_t authoredMask=0;std::vector<size_t> instances;};
+    struct CourseInstance {double radius=0;std::vector<std::array<float,16>> matrices;};
+    using BatchKey=std::array<uint32_t,4>;
+    std::vector<CourseView> courseViews_;
+    std::vector<CourseInstance> courseInstances_;
+    std::vector<size_t> allCourseInstances_;
+    std::map<BatchKey,Range> courseBatches_;
+    size_t courseBatchVertices_=0;
+    bool coursePreparation_=true,courseBatching_=true;
     std::vector<ShapeRanges> chunkRanges_, extendedChunkRanges_, modelRanges_;
     std::vector<std::vector<size_t>> wallConflicts_;
     struct PolygonReplacement { Range range; std::vector<uint16_t> chunks; Range clipped{}; };
