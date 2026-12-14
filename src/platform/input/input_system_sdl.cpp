@@ -186,6 +186,8 @@ void InputSystem::Poll(int field, bool focused) {
             log_.push_back("disconnected: " + devices_[i]->Name());
             if (active_ == int(i)) active_ = -1;
             else if (active_ > int(i)) --active_;
+            if (port2Device_ == int(i)) port2Device_ = -1;
+            else if (port2Device_ > int(i)) --port2Device_;
             if (appliedDevice_ == int(i)) appliedDevice_ = -1;
             else if (appliedDevice_ > int(i)) --appliedDevice_;
             const auto offset = std::ptrdiff_t(i);
@@ -206,7 +208,11 @@ void InputSystem::Poll(int field, bool focused) {
     wheel_.Poll(focused);
     int best = active_;
     if (best >= 0 && frames_[size_t(best)].type == kTypeNone) best = -1;
+    const bool keepFirst = Pinned(active_);
+    const bool keepSecond = Pinned(port2Device_);
     for (size_t i = 0; i < devices_.size(); ++i) {
+        if (keepFirst) break;
+        if (keepSecond && int(i) == port2Device_) continue;
         if (devices_[i]->Scripted()) continue;
         if (frames_[i].type != kTypeNone && (best < 0 || lastActivity_[i] > lastActivity_[size_t(best)])) best = int(i);
     }
@@ -215,8 +221,9 @@ void InputSystem::Poll(int field, bool focused) {
     if (best != active_ && best >= 0) log_.push_back("port 1: " + devices_[size_t(best)]->Name());
     active_ = best;
     port1_ = active_ >= 0 ? frames_[size_t(active_)] : Ps1PadFrame{};
-    int second = -1;
+    int second = keepSecond && port2Device_ != active_ ? port2Device_ : -1;
     for (size_t i = 0; i < devices_.size(); ++i) {
+        if (keepSecond && second == port2Device_) break;
         if (int(i) == active_ || frames_[i].type == kTypeNone) continue;
         if (const auto* pad = dynamic_cast<FakePad*>(devices_[i].get())) {
             if (pad->Port() == 2) { second = int(i); break; }

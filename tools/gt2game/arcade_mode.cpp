@@ -637,6 +637,7 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
 // window was closed.
 bool RunArcadeBattleSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& vol, const ArcadeModeOptions& options, const arcade::ArcadeRaceSetup& setup,
                             const std::string& course, arcade::ArcadeMenus& menus, const RaceMenuAssets* postAssets) {
+    gt2::input::InputSystem::BattlePorts battlePorts(window.Input());
     const std::unique_ptr<Panels> panels = LoadArcadeRacePanels(window.Renderer(), disc, vol);
     std::string courseName;
     for (size_t k = 0; k < 0x20 && setup.raceBlock[0x20 + k]; k++) courseName.push_back(char(setup.raceBlock[0x20 + k]));
@@ -1011,7 +1012,9 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
     uint32_t previousHeld = 0, previousHeld2 = 0;
     int repeatTimer = 0, repeatTimer2 = 0, races = 0;
     const auto fieldTime = std::chrono::nanoseconds(16'683'333);
+    gt2::input::InputSystem::BattlePorts battlePorts(window.Input(), false);
     for (;;) {
+        battlePorts.Set(screen == Screen::kMenus && (menus.Current() == arcade::ArcadeView::kGame2P || menus.BattleShown()));
         SetArcadeGarageCheatContext([&]() {
             if (screen != Screen::kMenus) return std::string("Enter Arcade Mode first.");
             return menus.AddAllCarsToGarage();
