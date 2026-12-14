@@ -467,7 +467,7 @@ public:
         static const std::pair<int, uint32_t> kKeys[] = {
             {gt2::keys::kUp, pb::kUp}, {gt2::keys::kDown, pb::kDown}, {gt2::keys::kLeft, pb::kLeft}, {gt2::keys::kRight, pb::kRight}, {gt2::keys::kReturn, pb::kCross}, {gt2::keys::kSpace, pb::kCircle},
             {gt2::keys::kBack, pb::kTriangle}, {gt2::keys::kDelete, pb::kSquare}, {'Q', pb::kL1}, {gt2::keys::kPageUp, pb::kL1}, {'W', pb::kR1}, {gt2::keys::kPageDown, pb::kR1},
-            {gt2::keys::kHome, pb::kStart}, {'S', pb::kStart}};
+            {gt2::keys::kHome, pb::kStart}, {gt2::keys::kTab, pb::kSelect}, {'S', pb::kStart}};
         MenuListPad pad;
         for (const auto& [key, bit] : kKeys) {
             if (window.Held(key)) pad.held |= bit;

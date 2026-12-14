@@ -351,16 +351,44 @@ platform. A 2048-byte ISO omits XA audio/video sectors.
 
 ## Controls and saves
 
-Menus use arrows/D-pad, Enter to select and Space to go back. Driving uses Up to
-accelerate, Down to brake and reverse after stopping with automatic transmission,
-Left/Right to steer, Space for the handbrake, C to change camera and Esc to pause.
-Brake-to-reverse can be disabled in controls settings; manual transmission keeps
-its explicit reverse binding. Desktop graphics settings offer 5% scale steps.
-In the browser, Shift+Q opens settings without using the browser's F10 shortcut.
+### Tuning shortcuts
+
+In **Change Parts**, press **L1** to open **Part Settings**. Press **R1** to return.
+
+| PS1 button | Touch controllers | Keyboard |
+| --- | --- | --- |
+| L1 | Hold the left Grip, then press Y | Q or Page Up |
+| R1 | Y with the left Grip released | W or Page Down |
+| Select | Click the left stick | Tab |
+| Start | Left Menu | S |
+
+Page Up and Page Down are extra shortcuts on the tuning screens. Select only has an effect in menus that use it.
+
+### Touch controllers
+
+![Touch controllers with race controls and the left Grip and Y highlighted for tuning](docs/images/controls-touch.svg)
+
+Use the left stick to navigate game menus, **A** to confirm and **B** to go back.
+In a race, **Y** changes the camera and clicking the left stick looks back.
+The right trigger accelerates and the left trigger brakes. Use **A** to shift up and **X** to shift down.
 
 PCVR and Quest offer stick, virtual-wheel and motion steering. Open VR settings
-with both stick clicks or both grips plus Menu. See [Quest controls](docs/QUEST.md),
-[cockpit adjustments](docs/COCKPIT.md) and [wheel setup](docs/WHEELS.md).
+with both grips plus Menu. On Quest you can also click both sticks together.
+See [Quest controls](docs/QUEST.md), [cockpit adjustments](docs/COCKPIT.md) and [wheel setup](docs/WHEELS.md).
+
+### Keyboard
+
+![Keyboard with Tab, Q, W, Page Up and Page Down highlighted and a legend for menus and driving](docs/images/controls-keyboard.svg)
+
+In menus, use the arrow keys to move, **Enter** (Cross) to confirm and **Backspace** (Triangle) to go back.
+**Space** sends Circle and **Delete** sends Square. **F10** opens PC settings. In the browser use **Shift+Q**.
+
+In a race, steer with **Left/Right**, accelerate with **Up** and brake with **Down**.
+Use **Space** for the handbrake, **R** for reverse, **Q/A** to shift up/down,
+**C** to change camera, **V** to look back and **Esc** to pause.
+With automatic transmission, holding the brake after stopping engages reverse unless disabled in Controls.
+Desktop graphics settings offer 5% scale steps.
+
 Windows supports native DualSense controls and adaptive pedal resistance.
 Physical wheels use the native Windows input backend; browser force feedback is
 not available. Browser gamepads rumble where the browser exposes the Gamepad

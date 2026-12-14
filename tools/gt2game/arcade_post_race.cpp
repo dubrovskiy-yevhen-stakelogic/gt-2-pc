@@ -107,11 +107,12 @@ MenuListPad ReadPad(GameWindow& window, uint32_t& previousHeld, int& repeatTimer
         case 'S': return pad::kStart; // the title's keys: S = Start, Q / W = L1 / R1 (the card list's delete mode)
         case 'Q': return pad::kL1;
         case 'W': return pad::kR1;
+        case gt2::keys::kTab: return pad::kSelect;
         default: return 0;
         }
     };
     uint32_t held = 0;
-    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W')})
+    for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W'), gt2::keys::kTab})
         if (window.Held(k)) held |= bit(k);
     uint32_t presses = 0;
     for (int k : window.PressedKeys()) presses |= bit(k);

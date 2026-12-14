@@ -83,6 +83,7 @@ uint32_t KeyBit(int key) {
     case 'S': return pad::kStart;
     case 'Q': return pad::kL1; // as the title's keys (title_mode.cpp): the card manager's delete mode (L1 + R1 held)
     case 'W': return pad::kR1;
+    case gt2::keys::kTab: return pad::kSelect;
     case gt2::keys::kDelete: return pad::kSquare;
     default: return 0;
     }
@@ -1032,7 +1033,7 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
         if (!frameOpen) break;
         const int field = window.Field();
         uint32_t held = 0;
-        for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W'), gt2::keys::kDelete})
+        for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape, int('S'), int('Q'), int('W'), gt2::keys::kTab, gt2::keys::kDelete})
             if (window.Held(k)) held |= KeyBit(k);
         uint32_t keyPresses = 0;
         for (int k : window.PressedKeys()) keyPresses |= KeyBit(k);
@@ -1211,7 +1212,7 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
                 previousHeld = 0;
                 for (int k : {gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kLeft, gt2::keys::kRight,
                               gt2::keys::kReturn, gt2::keys::kSpace, gt2::keys::kBack, gt2::keys::kEscape,
-                              int('S'), int('Q'), int('W'), gt2::keys::kDelete})
+                              int('S'), int('Q'), int('W'), gt2::keys::kTab, gt2::keys::kDelete})
                     if (window.Held(k)) previousHeld |= KeyBit(k);
                 previousHeld2 = GenericButtons(window.Pad2().buttons);
                 repeatTimer = repeatTimer2 = 0;

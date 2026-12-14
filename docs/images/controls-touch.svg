@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="1200" height="680" font-family="Arial, sans-serif">
+<title>Touch controllers</title><desc>QUEST  3 / 3S     +     PCVR</desc>
+<rect width="1200" height="680" fill="#0d1626" rx="24"/>
+<text x="43" y="58" font-size="35" fill="#f3f7ff" text-anchor="start" font-weight="600">Touch controllers</text>
+<text x="1157" y="54" font-size="19" fill="#afc0da" text-anchor="end" font-weight="600">QUEST  3 / 3S     +     PCVR</text>
+<rect x="42" y="82" width="1116" height="2" rx="12" fill="#263751"/>
+<defs>
+<linearGradient id="shell" x2="1" y2=".25"><stop stop-color="#95abc4"/><stop offset=".25" stop-color="#d9e4f0"/><stop offset=".65" stop-color="#fff"/><stop offset="1" stop-color="#afc3d6"/></linearGradient>
+<radialGradient id="rubber" cx=".4" cy=".3" r=".7"><stop stop-color="#354155"/><stop offset="1" stop-color="#101721"/></radialGradient>
+<g id="hand">
+<path d="M-94 26 Q-120 -77 -29 -99 Q95 -133 104 -17 Q104 32 60 86 L-30 265 C-41 294 -110 275 -104 244 L-71 103Z" fill="url(#shell)"/>
+<path d="M-68 95 Q-5 131 56 89" fill="none" stroke="#98a7bc" stroke-width="2"/>
+<path d="M38 108 Q61 102 50 132 L19 189 Q-1 201 7 169Z" fill="#d0dbe6" stroke="#8999ac" stroke-width="3"/>
+<ellipse cy="-6" rx="97" ry="91" fill="url(#rubber)" stroke="#e6eff9" stroke-width="5"/>
+<circle cx="-34" cy="-22" r="41" fill="#050b12"/>
+<circle cx="-34" cy="-28" r="31" fill="url(#rubber)" stroke="#64738a" stroke-width="3"/>
+<circle cx="-34" cy="-28" r="23" fill="none" stroke="#425168" stroke-width="2"/>
+<circle cx="36" cy="-34" r="21" fill="#020812" stroke="#5a6980" stroke-width="2"/>
+<circle cx="30" cy="16" r="21" fill="#020812" stroke="#5a6980" stroke-width="2"/>
+<circle cx="-11" cy="52" r="15" fill="#07101d" stroke="#64738a"/>
+</g></defs>
+<g transform="translate(447 245)"><use href="#hand" transform="scale(1 1)"/><path d="M38 108 Q61 102 50 132 L19 189 Q-1 201 7 169Z" fill="#ffbf54"/><circle cx="36" cy="-34" r="22" fill="none" stroke="#ffbf54" stroke-width="3"/><path d="M-18 48h14m-14 4h14m-14 4h14" stroke="white" stroke-width="2"/><text x="36" y="-27" font-size="21" fill="#ffbf54" text-anchor="middle" font-weight="600">Y</text>
+<text x="30" y="23" font-size="21" fill="#f3f7ff" text-anchor="middle" font-weight="600">X</text>
+</g><g transform="translate(753 245)"><use href="#hand" transform="scale(-1 1)"/><circle cx="11" cy="52" r="7" fill="none" stroke="white" stroke-width="2"/><text x="-36" y="-27" font-size="21" fill="#f3f7ff" text-anchor="middle" font-weight="600">B</text>
+<text x="-30" y="23" font-size="21" fill="#f3f7ff" text-anchor="middle" font-weight="600">A</text>
+</g><text x="600" y="404" font-size="17" fill="#ffbf54" text-anchor="middle" font-weight="600">GRIP</text>
+<path d="M565 398H495L472 391" stroke="#ffbf54" stroke-width="2" fill="none"/><text x="44" y="128" font-size="17" fill="#58e4d0" text-anchor="start" font-weight="600">LEFT HAND   /   RACE</text>
+<text x="44" y="174" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Trigger</text>
+<text x="44" y="201" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Brake / reverse</text>
+<text x="44" y="250" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Stick</text>
+<text x="44" y="277" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Steer in stick mode</text>
+<text x="44" y="326" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Stick click</text>
+<text x="44" y="353" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Look back</text>
+<text x="44" y="402" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">X   /   Y</text>
+<text x="44" y="429" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Shift down  /  Camera</text>
+<text x="44" y="478" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Menu</text>
+<text x="44" y="505" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Pause / resume</text>
+<text x="895" y="128" font-size="17" fill="#58e4d0" text-anchor="start" font-weight="600">RIGHT HAND   /   RACE</text>
+<text x="895" y="174" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Trigger</text>
+<text x="895" y="201" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Accelerate</text>
+<text x="895" y="250" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Stick click</text>
+<text x="895" y="277" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Handbrake</text>
+<text x="895" y="326" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">A</text>
+<text x="895" y="353" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Shift up</text>
+<text x="895" y="402" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">B</text>
+<text x="895" y="429" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Reverse</text>
+<text x="895" y="478" font-size="22" fill="#f3f7ff" text-anchor="start" font-weight="600">Both grips</text>
+<text x="895" y="505" font-size="20" fill="#afc0da" text-anchor="start" font-weight="400">Hold virtual wheel</text>
+<rect x="37" y="539" width="1126" height="112" rx="12" fill="#1c2b42"/>
+<text x="64" y="578" font-size="18" fill="#ffbf54" text-anchor="start" font-weight="600">TUNING</text>
+<text x="64" y="618" font-size="23" fill="#f3f7ff" text-anchor="start" font-weight="600">Change Parts</text>
+<text x="273" y="618" font-size="22" fill="#ffbf54" text-anchor="start" font-weight="600">Left Grip + Y   (L1)</text>
+<text x="539" y="618" font-size="23" fill="#f3f7ff" text-anchor="start" font-weight="600">&#8594;   Part Settings</text>
+<text x="795" y="618" font-size="22" fill="#ffbf54" text-anchor="start" font-weight="600">Y   (R1)</text>
+<text x="926" y="618" font-size="23" fill="#f3f7ff" text-anchor="start" font-weight="600">&#8594;   Change Parts</text>
+</svg>
