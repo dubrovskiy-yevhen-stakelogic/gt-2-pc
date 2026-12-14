@@ -72,6 +72,13 @@ possible; please report them with your game version and steps to reproduce.
 
 ## HD textures support
 
+Download the HD textures for your disc from release 1.0.0. If you play both modes, download both packs.
+
+| Disc | Download |
+|---|---|
+| Arcade | [Arcade HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-arcade-1.0.0.zip) |
+| Simulation | [Simulation HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-simulation-1.0.0.zip) |
+
 HD textures are an **optional, separate image pack**. Put its `textures` folder
 in your game-data folder, beside `arcade` and `simulation`, then enable
 **HD texture pack** in the game's HD textures settings. You can also switch
