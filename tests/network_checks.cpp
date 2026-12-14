@@ -131,6 +131,22 @@ int main() {
         Check(inbox.Submit(105, queuedTick, full), "future command queued before disconnect");
         inbox.Release(105);
         for (int i = 0; i < 4; ++i) Check(SameInput(inbox.Consume()[5], SafeIdleInput()), "disconnect clears future commands immediately");
+        {
+            InputInbox delayed(roster, kSlots);
+            for (Tick i = 0; i < 20; ++i) delayed.Consume();
+            Check(!delayed.Submit(100, 0, full), "expired command ignored");
+            Check(delayed.Submit(100, 16, full) && delayed.Submit(100, 17, bad), "delayed burst accepted");
+            Check(!delayed.Submit(100, 16, full), "older packet cannot override newest");
+            Check(SameInput(delayed.Consume()[0], bad), "newest delayed command applied");
+            Check(!delayed.Submit(100, 17, bad) && delayed.Consume()[0].shift == 0, "late shift not replayed");
+            Check(delayed.Submit(100, 18, bad) && delayed.Submit(100, 22, full), "mixed arrival times");
+            Check(SameInput(delayed.Consume()[0], full), "scheduled input wins");
+            Check(!delayed.Submit(100, 21, bad), "no stale rollback after recovery");
+            delayed.Consume();
+            Check(delayed.Submit(100, 23, full), "pending delayed throttle");
+            delayed.Release(100);
+            Check(SameInput(delayed.Consume()[0], SafeIdleInput()), "disconnect clears delayed throttle");
+        }
         RoomPacket hello; hello.names[0]="Deck Driver"; hello.content[0] = 0x81; hello.content[31] = 0x72;
         auto roomBytes = EncodeRoomPacket(hello);
         RoomPacket room;

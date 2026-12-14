@@ -163,8 +163,17 @@ InputInbox::InputInbox(const Roster& roster, size_t cars) : roster_(roster), car
     age_.fill(kHoldTicks);
 }
 bool InputInbox::Submit(PlayerId sender, Tick tick, const sim::PadRecord& input) {
-    if (!sender || tick < tick_ || tick - tick_ >= kFutureWindow || !ValidInput(input)) return false;
+    if (!sender || (tick >= tick_ && tick - tick_ >= kFutureWindow) || !ValidInput(input)) return false;
     for (size_t i = 0; i < cars_; ++i) if (roster_[i].player == sender) {
+        if (tick < tick_) {
+            // A round trip can exceed the client's prediction lead. Use the newest
+            // delayed sample only if this tick has no on-time command.
+            auto& late = late_[i];
+            if (tick_ - tick > kMaxLateTicks || tick < nextSource_[i] || (late.occupied && tick < late.tick)) return false;
+            if (late.occupied && tick == late.tick) return SameInput(late.input, input);
+            late = {tick, input, true};
+            return true;
+        }
         auto& p = pending_[i][tick % kFutureWindow];
         if (p.occupied) return p.tick == tick && SameInput(p.input, input);
         p = {tick, input, true};
@@ -176,6 +185,8 @@ void InputInbox::Release(PlayerId sender) {
     if (!sender) return;
     for (size_t i = 0; i < cars_; ++i) if (roster_[i].player == sender) {
         pending_[i] = {};
+        late_[i] = {};
+        nextSource_[i] = tick_;
         last_[i] = SafeIdleInput();
         age_[i] = kHoldTicks;
     }
@@ -185,10 +196,13 @@ Inputs InputInbox::Consume() {
     Inputs result{};
     for (size_t i = 0; i < cars_; ++i) if (roster_[i].player) {
         auto& p = pending_[i][tick_ % kFutureWindow];
-        if (p.occupied && p.tick == tick_) {
-            last_[i] = p.input;
+        const auto& sample = p.occupied && p.tick == tick_ ? p : late_[i];
+        if (sample.occupied) {
+            last_[i] = sample.input;
+            nextSource_[i] = sample.tick + 1;
             age_[i] = 0;
             p.occupied = false;
+            late_[i] = {};
         } else {
             age_[i] = std::min(age_[i] + 1, kHoldTicks);
             // A missing packet must never repeat a sequential gear edge.
