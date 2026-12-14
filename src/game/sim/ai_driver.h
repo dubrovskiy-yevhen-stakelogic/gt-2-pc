@@ -87,6 +87,9 @@ int32_t LookaheadDistance(const DriveClassTuning& tuning, int32_t speed);
 // (1/4096 m/s) on a section of signed radius `radius` (1/4096 m; positive radius is a positive demand, the sign
 // the pure-pursuit term uses for the same turn). 0 on a straight.
 int32_t LineCurvatureDemand(int32_t travel, int32_t radius);
+// The part of the line-curvature demand that may strengthen the pure-pursuit demand: same sign, above the pure
+// pursuit, capped at 0x28 angle units/s. Zero when the curvature would cancel a lateral correction or is weaker.
+int32_t FeedforwardAssist(int32_t purePursuit, int32_t feedforward);
 // 0x80035C48: the segment of `list` containing `distance`: 3 = between `previous` and `next` (searched outwards
 // from `hint`), 1 = before the first record, 2 = past the last (both: previous = last, next = 0), 0 = not found.
 int32_t FindLineSegment(const RaceSectionList& list, int32_t hint, int32_t distance, int32_t& next, int32_t& previous);

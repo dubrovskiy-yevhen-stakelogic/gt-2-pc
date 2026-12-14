@@ -360,6 +360,14 @@ static void LineCurvatureDemandChecks() {
     Check(LineCurvatureDemand(0xC000, 409600) == 78, "the demand scales with speed");
 }
 
+static void FeedforwardAssistChecks() {
+    Check(FeedforwardAssist(0, 0x100) == 0x28, "the turn-in assist is capped");
+    Check(FeedforwardAssist(0x100, 0x80) == 0, "the assist does not reduce a stronger pure pursuit");
+    Check(FeedforwardAssist(0x100, -0x100) == 0, "the assist never cancels an opposite correction");
+    Check(FeedforwardAssist(-0x10, -0x100) == -0x28, "the assist caps the other side too");
+    Check(FeedforwardAssist(0, 0) == 0, "no assist without a turn");
+}
+
 // ---- the steering fixture ----
 static RaceSection CircleSection(int32_t x, int32_t y, int32_t distance, int32_t heading) {
     RaceSection section{};
@@ -535,6 +543,7 @@ int main() {
         LinkedCornerChecks();
         StartLineCornerChecks();
         LineCurvatureDemandChecks();
+        FeedforwardAssistChecks();
         PersonaSteeringChecks();
         ModeChecks();
         std::cout << checks << " cpu variation checks passed\n";

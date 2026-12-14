@@ -96,6 +96,18 @@ int32_t LineCurvatureDemand(int32_t travel, int32_t radius) {
     return Div64Low(int64_t(travel) * 0x28C, int64_t(radius));
 }
 
+// The line-curvature assist added to the pure-pursuit demand: only the part of the line curvature that asks for a
+// stronger turn in the same direction. A curvature that would cancel a lateral correction, or a line curvature
+// below the pure-pursuit demand, contributes nothing.
+int32_t FeedforwardAssist(int32_t purePursuit, int32_t feedforward) {
+    constexpr int32_t kAssistCap = 0x28;
+    int32_t assist = Sub(feedforward, purePursuit);
+    if (!((assist > 0 && purePursuit >= 0) || (assist < 0 && purePursuit <= 0))) return 0;
+    if (assist > kAssistCap) return kAssistCap;
+    if (assist < -kAssistCap) return -kAssistCap;
+    return assist;
+}
+
 int32_t FindLineSegment(const RaceSectionList& list, int32_t hint, int32_t distance, int32_t& next, int32_t& previous) { // 0x80035C48
     const int32_t count = list.count;
     int32_t result = 1;
@@ -611,9 +623,9 @@ void ConsiderLineChange(const AiContext& context, CarBody& body, int32_t situati
 
 namespace {
 
-// The persona's steering demand: the legacy pure-pursuit yaw demand blended towards the known line curvature when
-// the car is near the line. Off the line the legacy lateral correction is kept in full; on the line the feedforward
-// sets the turn-in before the lookahead point develops a lateral error.
+// The persona's steering demand: the legacy pure-pursuit yaw demand assisted by the known line curvature when the
+// car is near the line. Off the line the legacy lateral correction is kept in full; on the line the curvature may
+// only add turn-in, never cancel the correction, so a chicane or a transient opposite error cannot flip the steer.
 int32_t PersonaSteeringDemand(const AiContext& context, const CarBody& body, int32_t purePursuit, int32_t travel, int32_t lookahead) {
     const uint32_t line = body.aiLine;
     const RaceSectionList& list = context.course.lines[line];
@@ -638,7 +650,7 @@ int32_t PersonaSteeringDemand(const AiContext& context, const CarBody& body, int
     if (weight < 0) weight = 0;
     int32_t feedforward = LineCurvatureDemand(travel, radius);
     if (body.forwardSpeed < 0) feedforward = Neg(feedforward);
-    return Add(purePursuit, Mul12(weight, Sub(feedforward, purePursuit)));
+    return Add(purePursuit, Mul12(weight, FeedforwardAssist(purePursuit, feedforward)));
 }
 
 } // namespace
