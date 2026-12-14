@@ -90,6 +90,12 @@ int32_t LookaheadDistance(const DriveClassTuning& tuning, int32_t speed) { // 0x
     return tuning.lookaheadMax;
 }
 
+// 652 = 0x28C angle units per radian (4096 units per turn): v * 1/R in rad/s becomes v * 652 / R in demand units.
+int32_t LineCurvatureDemand(int32_t travel, int32_t radius) {
+    if (travel == 0 || radius == 0) return 0;
+    return Div64Low(int64_t(travel) * 0x28C, int64_t(radius));
+}
+
 int32_t FindLineSegment(const RaceSectionList& list, int32_t hint, int32_t distance, int32_t& next, int32_t& previous) { // 0x80035C48
     const int32_t count = list.count;
     int32_t result = 1;
@@ -301,30 +307,73 @@ int32_t MaxSpeedFor(int32_t topSpeed, int32_t target, int32_t factor, int32_t re
     return low;
 }
 
-// The speed profile over the corners *beyond* the approached one: the lowest speed allowed now by any of them,
-// measured over the road under the car. It skips the approached section on purpose: that corner keeps the original's
-// decision exactly, so the layer can only add braking for a corner the single-section original cannot see. (The
-// abandoned Smart CPU attempt added a margin to every brake and made the field slower.)
+// The speed profile over the corners *beyond* the approached one: a backward pass from the farthest section in
+// the horizon to the car, over the road each braking segment actually uses. It skips the approached and current
+// sections on purpose: those keep the original's decision exactly, so the layer can only add braking for a corner
+// the single-section original cannot see. (The abandoned Smart CPU attempt added a margin to every brake and made
+// the field slower.)
+int32_t SectionSpan16(const RaceSectionList& list, int32_t index, int32_t courseLength) {
+    const int32_t count = list.count;
+    if (count <= 0 || courseLength <= 0) return 0;
+    const int32_t next = (index + 1) % count;
+    return WrapDistance(Sub(list.sections[next].distance, list.sections[index].distance), courseLength);
+}
+
+int32_t SectionSpan(const RaceSectionList& list, int32_t index, int32_t courseLength) {
+    return SectionSpan16(list, index, courseLength) >> 4;
+}
+
 int32_t HorizonTargetSpeed(const AiContext& context, const CarBody& body, const RaceSectionList& list, const AiPersona& persona, int32_t count) {
     if (count <= 1 || list.sections == nullptr || context.course.courseLength <= 0) return body.topSpeed;
+    const int32_t top = body.topSpeed;
     const int32_t base = body.aiSection < count ? int32_t(body.aiSection) : count - 1;
-    const RaceSection& road = list.sections[(base + count - 1) % count];
-    const int32_t factor = BrakeFactor(context, body, road);
+    const int32_t current = (base + count - 1) % count;
     const uint32_t lap = uint32_t(body.lap);
-    int32_t limit = body.topSpeed;
-    for (int32_t k = 1; k <= kCpuVariationHorizonSections && k < count; ++k) {
-        const int32_t index = (base + k) % count;
+    // The approached section (base) keeps the original driver's decision byte for byte. The current section is not
+    // excluded: when the backward pass reaches it again it is the next lap's section, whose corner at the start
+    // line must still be seen.
+    auto limitOf = [&](int32_t index) {
+        if (index == base) return top;
         const RaceSection& section = list.sections[index];
-        if (section.type <= 0 || section.type >= 3) continue; // a straight or a bookkeeping marker has no speed limit
-        const int32_t target = PersonaTarget(SectionTargetSpeed(body, list, index, context.classTuning, context.wear), body.topSpeed, persona);
-        if (target >= body.topSpeed) continue;
-        int32_t remaining = Sub(WrapDistance(Sub(section.distance, body.courseDistance), context.course.courseLength) >> 4,
-                                CpuVariationBrakeBias(persona, lap, uint32_t(index)));
-        if (remaining < 0) remaining = 0;
-        const int32_t allowed = MaxSpeedFor(body.topSpeed, target, factor, remaining);
-        if (allowed < limit) limit = allowed;
+        if (section.type <= 0 || section.type >= 3) return top; // a straight or a bookkeeping marker has no speed limit
+        return PersonaTarget(SectionTargetSpeed(body, list, index, context.classTuning, context.wear), top, persona);
+    };
+    // The farthest section whose start is inside the horizon. The distance is accumulated along the section order:
+    // WrapDistance alone cannot tell the current section from the same section one lap later when the car sits on
+    // the start line (both have the same course distance).
+    int32_t far = base;
+    int32_t remaining = WrapDistance(Sub(list.sections[base].distance, body.courseDistance), context.course.courseLength);
+    int32_t cursor = base;
+    for (int32_t k = 1; k < count && k <= kCpuVariationHorizonSections; ++k) {
+        remaining = Add(remaining, SectionSpan16(list, cursor, context.course.courseLength));
+        cursor = (cursor + 1) % count;
+        if (remaining > kCpuVariationHorizonDistance) break;
+        far = cursor;
     }
-    return limit;
+    if (far == base) return top;
+    // Backward pass: the speed allowed at the start of the farthest section, then through each section's own
+    // surface and gradient until the car's section.
+    int32_t speed = limitOf(far);
+    for (int32_t step = 1; step < count; ++step) {
+        const int32_t index = (far - step + count) % count;
+        int32_t length = SectionSpan(list, index, context.course.courseLength);
+        const int32_t corner = (index + 1) % count;
+        if (corner != base) {
+            const RaceSection& section = list.sections[corner];
+            if (section.type > 0 && section.type < 3) {
+                const int32_t bias = CpuVariationBrakeBias(persona, lap, uint32_t(corner));
+                length = Sub(length, bias);
+                if (length < 0) length = 0;
+            }
+        }
+        speed = MaxSpeedFor(top, speed, BrakeFactor(context, body, list.sections[index]), length);
+        if (index == base) break;
+        const int32_t limit = limitOf(index);
+        if (limit < speed) speed = limit;
+    }
+    int32_t remainingNow = WrapDistance(Sub(list.sections[base].distance, body.courseDistance), context.course.courseLength) >> 4;
+    if (remainingNow < 0) remainingNow = 0;
+    return MaxSpeedFor(top, speed, BrakeFactor(context, body, list.sections[current]), remainingNow);
 }
 
 } // namespace
@@ -380,15 +429,14 @@ int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation,
         } else {
             tail = false;
         }
-        // The horizon only adds braking while the approached section is a straight: there the original never
-        // brakes for the corner behind it. A corner sequence keeps the original decision, so this cannot slow it.
-        if (body.aiSectionType == 0) {
-            const int32_t farAllowed = HorizonTargetSpeed(context, body, list, *persona, count);
-            if (horizonTarget != nullptr) *horizonTarget = farAllowed;
-            if (speed > farAllowed) {
-                if (body.aiPreviousType != 3 && body.aiPreviousType != 4) body.aiPreviousType = 3;
-                tail = false;
-            }
+        // The profile propagates every corner beyond the approached one back to the car over the sections it will
+        // brake on. It runs when approaching a corner too: that is where a corner sequence's second, slower corner
+        // would otherwise be missed until the first one has been entered.
+        const int32_t farAllowed = HorizonTargetSpeed(context, body, list, *persona, count);
+        if (horizonTarget != nullptr) *horizonTarget = farAllowed;
+        if (speed > farAllowed) {
+            if (body.aiPreviousType != 3 && body.aiPreviousType != 4) body.aiPreviousType = 3;
+            tail = false;
         }
     } else if (!braking) {
         const int32_t speed = body.forwardSpeed, target = body.aiTargetSpeed;
@@ -561,6 +609,40 @@ void ConsiderLineChange(const AiContext& context, CarBody& body, int32_t situati
 
 } // namespace
 
+namespace {
+
+// The persona's steering demand: the legacy pure-pursuit yaw demand blended towards the known line curvature when
+// the car is near the line. Off the line the legacy lateral correction is kept in full; on the line the feedforward
+// sets the turn-in before the lookahead point develops a lateral error.
+int32_t PersonaSteeringDemand(const AiContext& context, const CarBody& body, int32_t purePursuit, int32_t travel, int32_t lookahead) {
+    const uint32_t line = body.aiLine;
+    const RaceSectionList& list = context.course.lines[line];
+    if (list.sections == nullptr || list.count <= 0) return purePursuit;
+    const int32_t hint = int32_t(body.aiSection);
+    int32_t next = 0, previous = 0;
+    if (FindLineSegment(list, hint, Add(body.courseDistance, lookahead), next, previous) == 0) return purePursuit;
+    const RaceSection& section = list.sections[previous];
+    const int32_t radius = section.type != 0 ? section.curvature : 0;
+    if (radius == 0) return purePursuit;
+    // The car's lateral error from the line at its current course distance. The feedforward fades out beyond 2 m,
+    // where the legacy pure-pursuit correction must act alone.
+    int32_t lineX = 0, lineY = 0;
+    if (!LinePoint(context.course, int32_t(line), hint, body.courseDistance, lineX, lineY)) return purePursuit;
+    int32_t aheadX = 0, aheadY = 0;
+    if (!LinePoint(context.course, int32_t(line), hint, Add(body.courseDistance, 0x10000), aheadX, aheadY)) return purePursuit;
+    const int32_t lineHeading = Atan2(Neg(Sub(aheadX, lineX)), Sub(aheadY, lineY));
+    const int32_t dx = Sub(body.position[0], lineX), dy = Sub(body.position[1], lineY);
+    const int32_t cross = int32_t((int64_t(dx) * int64_t(Neg(Cos(lineHeading))) + int64_t(dy) * int64_t(Neg(Sin(lineHeading)))) >> 12);
+    const int32_t absCross = Abs(cross);
+    int32_t weight = Sub(0x1000, absCross >= 0x2000 ? 0x1000 : absCross >> 1);
+    if (weight < 0) weight = 0;
+    int32_t feedforward = LineCurvatureDemand(travel, radius);
+    if (body.forwardSpeed < 0) feedforward = Neg(feedforward);
+    return Add(purePursuit, Mul12(weight, Sub(feedforward, purePursuit)));
+}
+
+} // namespace
+
 void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int32_t stepTime, const AiPersona* persona) { // 0x80037834
     if (body.raceState == 6) { StopCar(body, 0, stepTime); return; }
     int32_t motion = 0;    // sign of the forward speed beyond 2 km/h
@@ -586,7 +668,7 @@ void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int3
         else if (recovery < 3) lookahead = LookaheadDistance(tuning, speed);
         else lookahead = recovery == 3 ? 0xA0000 : 0x280000;
         int32_t dx = 0, dy = 0;
-        LookaheadPoint(context.course, body, lookahead, dx, dy);
+        const int32_t lookaheadUsed = LookaheadPoint(context.course, body, lookahead, dx, dy);
         const int32_t error = AngleDifference(Atan2(Neg(dx), dy), body.heading);
         const int32_t absError = Abs(error);
         // Recovery state machine from the heading error and the wall hits.
@@ -638,7 +720,9 @@ void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int3
                 if (across < 0) across = Add(across, 0xFFF);
                 across >>= 12;
                 const int32_t curvature = Mul12Wide(Div64Low(int64_t(travel) * int64_t(across), int64_t(distanceSq)), 0x518);
-                const int32_t demand = speed < 0 ? curvature : Neg(curvature);
+                int32_t demand = speed < 0 ? curvature : Neg(curvature);
+                if (persona != nullptr && body.aiLine != 3 && body.aiLine != 4 && body.raceState == 0 && body.aiRecovery == 0)
+                    demand = PersonaSteeringDemand(context, body, demand, travel, lookaheadUsed);
                 const int32_t yawRate = body.yawRate;
                 const int32_t yaw = yawRate < 0 ? Neg(Neg(yawRate) >> 7) : yawRate >> 7;
                 const int32_t window = body.peakSlipAngle; // the AI's steering window

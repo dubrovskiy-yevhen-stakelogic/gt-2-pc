@@ -284,6 +284,236 @@ static void HorizonChecks() {
     Check(fastHorizon > slowHorizon, "a higher pace allows more speed at the same distance");
 }
 
+static void LinkedCornerChecks() {
+    // A corner immediately followed by another corner: the original sees only the approached corner; the profile
+    // must propagate the second corner's target back through the first.
+    static RaceSection kLinkedCorner[4] = {
+        MakeSection(0, 0x000000, 0),
+        MakeSection(1, 0x280000, 0x1000), // 40 m
+        MakeSection(1, 0x500000, 0x1000), // 80 m
+        MakeSection(0, 0x780000, 0),      // 120 m
+    };
+    static RaceSection kCornerThenStraight[4] = {
+        MakeSection(0, 0x000000, 0),
+        MakeSection(1, 0x280000, 0x1000), // 40 m
+        MakeSection(0, 0x500000, 0),      // 80 m
+        MakeSection(0, 0x780000, 0),      // 120 m
+    };
+    AiPersona persona;
+    persona.pace = 0x1000;
+    persona.consistency = 0x1000; // no scatter
+    persona.error = 0;
+
+    Fixture linked(kLinkedCorner, 4, 0x800000);
+    linked.body.aiSection = 1; // the first corner is the approached section
+    linked.body.aiSectionType = 1;
+    linked.body.aiTargetSpeed = 0x58E8;
+    linked.body.topSpeed = 0x100000; // the second corner is inside the braking distance
+    linked.body.forwardSpeed = linked.body.topSpeed;
+    int32_t horizon = 0x7FFFFFFF;
+    linked.Latches(0, &persona, &horizon);
+    Check(horizon > 0 && horizon < linked.body.topSpeed, "the profile brakes for the corner after the approached one");
+
+    // A corner followed by a straight has no corner beyond the approached one: the profile must not lower the
+    // legacy decision there.
+    Fixture straight(kCornerThenStraight, 4, 0x800000);
+    straight.body.aiSection = 1;
+    straight.body.aiSectionType = 1;
+    straight.body.aiTargetSpeed = 0x58E8;
+    straight.body.topSpeed = 0x100000;
+    straight.body.forwardSpeed = straight.body.topSpeed;
+    int32_t noFar = 0x7FFFFFFF;
+    straight.Latches(0, &persona, &noFar);
+    Check(noFar == straight.body.topSpeed, "no corner beyond the approached one means no extra constraint");
+}
+
+static void StartLineCornerChecks() {
+    // The current section can reappear in the horizon as the next lap's section. A corner at the start line must
+    // constrain the car before the lap wraps, even though it is the section the car is currently in.
+    static RaceSection kStartCorner[3] = {
+        MakeSection(1, 0x000000, 0x1000), // 0 m, the corner the car is in
+        MakeSection(0, 0x400000, 0),      // 64 m
+        MakeSection(0, 0x640000, 0),      // 100 m
+    };
+    Fixture fixture(kStartCorner, 3, 0x800000); // 128 m
+    AiPersona persona;
+    persona.pace = 0x1000;
+    persona.consistency = 0x1000;
+    persona.error = 0;
+    fixture.body.aiSection = 1; // the next section is the 64 m straight
+    fixture.body.aiSectionType = 0;
+    fixture.body.aiTargetSpeed = 0x100000;
+    fixture.body.topSpeed = 0x100000;
+    fixture.body.forwardSpeed = fixture.body.topSpeed;
+    int32_t horizon = 0x7FFFFFFF;
+    fixture.Latches(0x280000, &persona, &horizon); // 40 m, inside the start-line corner
+    Check(horizon > 0 && horizon < fixture.body.topSpeed, "the profile sees the next lap's corner at the start line");
+}
+
+// The line-curvature feedforward uses the same yaw-rate unit as the legacy demand: v (1/4096 m/s) * 652 / R
+// (1/4096 m). Positive radius is a positive demand, the sign the pure-pursuit term uses for the same turn.
+static void LineCurvatureDemandChecks() {
+    Check(LineCurvatureDemand(0, 409600) == 0, "no speed, no curvature demand");
+    Check(LineCurvatureDemand(0x6000, 0) == 0, "a straight has no curvature demand");
+    Check(LineCurvatureDemand(0x6000, 409600) == 39, "the curvature demand matches v * 652 / R");
+    Check(LineCurvatureDemand(0x6000, -409600) == -39, "the radius sign sets the turn");
+    Check(LineCurvatureDemand(0xC000, 409600) == 78, "the demand scales with speed");
+}
+
+// ---- the steering fixture ----
+static RaceSection CircleSection(int32_t x, int32_t y, int32_t distance, int32_t heading) {
+    RaceSection section{};
+    section.type = 1;
+    section.x = x;
+    section.y = y;
+    section.distance = distance;
+    section.curvature = 409600; // 100 m
+    section.heading = heading;
+    return section;
+}
+
+static RaceSection StraightSection(int32_t distance) {
+    RaceSection section{};
+    section.distance = distance;
+    return section;
+}
+
+static RaceSection StraightAt(int32_t x, int32_t y, int32_t distance, int32_t heading) {
+    RaceSection section{};
+    section.x = x;
+    section.y = y;
+    section.distance = distance;
+    section.heading = heading;
+    return section;
+}
+
+static const RaceSection kStraightIntoCorner[3] = {
+    StraightAt(0, 0, 0, 0),
+    CircleSection(0, 100 * 4096, 100 << 16, 0),
+    StraightAt(-409600, 200 * 4096, 16847970, 1024),
+};
+
+static const RaceSection kCircle[4] = {
+    CircleSection(409600, 0, 0, 0),
+    CircleSection(0, 409600, 10294370, 1024),
+    CircleSection(-409600, 0, 20588740, 2048),
+    CircleSection(0, -409600, 30883110, 3072),
+};
+
+static const RaceSection kStraight[2] = {
+    StraightSection(0),
+    StraightSection(100 << 16),
+};
+
+static CarBody PersonaSteeringBody(Fixture& fixture, int32_t x, int32_t y, int32_t heading, int32_t speed) {
+    CarBody body = fixture.body;
+    body.position[0] = x;
+    body.position[1] = y;
+    body.position[2] = 0;
+    body.heading = int16_t(heading);
+    body.velocity[0] = 0;
+    body.velocity[1] = speed;
+    body.velocity[2] = 0;
+    body.forwardSpeed = speed;
+    body.lateralSpeed = 0;
+    body.yawRate = 0;
+    body.steerAngle = 0;
+    body.steerMaxRate = 0x1000;
+    body.peakSlipAngle = 0x155;
+    body.controlClass = 2;
+    body.raceState = 0;
+    body.aiRecovery = 0;
+    body.aiPreviousType = 1;
+    body.aiSection = 1;
+    body.aiLine = 6;
+    body.aiTargetSpeed = body.topSpeed;
+    body.aiPreviousTargetSpeed = body.topSpeed;
+    body.wheels[0].slipAngle = 0;
+    body.wheels[1].slipAngle = 0;
+    return body;
+}
+
+static int32_t PersonaSteer(Fixture& fixture, CarBody& body, const AiPersona* persona) {
+    GearRequest request{};
+    AiDrive(fixture.context, body, request, 0x888, persona);
+    return body.steerAngle;
+}
+
+static void PersonaSteeringChecks() {
+    Fixture circle(kCircle, 4, 41177483); // 100 m radius, 200 m diameter: the circumference in 16.16 m
+    for (auto& tuning : circle.tuning) {
+        tuning.steerGain = 0x1000;
+        tuning.lookaheadSpeedGain = 0x100;
+        tuning.lookaheadMin = 5 << 16;
+        tuning.lookaheadMax = 10 << 16;
+    }
+    circle.context.raceClock = 10000;
+    AiPersona persona;
+    persona.pace = 0x1000;
+    persona.consistency = 0x1000;
+    persona.error = 0;
+
+    // On the circle, on the line and aligned: the persona's feedforward and the legacy pure pursuit steer the
+    // same way.
+    CarBody legacyCircle = PersonaSteeringBody(circle, 409600, 0, 0, 0x6000);
+    legacyCircle.aiSectionType = 1;
+    CarBody personaCircle = legacyCircle;
+    const int32_t legacySteer = PersonaSteer(circle, legacyCircle, nullptr);
+    const int32_t personaSteer = PersonaSteer(circle, personaCircle, &persona);
+    Check(legacySteer != 0 && personaSteer != 0, "both drivers steer into the circle");
+    Check((legacySteer > 0) == (personaSteer > 0), "the feedforward keeps the legacy turn direction");
+
+    // On the straight 5 m before a corner the lookahead point is only just inside the arc: pure pursuit barely
+    // turns in, while the curvature feedforward already demands the corner's yaw rate.
+    Fixture approach(kStraightIntoCorner, 3, 26214400); // 400 m
+    for (auto& tuning : approach.tuning) {
+        tuning.steerGain = 0x1000;
+        tuning.lookaheadSpeedGain = 0x100;
+        tuning.lookaheadMin = 5 << 16;
+        tuning.lookaheadMax = 10 << 16;
+    }
+    approach.context.raceClock = 10000;
+    CarBody approachLegacy = PersonaSteeringBody(approach, 0, 95 * 4096, 0, 0x6000);
+    approachLegacy.courseDistance = 95 << 16;
+    approachLegacy.aiSectionType = 1;
+    CarBody approachPersona = approachLegacy;
+    const int32_t approachLegacySteer = PersonaSteer(approach, approachLegacy, nullptr);
+    const int32_t approachPersonaSteer = PersonaSteer(approach, approachPersona, &persona);
+    Check(approachLegacySteer >= 0 && approachPersonaSteer > 0, "the approach steers into the corner");
+    Check(approachPersonaSteer > approachLegacySteer, "the curvature feedforward turns in before pure pursuit");
+
+    Fixture straight(kStraight, 2, 13107200); // 200 m
+    for (auto& tuning : straight.tuning) {
+        tuning.steerGain = 0x1000;
+        tuning.lookaheadSpeedGain = 0x100;
+        tuning.lookaheadMin = 5 << 16;
+        tuning.lookaheadMax = 10 << 16;
+    }
+    straight.context.raceClock = 10000;
+    // A car exactly on the straight does not steer; one metre off it steers towards the line, and the persona
+    // keeps that direction (the lateral error feedback is the pure-pursuit term).
+    CarBody onLine = PersonaSteeringBody(straight, 0, 0, 0, 0x6000);
+    onLine.aiSectionType = 0;
+    Check(PersonaSteer(straight, onLine, &persona) == 0, "an aligned car on a straight does not steer");
+    CarBody right = PersonaSteeringBody(straight, 4096, 0, 0, 0x6000);
+    right.aiSectionType = 0;
+    CarBody rightOriginal = right;
+    const int32_t rightOriginalSteer = PersonaSteer(straight, rightOriginal, nullptr);
+    const int32_t rightPersonaSteer = PersonaSteer(straight, right, &persona);
+    Check(rightOriginalSteer != 0 && rightPersonaSteer != 0, "an offset car steers to the line");
+    Check((rightOriginalSteer > 0) == (rightPersonaSteer > 0), "the persona keeps the lateral correction direction");
+    Check(std::abs(rightPersonaSteer) == std::abs(rightOriginalSteer), "the persona keeps the full lateral correction on a straight");
+    CarBody left = PersonaSteeringBody(straight, -4096, 0, 0, 0x6000);
+    left.aiSectionType = 0;
+    CarBody leftOriginal = left;
+    const int32_t leftOriginalSteer = PersonaSteer(straight, leftOriginal, nullptr);
+    const int32_t leftPersonaSteer = PersonaSteer(straight, left, &persona);
+    Check(leftOriginalSteer != 0 && leftPersonaSteer != 0, "an offset car on the other side also steers to the line");
+    Check((leftOriginalSteer > 0) == (leftPersonaSteer > 0), "the persona keeps the other-side correction direction");
+    Check(std::abs(leftPersonaSteer) == std::abs(leftOriginalSteer), "the persona keeps the full lateral correction on a straight");
+    Check((rightPersonaSteer > 0) != (leftPersonaSteer > 0), "the two sides steer opposite ways");
+}
+
 static void ModeChecks() {
     Check(gt2::shell::CpuVariationForMode(2, true) && gt2::shell::CpuVariationForMode(4, true) && gt2::shell::CpuVariationForMode(0xC, true),
           "the normal circuit modes take the option");
@@ -302,6 +532,10 @@ int main() {
         BrakingDistanceChecks();
         NoEarlyBrakeChecks();
         HorizonChecks();
+        LinkedCornerChecks();
+        StartLineCornerChecks();
+        LineCurvatureDemandChecks();
+        PersonaSteeringChecks();
         ModeChecks();
         std::cout << checks << " cpu variation checks passed\n";
         return 0;

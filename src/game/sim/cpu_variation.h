@@ -18,7 +18,8 @@ namespace gt2::sim {
 // the single-section original cannot see (the approached corner keeps its original decision byte for byte).
 // With the option off (the null persona) the driver takes its original path bit for bit.
 inline constexpr uint32_t kCpuVariationDefaultSeed = 0x43564152u; // "CVAR"
-inline constexpr int32_t kCpuVariationHorizonSections = 5;        // the five sections after the approached one
+inline constexpr int32_t kCpuVariationHorizonDistance = 400 << 16; // 400 m in 16.16, the farthest section of the profile
+inline constexpr int32_t kCpuVariationHorizonSections = 128;       // cap on the profile's backward pass
 inline constexpr int32_t kCpuVariationBiasMax = 0x2000;           // 2 m of consistency scatter at the floor
 inline constexpr int32_t kCpuVariationErrorBias = 0x1000;         // 1 m early on an error roll
 

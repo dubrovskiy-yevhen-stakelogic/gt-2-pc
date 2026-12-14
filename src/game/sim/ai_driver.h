@@ -83,6 +83,10 @@ void RunAiDriver(const AiContext& context, CarBody& body, GearRequest& request, 
 // ---- callees (exposed for the verifier) ----
 // 0x80035874: lookahead distance (16.16 m) for `speed`: min at rest, blending to max by speed * lookaheadSpeedGain.
 int32_t LookaheadDistance(const DriveClassTuning& tuning, int32_t speed);
+// The persona's line-curvature feedforward: the yaw-rate demand in AiDrive's `demand` units of a car at `travel`
+// (1/4096 m/s) on a section of signed radius `radius` (1/4096 m; positive radius is a positive demand, the sign
+// the pure-pursuit term uses for the same turn). 0 on a straight.
+int32_t LineCurvatureDemand(int32_t travel, int32_t radius);
 // 0x80035C48: the segment of `list` containing `distance`: 3 = between `previous` and `next` (searched outwards
 // from `hint`), 1 = before the first record, 2 = past the last (both: previous = last, next = 0), 0 = not found.
 int32_t FindLineSegment(const RaceSectionList& list, int32_t hint, int32_t distance, int32_t& next, int32_t& previous);
