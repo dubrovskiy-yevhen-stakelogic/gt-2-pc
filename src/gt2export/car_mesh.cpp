@@ -187,7 +187,7 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
                 for (size_t axis = 0; axis < 3; axis++) out[i][k][axis] = float(frames[i].direction[axis] * lift);
         }
     }
-    // A paint layer and its printed detail can share exactly the same face.
+    // Paint, printed detail and lamp lenses can share exactly the same face.
     // Give them equal depth priority so the original draw order still wins.
     for (size_t i = 0; i < lod.polygons.size(); ++i) {
         if (out[i] == CarDecalOutset{}) continue;
@@ -195,7 +195,7 @@ std::vector<CarDecalOutset> CarDecalOutsets(const CarLod& lod, double maxCoverDe
         for (size_t j = 0; j < i; ++j) {
             const auto& layer = lod.polygons[j];
             if (layer.renderOrder != base.renderOrder || layer.primCode != base.primCode ||
-                frames[j].corner != frames[i].corner || lampFace(layer)) continue;
+                frames[j].corner != frames[i].corner) continue;
             for (size_t k = 0; k < frames[i].corners; ++k)
                 if (out[j][k] == std::array<float, 3>{}) out[j][k] = out[i][k];
         }
