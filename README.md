@@ -31,10 +31,11 @@ receive no points or finishing prize.
 
 The source build includes an experimental C++ physics adapter. It reads setup
 tables from `CORE.GT4` and vehicle and tyre specifications from the GT4 database.
-The standard car importer does not install these files for the adapter.
-Imported cars work with GT2 physics without any extra setup.
+[Import cars](docs/GT4-CARS.md) from **GT4 USA v1.01** to install these files
+automatically. If you have an older car bundle, repeat the import from the ISO.
+Spec II imports include cars only.
 
-With the [required local data](docs/GT4-GT2-PHYSICS.md#switching-physics), open
+To try [experimental physics](docs/GT4-GT2-PHYSICS.md#switching-physics), open
 **F10 > Race settings > Physics** during an offline race. **GT4** applies GT4 physics to every car. **Hybrid** applies it
 to imported cars and active GT4 replacements. Both modes are experimental.
 A new event starts with GT2 physics by default.

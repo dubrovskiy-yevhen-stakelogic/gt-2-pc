@@ -52,12 +52,15 @@ void AttachNativeRace(gt2::sim::RaceSim& race,const gt2::DiscImage& disc,const g
     const bool hostCourse=!data.trackName.starts_with("gt4_");
     std::filesystem::path root;
     if(const char* configured=std::getenv("GT2_GT4_NATIVE_DATA"))root=configured;
+    else if(hostCourse && !gt2::gt4ModelSetRoot.empty() &&
+            std::filesystem::is_regular_file(gt2::gt4ModelSetRoot/"physics/COMPONENTS.json"))
+        root=gt2::gt4ModelSetRoot/"physics";
     else {
         const std::filesystem::path discRoot=disc.DataDirectory();
         for(const auto& path: {discRoot/"gt4-native",discRoot.parent_path()/"gt4-native",std::filesystem::path("native-data")})
             if(std::filesystem::is_regular_file(path/"COMPONENTS.json")){root=path;break;}
     }
-    if(root.empty())throw std::runtime_error("Install the GT4 physics data in runtime/gt4-native.");
+    if(root.empty())throw std::runtime_error("Re-import cars from GT4 US v1.01 to enable experimental physics.");
     const auto manifest=gt2::json::ReadFile((root/"COMPONENTS.json").string());
     if(manifest.Require("format").AsString()!="gt4-native-source-data" || manifest.IntAt("version")<3)
         throw std::runtime_error("Update the GT4 native data to format version 3 or later.");

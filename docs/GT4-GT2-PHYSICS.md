@@ -23,11 +23,14 @@ pass, then the native pose and wheel suspension are restored for rendering.
 
 The solver is compiled into the game. Its C++ routines read initialization tables
 from the US v1.01 `CORE.GT4` image and vehicle and tyre parameters from SpecDB.
-The normal GT4 car importer installs models and catalogue entries. It does not
-prepare the separate data directory used by this experimental adapter.
+The [car importer](GT4-CARS.md) installs these files under
+`runtime/modelsets/gt4/physics/` when converting GT4 USA v1.01. Older bundles
+and Spec II imports lack this data. Run a fresh USA v1.01 ISO conversion to
+enable GT4 and Hybrid on GT2 tracks.
 
-For development builds, place the following under `runtime/gt4-native/` or set
-`GT2_GT4_NATIVE_DATA` to an existing directory with this layout.
+For development, `GT2_GT4_NATIVE_DATA` overrides the installed pack.
+The legacy `runtime/gt4-native/` directory is still supported as a fallback.
+Both use the following layout.
 
 - `CORE.GT4` from GT4 US v1.01 (SHA-1 `30031137ce494323816bb707b90d3ec0d07937d2`)
 - `vol/specdb/GT4_US2560/` with the database and label files from that disc

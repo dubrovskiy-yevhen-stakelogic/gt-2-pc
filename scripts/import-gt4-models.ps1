@@ -78,6 +78,7 @@ if (!$PrepareToolsOnly) {
         }
         if ($prepared) {
             Write-Host "Prepared GT4 bundle found: $prepared"
+            Write-Host 'For experimental physics with an older car-only bundle, choose N and import the GT4 USA v1.01 ISO.'
             $reuse = Read-Host 'Install these cars without converting again? [Y/n]'
             if ($reuse -notmatch '^(n|no)$') { $Bundle = $prepared }
         }
