@@ -385,7 +385,7 @@ void TimeTrialMenuView::Setup(bool back) { // 0x8004C034
     }
     MenuListReset(ghostList, [this](int command, const MenuListWidget& w, int row, const MenuListRowDraw* d) { return GhostCallback(command, w, row, d); });
     rows[2].enabled = in.garageCar;                    // 0x8005B03C: "Settings ..." (0x801D5DDE / 0x801D5DE0: a garage car)
-    rows[0].enabled = rows[6].enabled = in.replayAvailable; // 0x8005B024 / 0x8005B06C: "Replay" / "Save Replay ..."
+    rows[0].enabled = rows[6].enabled = in.replayAvailable && in.legacyReplaySupported; // 0x8005B024 / 0x8005B06C: "Replay" / "Save Replay ..."
     rows[4].enabled = in.savedBest && !in.ghostLoaded; // 0x8005B054: "Save Ghost ..." = 0x8002F4B1 unless 0x801D55AA
     for (size_t r = 0; r < rows.size(); r++)
         if (unsupported & (1u << r)) rows[r].enabled = false;

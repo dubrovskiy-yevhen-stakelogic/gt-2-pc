@@ -1731,7 +1731,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             // The race's replay (the race view's recorded stream): the menu's Replay (state 11 -> 12 -> 13 -> 6) and Save Replay.
             std::optional<ReplayFile> replay;
             if (!r.recordedStream.empty()) replay = eventReplay(BuildReplayFile(vol, rd, plan->grid.size(), ro, ReplayStream::FromBytes(r.recordedStream)));
-            show.replay = replay.has_value();
+            show.replay = replay.has_value() || !r.sessionReplay.stream.empty();
             const sim::PlayerResults raceResults = r.playerResults;
             if (replay)
                 show.saveReplay = [&](const LentMenu& lent) {
@@ -1739,14 +1739,16 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
                                         &eventTail, lent);
                 };
             PostRaceChoice choice = RunPostRaceViews(*ctx.window, *ctx.panels, show, ctx.view.autoAdvance, playPostMusic);
-            while (choice == PostRaceChoice::kReplay && replay) { // the replay, then the menu again (without RESULTS / BONUS)
+            while (choice == PostRaceChoice::kReplay && show.replay) { // the replay, then the menu again (without RESULTS / BONUS)
                 postMusic.reset(); // the replay race opens its own output
                 RaceData replayData;
                 BuildEventRace(disc, vol, data, *plan, race, replayData);
                 RaceViewConfig replayView = ctx.view;
                 replayView.hudMode = 2;
-                replayView.sponsorCategory = SponsorCategoryOf(*replay);
-                replayView.replay = &*replay;
+                if (replay) {
+                    replayView.sponsorCategory = SponsorCategoryOf(*replay);
+                    replayView.replay = &*replay;
+                } else replayView.sessionReplay = &r.sessionReplay;
                 replayView.replayEndLeaves = true;
                 replayView.replayOut.clear();
                 const RaceViewResult rr = RunRaceView(*ctx.window, ctx.panels, disc, vol, replayData, plan->grid.size(), ro, replayView, nullptr);

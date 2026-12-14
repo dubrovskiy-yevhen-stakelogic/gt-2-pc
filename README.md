@@ -20,22 +20,27 @@ In Arcade, choose **GT2 only**, **GT4 only** or **Mixed** opponents. GT Mode kee
 the event's opponent selection and rules. GT4 cars require the optional
 [GT4 car pack](docs/GT4-CARS.md).
 
-All cars use GT2 physics, including imported GT4 cars. Online multiplayer still supports 2–6 players.
+**GT2 physics is the default for all cars**, including imported GT4 cars. Online multiplayer still supports 2–6 players.
 Rally ghost events, licences and solo tests retain their original formats.
 Championship points and prizes keep the original top-six awards; places 7–16
 receive no points or finishing prize.
 
 ![A 16-car Arcade race on Seattle](docs/images/arcade-16-cars-seattle.png)
 
-## Planned next: GT4 tracks and physics
+## Experimental GT4 physics
 
-The next planned features are **GT4 track importing** and **GT4 physics integration**,
-including support for driving GT4 cars on GT2 tracks. Neither feature is included
-in this release; imported cars currently use GT2 physics.
+The source build includes an experimental C++ physics adapter. It reads setup
+tables from `CORE.GT4` and vehicle and tyre specifications from the GT4 database.
+The standard car importer does not install these files for the adapter.
+Imported cars work with GT2 physics without any extra setup.
 
-These areas are already on the project roadmap. If you want to contribute to either
-one, please open an issue to coordinate with the maintainer before starting a
-separate implementation, so we can avoid duplicating work.
+With the [required local data](docs/GT4-GT2-PHYSICS.md#switching-physics), open
+**F10 > Race settings > Physics** during an offline race. **GT4** applies GT4 physics to every car. **Hybrid** applies it
+to imported cars and active GT4 replacements. Both modes are experimental.
+A new event starts with GT2 physics by default.
+
+GT4 track importing is still planned. Please open an issue before starting work
+on track importing or the physics adapter so we can coordinate development.
 
 ## Cross-platform multiplayer
 

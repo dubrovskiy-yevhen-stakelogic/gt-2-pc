@@ -95,9 +95,15 @@ VehicleArena::VehicleArena(const std::filesystem::path& nativeData):root_(native
     std::map<uint32_t,std::string> labels;
     if(!specdb::LoadLabels(Read(spec/"GENERIC_CAR.idi"),&labels,&error))throw std::runtime_error(error);
     for(const auto& [key,label]:labels)labels_.emplace(label,key);
+    for(unsigned axle=0;axle<2;++axle){
+        std::map<uint32_t,std::string> tyreLabels;
+        if(!specdb::LoadLabels(Read(spec/(axle==0?"FRONTTIRE.idi":"REARTIRE.idi")),&tyreLabels,&error))throw std::runtime_error(error);
+        for(const auto& [key,label]:tyreLabels)tyreLabels_[axle].emplace(label,key);
+    }
     const auto g=Guest();
     g.SetU32(Organization+96,EntryList);g.SetU32(EntryList+8,EntryTable);g.SetU32(Organization+128,Course);
     g.SetU32(Organization+132,Shell);g.SetU32(Shell+100,0x67bad8);
+    game::carparams::RaceSettings({ram_.data()},0);
     game::setup::SetupGripTables(g);game::setup::SetupSteerTable(g,0x620b00,0x620af0,4,2);
     game::setup::SetupTyreTypes(g);game::setup::SetupSlipTables(g);game::setup::SetupBrakeConstants(g);
     game::setup::SetupPitTables(g);
@@ -128,7 +134,22 @@ void VehicleArena::LoadCourse(const std::string& name){
     if(!game::physics::AiLineBuild(g,LineSet,Course))throw std::runtime_error("Native AI line construction refused");
     courseLoaded_=true;
 }
-const VehicleArena::Vehicle& VehicleArena::Add(const std::string& label,bool ai){
+void VehicleArena::LoadHostCourse(std::span<const uint8_t> bytes,bool dirt){
+    dirtCourse_=dirt;
+    if(courseLoaded_ || !vehicles_.empty())throw std::runtime_error("Create a fresh arena to change course");
+    game::course::Runway runway;
+    if(bytes.size()>ram_.size()-Surface || !runway.Attach(bytes.data(),bytes.size()) || runway.U32(4)!=0 || runway.U32(8)!=bytes.size())
+        throw std::runtime_error("Invalid host runway");
+    std::memcpy(ram_.data()+Surface,bytes.data(),bytes.size());
+    const auto g=Guest();g.SetU32(Course+176,0xffffffffu);g.SetU32(Course+4,Pack);g.SetU32(Pack+220,Surface);
+    RelocateRunway(g,Surface);
+    // Surface-effect defaults are filled from CORE by SetupSurfaceTables. No GT4
+    // track geometry, AI line or environment is needed for a host-controlled car.
+    g.SetU32(Pack+128,Environment);
+    courseLoaded_=true;hostCourse_=true;
+}
+const VehicleArena::Vehicle& VehicleArena::Add(const std::string& label,bool ai,const std::function<void(uint8_t*)>& parameters){
+    if(hostCourse_ && ai)throw std::runtime_error("Host courses require host driver controls");
     if(vehicles_.size()>=Capacity)throw std::runtime_error("Native vehicle capacity exceeded");
     const auto it=labels_.find(label);if(it==labels_.end())throw std::runtime_error("Unknown native car: "+label);
     const auto slot=uint32_t(vehicles_.size());
@@ -137,14 +158,29 @@ const VehicleArena::Vehicle& VehicleArena::Add(const std::string& label,bool ai)
     game::setup::CarEntryInit(g,vehicle.car,vehicle.conductor,Organization,vehicle.parameters+0x600);
     game::menu::GarageCarConstruct(cp,Garage);
     if(!game::menu::GarageCarFromKey(cp,Garage,it->second,Garage,db_))throw std::runtime_error("Cannot build native car: "+label);
+    if(dirtCourse_){
+        // RaceGTmode::vf92 selects tyre category 11 on dirt courses.
+        for(unsigned axle=0;axle<2;++axle){
+            const std::string prefix=(axle==0?"ft_":"rt_")+label+"_";
+            for(auto tyre=tyreLabels_[axle].lower_bound(prefix);tyre!=tyreLabels_[axle].end() && tyre->first.starts_with(prefix);++tyre){
+                std::array<uint8_t,65536> row{};
+                const uint64_t key=(uint64_t(25+axle)<<32)|tyre->second;
+                if(db_.Fetch(key,row.data())>(axle==0?58u:56u) && row[axle==0?58:56]==11){
+                    g.SetU32(Garage+0x60+8*axle,tyre->second);g.SetU32(Garage+0x64+8*axle,25+axle);break;
+                }
+            }
+        }
+    }
     game::carparams::BuildFrame frame;
     game::carparams::SetupCar(cp,vehicle.parameters,g.At(Garage),db_,frame,0);
+    if(parameters){parameters(g.At(vehicle.parameters));game::carparams::PhysInit(cp,vehicle.parameters+0x600,vehicle.parameters,0,0,0x6203c8,0);}
     if(ai)game::carparams::PhysInit(cp,vehicle.parameters+0x600,vehicle.parameters,2,0,0x6203c8,0);
     g.SetU8(vehicle.car+0x56a,ai?2:0);
     g.SetU8(vehicle.car+0x5b3,1);
     g.SetU32(vehicle.conductor,Organization);
     g.SetU32(vehicle.conductor+0x10140,0x679ce8); // original single-player virtual table
     g.SetU32(vehicle.conductor+0xcbd8,Course);
+    g.SetU8(vehicle.conductor+0xcbdd,dirtCourse_?2:0);
     g.SetU32(vehicle.car+8,Course);
     const auto input=CarBase+slot*0x2000;
     g.SetU32(vehicle.car+12,input);g.SetU32(input+208,0x686618);g.SetU32(input+460,1);
@@ -211,7 +247,7 @@ void VehicleArena::UpdateAwareness(){
     healthy_=true;
 }
 void VehicleArena::Step(size_t slot,const Controls& controls){
-    const auto [steer,throttle,brake,handbrake,shift,reverse,manual,autopilot]=controls;
+    const auto [steer,throttle,brake,handbrake,shift,reverse,manual,autopilot,inputMode]=controls;
     if(!healthy_ || !courseLoaded_ || slot>=vehicles_.size())throw std::runtime_error("Native world is not ready");
     if(!std::isfinite(steer) || !std::isfinite(throttle) || !std::isfinite(brake) || !std::isfinite(handbrake))throw std::runtime_error("Nonfinite input");
     healthy_=false; // Any refusal invalidates this world; never continue partially applied physics.
@@ -230,13 +266,16 @@ void VehicleArena::Step(size_t slot,const Controls& controls){
     PhysStepSnapshot(g,car);
     if(!PhysTyreStep(mem,car))throw std::runtime_error("Native tyre step refused");
     constexpr uint32_t input=Frame+0x200;
-    std::memset(g.At(input),0,32);g.SetU8(input,0x1f);g.SetU8(input+1,6);g.SetU8(input+3,6);
+    // Bit 0 marks a proportional steering value; GT4 sets it for both the stick
+    // (mode 2) and the pressure D-pad (mode 3), whose full press is +-4096.
+    std::memset(g.At(input),0,32);g.SetU8(input,0x1f);g.SetU8(input+1,inputMode);g.SetU8(input+3,inputMode);
     g.SetU16(input+4,uint16_t(int16_t(std::lround(std::clamp(steer,-1.f,1.f)*4096.f))));
     g.SetU16(input+8,uint16_t(std::lround(std::clamp(throttle,0.f,1.f)*4096.f)));
     g.SetU16(input+10,uint16_t(std::lround(std::clamp(brake,0.f,1.f)*4096.f)));
     g.SetU16(input+12,reverse?4096:0);g.SetU8(input+2,uint8_t(std::clamp(int(shift),-1,1)));
     g.SetU16(input+14,uint16_t(std::lround(std::clamp(handbrake,0.f,1.f)*4096.f)));
     const bool ai=vehicles_[slot].ai || autopilot;
+    if(hostCourse_ && ai)throw std::runtime_error("Native AI has no line for this host course");
     g.SetU8(car+0x546,ai?0:manual?1:0);
     if(!game::physics::PhysSpecType1Absent(g,car))throw std::runtime_error("Native vehicle layout is not supported by the original port");
     if(ai){

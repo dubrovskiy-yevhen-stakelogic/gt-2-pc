@@ -1,3 +1,4 @@
+#include "../tools/gt2game/ride_pose.h"
 #include "gt2formats/replay.h"
 #include "gt2formats/car_info.h"
 #include "gt2formats/track.h"
@@ -543,8 +544,77 @@ static void CheckLicenceBonusModelMotion() {
     Check(camera.position[2] == 0xC0000 && camera.roll == 0, "licence bonus camera: settled at t = 90");
 }
 
+static void CheckRidePose() {
+    gt2game::RidePose ride;
+    gt2::sim::CarPose car{};
+    gt2::camera::RaceCamera cam{};
+    cam.position = 1;
+    for (int i = 0; i < 3; ++i) car.rotation[i][i] = cam.view.m[i][i] = 4096;
+    for (int tick = 0; tick < 80; ++tick) {
+        const int sign = tick % 2 ? 1 : -1;
+        car.worldPosition = {tick < 10 ? 0 : sign * 2400, 0, -tick * 145000};
+        car.rotation[1][2] = cam.view.m[1][2] = int16_t(sign * 12);
+        car.rotation[2][1] = cam.view.m[2][1] = int16_t(-sign * 12);
+        cam.view.t[0] = car.worldPosition[0];
+        cam.view.t[1] = sign * 12 * 80;
+        cam.view.t[2] = car.worldPosition[2] + 4096 * 80;
+        ride.Step(car, cam);
+        const auto shown = ride.Body(car);
+        const auto& view = ride.View(cam);
+        Check(shown.worldPosition[2] == car.worldPosition[2], "steady forward speed has no camera lag");
+        Check(view.view.t[0] == shown.worldPosition[0], "camera and body share lateral correction");
+        if (tick > 30) {
+            Check(std::abs(shown.worldPosition[0]) < 900, "repeated contact chatter attenuated");
+            Check(std::abs(shown.rotation[1][2]) <= 4 && std::abs(view.view.t[1]) < 400, "acceleration pitch chatter attenuated");
+        }
+    }
+    for (int tick = 0; tick < 40; ++tick) {
+        const int sign = tick % 2 ? 1 : -1;
+        car.worldPosition = {sign * 2400, std::max(0, 65536 - tick * 4096), -80 * 145000};
+        for (int i = 0; i < 3; ++i) cam.view.t[i] = car.worldPosition[i];
+        ride.Step(car, cam, true);
+        const auto shown = ride.Body(car);
+        Check(std::abs(shown.worldPosition[1] - car.worldPosition[1]) <= 1311, "impact follows jump and landing");
+        Check(std::abs(shown.worldPosition[2] - car.worldPosition[2]) <= 5243, "wall stops forward motion");
+        if (tick > 25)
+            Check(std::abs(shown.worldPosition[0]) < 500, "sustained wall contact suppresses lateral chatter");
+    }
+    ride.Reset();
+    car = {};
+    cam = {};
+    for (int i = 0; i < 3; ++i) car.rotation[i][i] = cam.view.m[i][i] = 4096;
+    for (int tick = 0; tick < 40; ++tick) {
+        const int compression = tick % 2 ? 9000 : 0;
+        car.worldPosition[1] = -compression;
+        cam.view.t[1] = 65536 - compression;
+        ride.Step(car, cam, true, [](auto& fitted) { fitted.worldPosition[1] = 0; });
+        Check(ride.Body(car).worldPosition[1] == 0, "road stop supports compressed body");
+        Check(ride.View(cam).view.t[1] == 65536, "chase pivot follows fitted body on alternate contacts");
+    }
+    ride.Reset();
+    cam.position = 1;
+    for (int tick=0;tick<24;++tick) {
+        car.worldPosition[2] = cam.view.t[2] = std::min(tick, 5) * 65536;
+        ride.Step(car, cam, tick == 6);
+        const int lead = ride.View(cam).view.t[2] - car.worldPosition[2];
+        if (tick == 6) Check(lead > 8000 && lead < 26000, "chase absorbs sudden stop");
+        if (tick == 23) Check(std::abs(lead) < 32, "chase settles at rest");
+    }
+    car.worldPosition[0] += 30 * 65536;
+    ride.Step(car, cam);
+    Check(ride.Body(car).worldPosition == car.worldPosition, "teleport clears ride history");
+    cam.lookBack = 1;
+    cam.view.m[2][2] = -4096;
+    ride.Step(car, cam);
+    Check(ride.View(cam).view.m[2][2] == -4096, "look back cuts immediately");
+    ride.Reset();
+    cam.view.t[1] = 500;
+    Check(ride.View(cam).view.t[1] == 500, "replay uses unfiltered camera");
+}
+
 int main(int argc, char** argv) {
     try {
+        CheckRidePose();
         {
             const uint8_t compact[] = {2,0,0,0, 0,0,0,0, 8,0,0,0};
             const auto pages = gt2::ParseMenuPackIndex(compact, 20);

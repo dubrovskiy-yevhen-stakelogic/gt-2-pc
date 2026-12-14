@@ -66,6 +66,8 @@ bool cockpitCarHasGt4 = false, cockpitCarRequiresGt4 = false;
 std::string CarSeatKey(const std::string& car, bool gt4) { return std::string(gt4?"gt4_":"gt2_")+car; }
 bool CockpitCarGt4() { return cockpitCarRequiresGt4 || (gt2::gt4ModelSetEnabled && cockpitCarHasGt4); }
 
+std::function<std::string()> racePhysicsLabel;
+std::function<std::string(int)> racePhysicsToggle;
 int raceOpponents = 5;
 int raceOpponentSource = 0;
 int careerLapsMultiplier = 1;
@@ -1255,7 +1257,9 @@ void ShowSettingsMenu(GameWindow& window) {
                 std::string("Opponent cars: ")+(raceOpponentSource==1 ? "GT2 only" : raceOpponentSource==2 ? "GT4 only" : "Mixed"),
                 "Career laps: x"+std::to_string(careerLapsMultiplier),
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
-                "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"), "Back"};
+                "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF")};
+            if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
+            rows.push_back("Back");
         }
         if (page == 3) {
             title = std::string(catalogueGt4 ? "GT4 CARS / PAGE " : "ALL CARS / PAGE ") + std::to_string(carPage + 1);
@@ -1521,7 +1525,8 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
                     if (selected==3 && direction) careerTyreWearScale=gt2::shell::StepTyreWearScale(careerTyreWearScale,direction);
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
-                    if (selected==5 && accept) { page=0; selected=kMainRace; }
+                    if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
+                    else if(selected==5 && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
                     else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."
                         : selected==2 ? "Saved. Career laps apply to the next GT Mode event or championship race."
@@ -1648,6 +1653,9 @@ void ShowSettingsMenu(GameWindow& window) {
 }
 
 bool TakeCampaignChangeRequest() { const bool changed = campaignChanged; campaignChanged = false; return changed; }
+void SetRacePhysicsContext(std::function<std::string()> label, std::function<std::string(int)> toggle) {
+    racePhysicsLabel=std::move(label);racePhysicsToggle=std::move(toggle);
+}
 void SetArcadeGarageCheatContext(std::function<std::string()> action) {arcadeGarageCheat=std::move(action);}
 
 void SetSimulationCheatContext(gt2::career::CareerSave* save, const gt2::career::CareerData* data, const std::string& path, const gt2::career::NewGameDefaults* defaults) {

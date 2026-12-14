@@ -194,10 +194,8 @@ std::vector<uint8_t> NewCareerBlock(const DiscImage& disc, const GtfsVolume& vol
         std::printf("arcade: new-game button tables not read (%s); the pad tables stay 0 (unused by the arcade menus)\n", e.what());
         defaults.courseCount = uint16_t(ParseCourseInfo(vol.Read(".crsinfo")).entries.size());
     }
-    const career::CareerState s = career::NewCareer(defaults);
-    std::vector<uint8_t> block(sizeof(s));
-    std::memcpy(block.data(), &s, sizeof(s));
-    return block;
+    // The saved block, not sizeof(CareerState): the struct also holds the expanded garage's native handle.
+    return career::CareerStateBytes(career::NewCareer(defaults));
 }
 
 // Time Trial / Rally (game mode 6, the "ATT" event): the race overlay's arcade loop for mode 6 (member 0 0x80016F14 -> state
@@ -259,7 +257,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         flow.pauseExitEnds = true;
         flow.carNames = ArcadeRaceSlotNames(raceBlock, data.carIds.size());
         flow.callerHandlesResults = true;
-        window.AddScript(std::to_string(window.Field() + 1) + ":enter"); // the pre-race panel (ours): the race starts at once
+        flow.startAtOnce = true; // no pre-race panel: the race starts at once
         const RaceViewResult r = RunRaceView(window, panels.get(), disc, vol, data, count, raceOptions, cfg, &flow);
         std::printf("arcade %s ended (exit %d, laps %d, best lap %s, new record %u)\n", kind, int(r.exit), r.lapNumber, FormatMs(r.bestLap).c_str(),
                     unsigned(r.newRecord));
@@ -277,6 +275,7 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         // The replay (states 10 .. 12 after the pause's Exit): player 1 alone on the ring's laps of this ghost session (0x800A951C;
         // ReplayRaceData, RaceSim pad slot 2), on the same session as the original (the replay's 0x8003F990 / 0x800132D0 write it).
         auto playReplay = [&]() -> bool {
+            if (!ghost.legacyCompatible) return true;
             RaceData replayData = ReplayRaceData(data);
             replayData.shell.courseRecordTarget = nullptr;
             RaceOptions o = raceOptions;
@@ -309,7 +308,8 @@ bool RunArcadeGhostSession(GameWindow& window, const DiscImage& disc, const Gtfs
         in.course = courseName;
         in.ghostOption = menus.Career()[0xB5];
         in.enteredName = arcade::CareerName(menus.Career());
-        in.savedBest = ghost.savedBest != 0;
+        in.savedBest = ghost.legacyCompatible && ghost.savedBest != 0;
+        in.legacyReplaySupported = ghost.legacyCompatible;
         in.ghostLoaded = false; // 0x801D55AA: no ghost card manager
         {
             int16_t g = 0, gi = 0;
@@ -540,7 +540,7 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
             }
         }
         flow.callerHandlesResults = true;
-        window.AddScript(std::to_string(window.Field() + 1) + ":enter"); // the pre-race panel (ours): the arcade race starts at once
+        flow.startAtOnce = true; // no pre-race panel: the arcade race starts at once
         const RaceViewResult r = RunRaceView(window, panels.get(), disc, vol, data, count, raceOptions, cfg, &flow);
         std::printf("arcade race ended (exit %d, finished %d, position %d, time %s)\n", int(r.exit), int(r.finished), r.position, FormatMs(r.finishTime).c_str());
         if (r.exit == RaceExit::kClosed || window.Closed()) return false;
@@ -560,6 +560,14 @@ bool RunArcadeRaceSession(GameWindow& window, const DiscImage& disc, const GtfsV
             }
         }
         auto playReplay = [&]() -> bool { // the race again from the recorded stream (race_view.h), Esc leaves
+            if (!r.sessionReplay.stream.empty()) {
+                RaceViewConfig c = cfg;
+                c.sessionReplay = &r.sessionReplay;
+                c.replayOut.clear();
+                c.replayEndLeaves = true;
+                const auto rr = RunRaceView(window, panels.get(), disc, vol, data, count, raceOptions, c, nullptr);
+                return rr.exit != RaceExit::kClosed && !window.Closed();
+            }
             if (!replay) return true;
             RaceOptions o = options.race;
             RaceData d;

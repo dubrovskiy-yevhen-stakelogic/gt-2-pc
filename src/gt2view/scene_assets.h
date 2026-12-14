@@ -746,6 +746,26 @@ public:
                 self(self,*p,mid,*other,depth-1);self(self,mid,*q,*other,depth-1);
             };
             for(size_t i=0;i+2<shadow.size();i+=3)subdivide(subdivide,shadow[i],shadow[i+1],shadow[i+2],8);
+            // Extend the soft ground shadow to the tyre contact patches.
+            for (size_t w=0;w<4 && wheelRanges[w][1];++w) {
+                float halfWidth=0;
+                for (uint32_t i=0;i<wheelRanges[w][1];++i)
+                    halfWidth=std::max(halfWidth,std::abs(vertices[wheelRanges[w][0]+i].pos[0]));
+                SceneVertex centre{};
+                centre.pos[0]=wheelCentres[w][0];
+                centre.pos[1]=CarShadowHeight(model);
+                centre.pos[2]=wheelCentres[w][2];
+                for (int c=0;c<3;++c) centre.color[c]=1.f;
+                auto edge=[&](int i) {
+                    const float a=float(i%12)*.523598776f;
+                    SceneVertex v=centre;
+                    v.pos[0]+=std::cos(a)*(halfWidth+.08f);
+                    v.pos[2]+=std::sin(a)*raceWheels->radius[w>>1];
+                    for (int c=0;c<3;++c) v.color[c]=0;
+                    return v;
+                };
+                for (int i=0;i<12;++i) vertices.insert(vertices.end(),{centre,edge(i+1),edge(i)});
+            }
             if(vertices.size()>kCarVertexStride)throw std::runtime_error("road shadow exceeds car slot");
         }
         renderer_.SetVertices(kCarVertexBase + slot * kCarVertexStride, vertices);
@@ -848,6 +868,15 @@ public:
                     const auto& p=vertices[v].pos;
                     well[3]=std::max(well[3],std::sqrt(p[1]*p[1]+p[2]*p[2]));
                     well[4]=std::max(well[4],2.f*std::abs(p[0]));
+                }
+                auto& tread=slots_.back().tread[w];
+                if (raceWheels) {
+                    for (uint32_t v=wheelRanges[w][0];v<wheelRanges[w][0]+wheelRanges[w][1];++v) {
+                        const auto& p=vertices[v].pos;
+                        if (std::hypot(p[1],p[2]) >= .9f*well[3]) tread.push_back({p[0],p[1],p[2]});
+                    }
+                    std::sort(tread.begin(),tread.end());
+                    tread.erase(std::unique(tread.begin(),tread.end()),tread.end());
                 }
                 slots_.back().wheelBumpStop[w]=ModelWheelBumpStop(shell,well);
             }
@@ -1223,11 +1252,13 @@ public:
     }
 
     // The same fitted wheel matrix is used by drawing and road-contact fitting.
-    void CarWheelMatrix(int slot,size_t w,const std::array<std::array<float,16>,4>* wheelModels,float* model) const {
+    void CarWheelMatrix(int slot,size_t w,const std::array<std::array<float,16>,4>* wheelModels,float* model,float* axleOffset=nullptr) const {
         const auto& s=slots_[size_t(slot)];
                     const float rest[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, s.wheelCentres[w][0], s.wheelCentres[w][1], s.wheelCentres[w][2], 1};
                     std::copy_n(rest,16,model);
                     if (wheelModels) std::copy((*wheelModels)[w].begin(), (*wheelModels)[w].end(), model);
+                    if (wheelModels && s.hasRaceWheels)
+                        model[13]=std::min(model[13],s.raceWheels.radius[w>>1]);
                     if (UsesGt4(slot) && !HasAuthoredCar(slot)) {
                         const auto& car=gt4Cars_[size_t(slot)];
                         if(!wheelModels && car.nativeWheelPose)
@@ -1243,6 +1274,8 @@ public:
                             // a second time pushes the wheels into the road.
                             const float support=well[4]*.5f*std::abs(model[1])+well[3]*std::hypot(model[5],model[9]);
                             model[13]+=support-s.raceWheels.radius[w>>1];
+                            if(axleOffset)*axleOffset=support-s.raceWheels.radius[w>>1];
+                            model[13]=std::min(model[13],car.wheelBumpStop[w]-std::max(0.f,support-well[3]));
                         } else {
                             model[13]+=car.wheelYShift[w];
                             model[13]=std::min(model[13],car.wheelBumpStop[w]);
@@ -1258,7 +1291,7 @@ public:
                             model[4+row]*=car.wheelScale[w];model[8+row]*=car.wheelScale[w];
                         }
                     }
-                    if (!UsesGt4(slot) && wheelModels) {
+                    if ((!UsesGt4(slot) || HasAuthoredCar(slot)) && wheelModels) {
                         const auto& well=s.cockpit.wheelWells[w];
                         // Stock shells have tight authored arches too. Keep the
                         // presentation tyre below the wing at full compression
@@ -1277,14 +1310,14 @@ public:
     // Stock arch limits and road contact must be solved together on landing.
     // The sampler returns vertical clearance, or infinity outside the surface.
     template<class Clearance>
-    void FitCarRoadContact(int slot,float* world,std::array<std::array<float,16>,4>& wheels,Clearance clearance) const {
+    void FitCarRoadContact(int slot,float* world,std::array<std::array<float,16>,4>& wheels,Clearance clearance,unsigned grounded) const {
         if(!slots_[size_t(slot)].hasRaceWheels || world[5]<.5f)return;
         const auto point=[&](const std::array<float,3>& p){
             std::array<float,3> q{};
             for(size_t r=0;r<3;++r)q[r]=world[12+r]+world[r]*p[0]+world[4+r]*p[1]+world[8+r]*p[2];
             return q;
         };
-        const auto bottomAt=[&](size_t w,const auto& axleModels){
+        const auto bottomAt=[&](size_t w,const auto& axleModels,bool mesh=false){
             float model[16];CarWheelMatrix(slot,w,&axleModels,model);
             const auto centre=point({model[12],model[13],model[14]});
             const float h=clearance(centre);
@@ -1298,6 +1331,21 @@ public:
             const auto dot=[&](const std::array<float,3>& a){return a[0]*normal[0]+a[1]*normal[1]+a[2]*normal[2];};
             const float by=dot(basis[1]),bz=dot(basis[2]),length=std::hypot(by,bz);
             if(length<.001f)return std::numeric_limits<float>::infinity();
+            const auto& points=slots_[size_t(slot)].tread[w];
+            if (mesh && !points.empty()) {
+                // Find the lowest tread vertex at the current steering and spin angles.
+                const float bx=dot(basis[0]);
+                float low=std::numeric_limits<float>::infinity();
+                std::array<float,3> contact{};
+                for (const auto& p:points) {
+                    const float y=bx*p[0]+by*p[1]+bz*p[2];
+                    if (y<low) {low=y;contact=p;}
+                }
+                auto q=centre;
+                for (size_t r=0;r<3;++r)
+                    for (size_t c=0;c<3;++c) q[r]+=basis[c][r]*contact[c];
+                return clearance(q);
+            }
             const auto& well=slots_[size_t(slot)].cockpit.wheelWells[w];
             float bottom=1e9f;
             for(float side:{-1.f,1.f}){
@@ -1310,21 +1358,29 @@ public:
         float lift=0;
         const auto& support=UsesGt4(slot)?gt4Cars_[size_t(slot)].roadSupport:slots_[size_t(slot)].roadSupport;
         for(const auto& p:support)lift=std::max(lift,.005f-clearance(point(p)));
-        if(!UsesGt4(slot)){
+        {
             // Raising only a raw axle is ineffective once its arch clamp is
             // reached. First ensure the highest permitted tyre clears ground.
             auto limits=wheels;
-            for(auto& wheel:limits)wheel[13]=1e4f;
-            for(size_t w=0;w<4;++w)lift=std::max(lift,.002f-bottomAt(w,limits));
+            // At the suspension travel floor the axle offset equals the tyre radius.
+            for(size_t w=0;w<4;++w)limits[w][13]=slots_[size_t(slot)].raceWheels.radius[w>>1];
+            for(size_t w=0;w<4;++w) {
+                lift=std::max(lift,-bottomAt(w,limits));
+                // Release compression from the visible stop, not from an axle
+                // already hidden inside the wing by the travel clamp.
+                float axle[16],offset=0;
+                CarWheelMatrix(slot,w,&limits,axle,&offset);
+                wheels[w][13]=std::min(wheels[w][13],axle[13]-offset);
+            }
         }
         const float localLift=lift/world[5];
         for(size_t r=0;r<3;++r)world[12+r]+=world[4+r]*localLift;
         for(auto& wheel:wheels)wheel[13]-=localLift;
         for(size_t w=0;w<4;++w)for(int pass=0;pass<2;++pass){
-            const float bottom=bottomAt(w,wheels);
-            // Correct penetration only. An airborne wheel must retain its gap.
-            if(bottom>=.002f)break;
-            wheels[w][13]+=(.002f-bottom)/world[5];
+            const float bottom=bottomAt(w,wheels,true);
+            if (!std::isfinite(bottom) || std::abs(bottom)<.0002f) break;
+            if (bottom>0 && (!(grounded & (1u<<w)) || bottom>.06f)) break;
+            wheels[w][13]-=bottom/world[5];
         }
     }
 
@@ -2131,6 +2187,13 @@ private:
                 wheelZShift[w]=fitted[2]-well[2];wheelWidthScale[w]=fitted[4]/well[4];
                 well=fitted;
                 wheelBumpStop[w]=ModelWheelBumpStop(painted,well);
+                // A replacement can narrow the donor's travel envelope, never extend it.
+                const auto& donor=slots_[size_t(slot)];
+                if(donor.hasRaceWheels && donor.wheelBumpStop[w]<1e8f) {
+                    const float room=donor.wheelBumpStop[w]-donor.cockpit.wheelWells[w][1];
+                    wheelBumpStop[w]=std::min(wheelBumpStop[w],well[1]+std::max(0.f,room));
+                }
+                if(wheelBumpStop[w]>=1e8f)wheelBumpStop[w]=well[1];
                 if(std::getenv("GT2_AUDIT_WHEEL_COLOR"))std::printf("GT4 wheel %zu radius %.4f bump stop %.4f\n",w,well[3],wheelBumpStop[w]);
             }
             // Stage everything first; a failed import must leave the stock slot
@@ -3921,6 +3984,7 @@ private:
         bool separateWheels = false;
         std::array<std::array<uint32_t, 2>, 4> wheelRanges{};
         std::array<std::array<float, 3>, 4> wheelCentres{};
+        std::array<std::vector<std::array<float,3>>,4> tread;
         std::array<float,4> wheelBumpStop{1e9f,1e9f,1e9f,1e9f};
         float shadowHeight = 0;
         std::array<float,4> nativeModelRotation{0,0,0,1};
