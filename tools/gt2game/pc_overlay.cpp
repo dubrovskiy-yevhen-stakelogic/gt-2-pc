@@ -1163,7 +1163,11 @@ gt2::shell::GraphicsSettings CycleGraphicsPreset(gt2::shell::GraphicsSettings g,
 // the list, so every option fits on the page instead of a "More graphics" sub-page.
 enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit, kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
              kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxEdgeSmoothing,
-             kGfxBloom, kGfxSceneScale, kGfxStaticCache, kGfxBack };
+             kGfxBloom,
+#ifndef __EMSCRIPTEN__
+             kGfxDepthOfField,
+#endif
+             kGfxSceneScale, kGfxStaticCache, kGfxBack };
 
 void ShowSettingsMenu(GameWindow& window) {
     const gt2::audio::ScopedMixPause pause;
@@ -1244,6 +1248,9 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Distance Fade: " + std::string(graphics.distanceFade ? "ON" : "OFF"));
             rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
             rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
+#ifndef __EMSCRIPTEN__
+            rows.push_back("Depth of Field: " + std::string(graphics.depthOfField ? "ON" : "OFF"));
+#endif
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
             rows.push_back("Static course cache: " + std::string(graphics.staticCourseCache ? "ON" : "OFF"));
@@ -1465,6 +1472,9 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == kGfxDistanceFade) graphics.distanceFade = !graphics.distanceFade;
                     if (selected == kGfxEdgeSmoothing) graphics.edgeSmoothing = !graphics.edgeSmoothing;
                     if (selected == kGfxBloom) graphics.bloom = !graphics.bloom;
+#ifndef __EMSCRIPTEN__
+                    if (selected == kGfxDepthOfField) graphics.depthOfField = !graphics.depthOfField;
+#endif
                     if (vr && selected == kGfxSceneScale && direction) {
                         foveation = (foveation + direction + 4) % 4;
                         window.Renderer().SetFoveation(foveation);

@@ -1836,6 +1836,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         const bool cameraInterp = !frozen && interp && !CameraCut(previous.camera, cam); // the camera's output between the two steps
         Vec3 eye{}, cf{}, cs{}, cu{}; // eye, forward, right, up (world, metres)
         float vp[16], model[16];
+        float sceneNear = 0.1f; // the near plane vp projected with (the depth of field focus decodes the scene depth with it)
         double projectionDistance = kProjectionDistance; // the view's H on the 320 x 240 frame (scenery LOD, smoke size)
         int cameraChunk = -1;                              // the chunk whose render list is drawn (camera + 0xA0)
         int hiddenCar = -1;                                // camera + 0x108: the followed car is not drawn (driver view)
@@ -1858,7 +1859,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             cf = {p.forward[0], p.forward[1], p.forward[2]};
             cs = {p.right[0], p.right[1], p.right[2]};
             cu = {p.up[0], p.up[1], p.up[2]};
-            if (inCockpit) ClipMatrixOf(p, aspect, 0.03f, vp);
+            if (inCockpit) { ClipMatrixOf(p, aspect, 0.03f, vp); sceneNear = 0.03f; }
             else if (cameraInterp || hoodRides(cam)) ClipMatrixOf(p, aspect, 0.1f, vp);
             else camera::ClipMatrix(cam, aspect, 0.1f, vp); // the original's vertical field of view, widened for the aspect
             projectionDistance = p.H;
@@ -1904,6 +1905,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             cs = Normalize(Cross(cf, {0, 1, 0}));
             cu = Cross(cs, cf);
             ViewProjection(eye, target, aspect, vp);
+            sceneNear = 0.2f;
             // the listener for the next simulation steps: this camera (velocity per 30 Hz step from the eye's motion)
             if (fieldFrame) {
             const Vec3 motion = listenerValid && stepsSinceListener > 0 ? (eye - listenerEye) * (1.0f / float(stepsSinceListener)) : Vec3{0, 0, 0};
@@ -2365,6 +2367,19 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         markPhase("hud-panels");
         if(profilePhases)std::printf("build fit %.3f shadow %.3f ms\n",contactMs,shadowMs);
+        // Depth of field: the followed car's drawn centre is the focus; car-attached eyes stay off (distance < 4 m).
+        {
+            const size_t target = std::min<size_t>(cam.target, race.CarCount() - 1);
+            const sim::CarPose focusPose = displayedPose(target);
+            float focusModel[16];
+            if (interp && !PoseJump(previous.poses[target], focusPose))
+                InterpolatedModelMatrix(previous.poses[target], focusPose, at, focusModel);
+            else
+                ModelMatrix(focusPose, focusModel);
+            const Vec3 centre{focusModel[12], focusModel[13], focusModel[14]};
+            const float metres = std::sqrt(Dot(eye - centre, eye - centre));
+            renderer.SetDepthOfFieldFocus(!stereoActive && metres >= 4.0f ? metres : 0.0f, sceneNear);
+        }
         }; // buildFrame
 
         // The field's frame: the original's presentation (the last step as it is), or with the high frame rate the state of

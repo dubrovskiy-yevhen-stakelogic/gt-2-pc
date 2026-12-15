@@ -832,6 +832,7 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
     for (const auto& s : options.anyShots) window.AddShot(s.first, s.second);
     gt2view::SceneRenderer* renderer = &window.Renderer();
     renderer->SetOptions(gt2game::RenderOptionsOf(gt2game::CurrentGraphics()));
+    renderer->SetDepthOfFieldFocus(0.0f, 0.0f); // no followed car in the titles and menus
     const MenuCanvas::Rules rules = options.compare.empty() ? MenuCanvas::Rules::kPs1 : MenuCanvas::Rules::kInterpreter;
     auto view = std::make_unique<gt2view::TitleView>(*renderer);
     view->SetRasterRules(rules);
