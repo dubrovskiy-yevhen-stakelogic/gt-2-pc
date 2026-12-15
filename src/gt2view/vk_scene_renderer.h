@@ -1,4 +1,8 @@
 #pragma once
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+#include "gt2view/warp_frame.h"
+#endif
+#include <map>
 #include "gt2view/model_texture_atlas.h"
 #include "gt2view/generated_mip_atlas.h"
 #include <array>
@@ -65,6 +69,8 @@ public:
 
     // Replaces vertices [first, first + count).
     void SetVertices(uint32_t first, const std::vector<SceneVertex>& vertices);
+    void UploadCourseTexture(uint32_t first,uint32_t count,const uint32_t* rgba) { UploadExternalTexture(first,count,rgba); modelSourcePixels_[first].assign(rgba,rgba+count); }
+    void SetCourseVertices(const std::vector<SceneVertex>& vertices) { WaitFrame(); PromoteModelTextures(0,vertices); }
     // Build the next XR frame on the CPU while the previous GPU submission finishes.
     // Draw/DrawStereo commit these writes after the frame fence, before recording.
     void BeginFrameUploads() { deferUploads_ = true; }
@@ -76,6 +82,7 @@ public:
     // Copies `count` RGBA8 texels (R in the low byte) into the external texture store at `firstTexel`
     // (kExternalTexture vertices address it; see scene_assets.h UseExternalCar).
     void UploadExternalTexture(uint32_t firstTexel, uint32_t count, const uint32_t* rgba) override;
+    void UploadCompactCourseTexture(uint32_t first,uint32_t width,uint32_t height,const uint32_t* rgba);
     void BeginGeneratedTextures(const std::string& cacheDirectory = {});
     void UploadGeneratedTexture(uint32_t firstTexel,uint32_t width,uint32_t height,const uint32_t* rgba);
     void BakePaintEnvironment(const std::array<std::vector<DrawItem>,6>& faces) override;
@@ -88,6 +95,7 @@ public:
     void SetNativeModelVertices(uint32_t first,const std::vector<NativeModelVertex>& vertices) override;
     void SetNativeModelMaterials(uint32_t first,const std::vector<NativeModelMaterial>& materials) override;
     void SetNativeSceneLighting(const NativeSceneLighting& light) override;
+    void SetCourseLighting(const std::array<float,4>& direction,const std::array<float,4>& specular,const std::array<float,4>& glare) override;
     const std::vector<uint8_t>& PaintProbeForAudit(int key) const {return paintProbes_.at(key);}
     std::vector<uint8_t> NativeEnvironmentForAudit();
     // The mirror target of the last Draw/DrawStereo (the VR mirror pass uses the
@@ -140,6 +148,7 @@ public:
     bool UsesDynamicRendering() const { return context_.DynamicRendering(); }
     double MirrorGpuMilliseconds() const { return mirrorGpuMs_; }
     double EnvironmentGpuMilliseconds() const {return environmentGpuMs_;}
+    uint32_t CourseDrawsMergedForAudit() const {return courseDrawsMerged_;}
     double GpuMilliseconds() const { return gpuMs_; } // -1 when queue timestamps are unavailable
     // Corpus tools replace all model slots between cars. Give each independent
     // capture the same empty atlas as a fresh renderer, without rebuilding Vulkan.
@@ -161,7 +170,13 @@ public:
     VkImage StereoDepthImage() const { return stereoDepth_.image; }
     VkFormat StereoDepthFormat() const { return kSceneDepthFormat; }
     // The per-eye matrices of the frame about to be recorded (vr_rig.h View::worldVP / skyVP).
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+    warp::Frame warpFrame{};
+    bool EnableWarp(bool on);
+    void SetWarp(const warp::Target& target,const warp::Uniform& data) { warpTarget_=target; warpData_=data; }
+#endif
     void SetStereoViews(const StereoViews& views) { stereoViews_ = views; }
+    StereoViews StereoViewsForAudit() const { return stereoViews_; }
     // Records `items` into the stereo target, once for both eyes. `screenshotPath` saves the left eye as PNG.
     std::vector<uint8_t> CaptureStereoForAudit(const std::vector<DrawItem>& items,size_t sceneItems);
     std::vector<float> CaptureStereoDepthForAudit(const std::vector<DrawItem>& items,size_t sceneItems);
@@ -201,10 +216,11 @@ private:
     void CreateSwapchain();
     void CreateOffscreen(VkExtent2D extent, VkFormat format); // the XR path's single target, instead of a swapchain
     void DestroySwapchain();
+    static constexpr uint32_t kPipelineCount = 22;
     void CreatePipeline();
     // `stereo` = the stereo vertex shader (scene_stereo.vert); `viewMask` != 0 = its multiview variant.
-    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false, bool controlsOnly = false);
-    void DestroyPipelineSet(VkPipeline set[12]);
+    void CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[kPipelineCount], bool stereo = false, uint32_t viewMask = 0, bool cachedOnly = false, bool cachedHud = false, bool modelOnly = false, bool uiOnly = false, bool backCull = false, bool environmentOnly = false, bool worldOnly = false, bool courseOnly = false, bool authoredOnly = false, bool controlsOnly = false);
+    void DestroyPipelineSet(VkPipeline set[kPipelineCount]);
     struct Image {
         VkImage image = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -217,6 +233,14 @@ private:
     Image CreateImage(VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, VkSampleCountFlagBits samples, VkImageAspectFlags aspect,
                       uint32_t layers = 1, uint32_t mipLevels = 1,bool cube = false);
     void DestroyImage(Image& image);
+    void EnsureCourseGlare(bool stereo);
+    void RecordCourseGlare(const std::vector<DrawItem>& items,size_t sceneItems,bool stereo);
+    Image courseGlareImage_,courseGlareDepth_;
+    VkExtent2D courseGlareExtent_{64,64},courseGlareRequested_{64,64};
+    VkFormat courseGlareFormat_=VK_FORMAT_UNDEFINED;
+    VkPipeline courseGlareStereoPipelines_[kPipelineCount]={};
+    bool recordCourseGlare_=false,courseGlareInitialized_=false;
+    uint32_t courseGlareBlurCount_=0;
     void DestroyStereoTarget();
     void PrepareDecodedTextures(const std::vector<DrawItem>& items, size_t sceneItems);
     void UploadDecodedTextures();
@@ -229,7 +253,7 @@ private:
     VkSampleCountFlagBits ClampSamples(uint32_t requested) const;
     // Records items[first, last) into the current dynamic rendering (target of `extent`), with `pipelines` (sample count
     // of the target); items below `sceneItems` get the scene's option bits.
-    void RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[12], size_t sceneItems);
+    void RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[kPipelineCount], size_t sceneItems);
     // The swapchain image `imageIndex` with the window's depth buffer, as a target for BeginTargetRendering.
     RenderTarget WindowTarget(uint32_t imageIndex) const;
     // ---- vertex arena ----
@@ -338,20 +362,21 @@ private:
     uint32_t timestampBits_ = 0;
     double timestampNs_ = 0, gpuMs_ = -1,environmentGpuMs_=-1,mirrorGpuMs_=-1;
     bool gpuQueryPending_ = false;
-    VkSemaphore acquired_ = VK_NULL_HANDLE, rendered_ = VK_NULL_HANDLE;
+    VkSemaphore acquired_ = VK_NULL_HANDLE;
+    std::vector<VkSemaphore> rendered_;
 
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool descPool_ = VK_NULL_HANDLE;
     VkDescriptorSet descSet_ = VK_NULL_HANDLE;
     VkDescriptorSet mirrorSourceSet_ = VK_NULL_HANDLE;
     VkPipelineLayout pipelineLayout_ = VK_NULL_HANDLE;
-    VkPipeline pipelines_[12] = {}; // [0..3] PS1 blend modes, [4] opaque, [5] UI coverage
-    VkPipeline environmentPipelines_[12] = {};
+    VkPipeline pipelines_[kPipelineCount] = {}; // [0..3] PS1 blend modes, [4] opaque, [5] UI coverage
+    VkPipeline environmentPipelines_[kPipelineCount] = {};
     Buffer environmentCodes_;
     std::unordered_map<uint64_t,bool> environmentCodedRanges_;
-    VkPipeline cachedMenuPipelines_[12] = {}; // Mono menu cars: the texture-only fragment path.
-    VkPipeline msaaModelPipelines_[12] = {}, msaaModelCullPipelines_[12] = {};
-    VkPipeline msaaPipelines_[12] = {}; // the same for the scene target's sample count (msaaSamples_ > 1)
+    VkPipeline cachedMenuPipelines_[kPipelineCount] = {}; // Mono menu cars: the texture-only fragment path.
+    VkPipeline msaaModelPipelines_[kPipelineCount] = {}, msaaModelCullPipelines_[kPipelineCount] = {};
+    VkPipeline msaaPipelines_[kPipelineCount] = {}; // the same for the scene target's sample count (msaaSamples_ > 1)
     VkSampleCountFlagBits msaaSamples_ = VK_SAMPLE_COUNT_1_BIT;
 
 
@@ -396,7 +421,7 @@ private:
     VkExtent2D menuCarExtent_{};
     VkSampleCountFlagBits menuCarSamples_ = VK_SAMPLE_COUNT_1_BIT;
     Image menuCarColor_, menuCarMsaa_, menuCarDepth_;
-    VkPipeline menuCarPipelines_[12] = {};
+    VkPipeline menuCarPipelines_[kPipelineCount] = {};
     bool menuCarActive_ = false, menuCarInitialized_ = false, recordMenuCar_ = false;
     bool rearViewIsMenuCar_ = false;
     void EnsureMenuCarTarget(VkExtent2D extent);
@@ -414,6 +439,7 @@ private:
     bool nativeCameraKnown_=false,nativeCameraActive_=false;
     bool nativeEnvironmentPending_=false,nativeEnvironmentInitialized_=false;
     void RecordNativeEnvironment();
+    bool captureEnvironmentReplay_=false;
     Buffer paintUpload_;
     Buffer paintProbeUpload_;
     std::unordered_map<int,std::vector<uint8_t>> paintProbes_;
@@ -442,32 +468,74 @@ private:
     void UploadRateImage();
     VkImage externalStereoImage_ = VK_NULL_HANDLE;
     std::unordered_map<VkImage, Image> externalStereoViews_;
-    VkPipeline cachedPipelines_[12] = {};
-    VkPipeline stereoCachedWorldPipelines_[12] = {};
-    uint64_t cachedWorldDraws_ = 0;
-    VkPipeline modelPipelines_[12] = {};
-    VkPipeline stereoWorldPipelines_[12] = {};
-    VkPipeline stereoControlsPipelines_[12] = {};
-    VkPipeline stereoModelPipelines_[12] = {};
-    VkPipeline modelCullPipelines_[12] = {},stereoModelCullPipelines_[12] = {};
-    struct ModelRasterRun {uint32_t first,count;bool cull,depthWrite;};
+    VkPipeline cachedPipelines_[kPipelineCount] = {};
+    VkPipeline modelPipelines_[kPipelineCount] = {};
+    VkPipeline authoredPipelines_[kPipelineCount] = {}, msaaAuthoredPipelines_[kPipelineCount] = {}, stereoAuthoredPipelines_[kPipelineCount] = {};
+    VkPipeline stereoWorldPipelines_[kPipelineCount] = {};
+    VkPipeline stereoCoursePipelines_[kPipelineCount] = {};
+    VkPipeline mirrorCoursePipelines_[kPipelineCount] = {};
+    VkPipeline environmentCoursePipelines_[kPipelineCount] = {};
+    Buffer courseBatchIndices_;
+    Buffer localVertices_;
+    static constexpr size_t kVertexPage = 4096;
+    std::vector<uint8_t> dirtyVertexPages_;
+    VkDeviceSize attemptedVertexSize_ = 0;
+    void MarkVertexWrite(size_t offset, size_t bytes);
+    void UploadLocalVertices(bool allowAllocation);
+    uint32_t courseBatchCursor_=0,courseDrawsMerged_=0;
+    void PrepareCourseBatchIndices(const std::vector<DrawItem>& items);
+    VkPipeline stereoModelPipelines_[kPipelineCount] = {};
+    VkPipeline modelCullPipelines_[kPipelineCount] = {},stereoModelCullPipelines_[kPipelineCount] = {};
+    struct ModelRasterRun {uint32_t first,count;bool cull,compact,depthWrite;};
     std::unordered_map<uint64_t,std::vector<ModelRasterRun>> modelRasterRuns_;
-    std::unordered_map<uint64_t,bool> modelRanges_;
-    std::unordered_map<uint64_t,bool> controlsRanges_;
+    std::unordered_map<uint64_t,uint8_t> modelRanges_;
     std::unordered_map<uint64_t,bool> generatedWorldRanges_;
     std::vector<uint32_t> vertexFlags_; // CPU copy; never scan mapped GPU memory for draw classification.
-    VkPipeline uiPipelines_[12] = {};
-    VkPipeline stereoUiPipelines_[12] = {};
-    VkPipeline cachedHudPipelines_[12] = {}; // Cached 2D materials keep full-rate shading and HUD clipping.
+    VkPipeline uiPipelines_[kPipelineCount] = {};
+    VkPipeline stereoUiPipelines_[kPipelineCount] = {};
+    VkPipeline cachedHudPipelines_[kPipelineCount] = {}; // Cached 2D materials keep full-rate shading and HUD clipping.
     std::vector<uint8_t> cachedDraws_;
-    VkPipeline stereoPipelines_[12] = {}; // the stereo shader at the stereo target's sample count
-    VkPipeline stereo2dPipelines_[12] = {}; // 2D after the stereo scene: always 1x
-    VkPipeline stereo2dCachedHudPipelines_[12] = {};
+    VkPipeline stereoPipelines_[kPipelineCount] = {}; // the stereo shader at the stereo target's sample count
+    VkPipeline stereo2dPipelines_[kPipelineCount] = {}; // 2D after the stereo scene: always 1x
+    VkPipeline stereo2dCachedHudPipelines_[kPipelineCount] = {};
+    VkPipeline stereoCachedWorldPipelines_[kPipelineCount] = {};
+    uint64_t cachedWorldDraws_ = 0;
+    VkPipeline stereoControlsPipelines_[kPipelineCount] = {};
+    std::unordered_map<uint64_t,bool> controlsRanges_;
     bool recordStereo_ = false;
     bool recordStereo2D_ = false;        // the 1x stereo pass after the scene (HUD/menus)
     uint32_t recordEye_ = 0;             // the eye index RecordItems pushes (the two-pass path)
     uint32_t recordLayers_ = 1;          // array layers of the target being recorded (vkCmdClearAttachments)
     StereoViews stereoViews_;
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+    Image warpDepth_{};
+    Buffer warpBuffer_{};
+    VkSampler warpSampler_{};
+    VkDescriptorPool warpPool_{};
+    VkDescriptorSetLayout warpSetLayout_{};
+    VkDescriptorSet warpSet_{};
+    VkPipelineLayout warpLayout_{};
+    VkPipeline warpPipeline_{};
+    bool warpFailed_=false;
+    warp::Target warpTarget_{};
+    warp::Uniform warpData_{};
+    friend struct WarpAudit;
+    void DestroyWarp();
+    void RecordWarp();
+#endif
+    bool WarpActive() const {
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+        return warpTarget_.image[0]!=VK_NULL_HANDLE;
+#else
+        return false;
+#endif
+    }
+    Image& SceneDepth() {
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+        if (WarpActive()) return warpDepth_;
+#endif
+        return stereoDepth_;
+    }
     int decodedLayers_ = -1; // -1: sized from the video memory on first use; 0: off
     bool cacheMenuTextures_ = false; // Metal also decodes palette textures outside the race scene.
     bool cachedMenuShader_ = false;
@@ -479,6 +547,8 @@ private:
     bool modelPending_=true, modelFullSize_=false;
     ModelTextureAtlas modelAtlas_;
     GeneratedMipAtlas generatedAtlas_;
+    struct CompactCourseImage { uint32_t width=0,height=0;std::vector<uint32_t> rgba; };
+    std::map<uint32_t,CompactCourseImage> compactCourseImages_;
     Image generatedImage_;
     Buffer generatedUpload_;
     bool generatedPending_=true,generatedFullSize_=false;
@@ -492,7 +562,7 @@ private:
     void PromoteModelTextures(uint32_t first,const std::vector<SceneVertex>& vertices);
     void SetVerticesRaw(uint32_t first,const std::vector<SceneVertex>& vertices);
     // Own all immutable pipeline variants until renderer shutdown. Active sets borrow handles.
-    std::map<uint64_t, std::array<VkPipeline,12>> pipelineVariants_;
+    std::map<uint64_t, std::array<VkPipeline,kPipelineCount>> pipelineVariants_;
     VkPipelineCache pipelineCache_ = VK_NULL_HANDLE;
     Buffer handUpload_;
     bool handPending_ = false;
@@ -502,7 +572,7 @@ private:
     VkSampler decodedSampler_ = VK_NULL_HANDLE;
     bool decodedInitialized_ = false;
     Buffer viewBuffer_; // the uniform buffer the stereo shader reads (set 0, binding 2)
-    Buffer fadeBuffer_; // the distance fade uniform (set 0, binding 15)
+    Buffer fadeBuffer_; // the distance fade uniform (set 0, binding 17)
     Buffer nativeVertexBuffer_,nativeMaterialBuffer_;
 
     // Per-vertex UV rectangle of each vertex's triangle (min u, min v, max u, max v; texel units), filled by SetVertices

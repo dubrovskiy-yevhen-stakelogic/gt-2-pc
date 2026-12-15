@@ -84,6 +84,11 @@ foreach ($name in @(& (Join-Path $PSScriptRoot 'gt4-import-files.ps1'))) {
     New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo $name) -Destination $destination
 }
+$gloveDocs = Join-Path $Output 'third_party/vrhands'
+New-Item -ItemType Directory -Force -Path $gloveDocs | Out-Null
+foreach ($name in @('SOURCE.md','ULTIMATEXR_LICENSE.txt')) {
+    Copy-Item -LiteralPath (Join-Path $repo "third_party/vrhands/$name") -Destination $gloveDocs
+}
 $publicDocs = @(& (Join-Path $PSScriptRoot 'source-files.ps1') -Repo $repo -FileSystem |
     Where-Object { $_.StartsWith('docs/') } | ForEach-Object { $_.Substring(5) })
 foreach ($name in $publicDocs) {
@@ -95,7 +100,6 @@ $licences = @{
     'OpenXR-Apache-2.0.txt' = (Join-Path $repo 'third_party/openxr/LICENSE')
     'JsonCpp-LICENSE.txt' = (Join-Path $repo 'third_party/openxr/JSONCPP-LICENSE.txt')
     'UltimateXR-MIT.txt' = (Join-Path $repo 'third_party/vrhands/ULTIMATEXR_LICENSE.txt')
-    'MiamiVR-MIT.txt' = (Join-Path $repo 'third_party/vrhands/MIAMIVR_LICENSE.txt')
     'stb-LICENSE.txt' = (Join-Path $repo 'third_party/stb/LICENSE.txt')
     'xBR-MIT.txt' = (Join-Path $repo 'third_party/xbr/LICENSE.txt')
     'libretro-MIT.txt' = (Join-Path $repo 'third_party/libretro/LICENSE.txt')

@@ -101,23 +101,46 @@ public:
                 const uint32_t px = page & 65535, py = page >> 16;
                 const uint32_t cx = clutDepth & 65535, cy = (clutDepth & 0x0fffffffu) >> 16, depth = (clutDepth >> 28) & 3u;
                 const auto word = [&](uint32_t x, uint32_t y) { const uint64_t at = uint64_t(y) * 1024 + x; return at < uint64_t(rows) * 1024 ? vram[at] : 0u; };
-                for (uint32_t y = 0; y < 256; ++y) for (uint32_t x = 0; x < 256; ++x) {
-                    uint32_t texel;
-                    if (depth == 0) { const auto packed = word(px + x / 4, py + y); texel = word(cx + ((packed >> ((x & 3) * 4)) & 15), cy); }
-                    else if (depth == 1) { const auto packed = word(px + x / 2, py + y); texel = word(cx + ((packed >> ((x & 1) * 8)) & 255), cy); }
-                    else texel = word(px + x, py + y);
-                    if (texel) classes |= (texel & 32768) ? 2 : 1;
-                    pixels[size_t(entry.slot) * kTexels + y * 256 + x] = texel ?
-                        Expand(texel & 31) | (Expand((texel >> 5) & 31) << 8) | (Expand((texel >> 10) & 31) << 16) | ((texel & 32768) ? 0x80000000u : 0xff000000u) : 0;
-                }
                 const size_t base = size_t(entry.slot) * kTexels;
-                for (uint32_t i = 0; i < kTexels; ++i) {
-                    auto& pixel = pixels[base + i];
-                    if (classes == 3) {
-                        pixels[base + kTexels + i] = (pixel >> 24) == 128 ? pixel | 0xff000000u : 0;
-                        if ((pixel >> 24) == 128) pixel = 0;
-                    } else if (pixel) pixel |= 0xff000000u;
+                auto* dst = pixels.data() + base;
+                const auto rgba = [](uint32_t t) {
+                    return t ? Expand(t & 31) | (Expand((t >> 5) & 31) << 8) |
+                        (Expand((t >> 10) & 31) << 16) | 0xff000000u : 0u;
+                };
+                if (depth < 2) {
+                    uint32_t opaque[256], semi[256], kind[256];
+                    const auto decode = [&]<unsigned bits>() {
+                        constexpr unsigned count = 1u << bits;
+                        constexpr unsigned perWord = 16 / bits;
+                        for (unsigned i = 0; i < count; ++i) {
+                            const uint32_t t = word(cx + i, cy);
+                            kind[i] = !t ? 0 : (t & 32768) ? 2 : 1;
+                            opaque[i] = (t & 32768) ? 0 : rgba(t);
+                            semi[i] = (t & 32768) ? rgba(t) : 0;
+                        }
+                        for (unsigned y = 0; y < 256; ++y) {
+                            for (unsigned x = 0; x < 256; x += perWord) {
+                                const auto packed = word(px + x / perWord, py + y);
+                                for (unsigned j = 0; j < perWord; ++j) {
+                                    const unsigned i = (packed >> (j * bits)) & (count - 1);
+                                    classes |= kind[i];
+                                    dst[y * 256 + x + j] = opaque[i];
+                                    dst[kTexels + y * 256 + x + j] = semi[i];
+                                }
+                            }
+                        }
+                    };
+                    if (depth == 0) decode.template operator()<4>();
+                    else decode.template operator()<8>();
+                } else {
+                    for (unsigned y = 0; y < 256; ++y) for (unsigned x = 0; x < 256; ++x) {
+                        const uint32_t t = word(px + x, py + y);
+                        if (t) classes |= (t & 32768) ? 2 : 1;
+                        dst[y * 256 + x] = (t & 32768) ? 0 : rgba(t);
+                        dst[kTexels + y * 256 + x] = (t & 32768) ? rgba(t) : 0;
+                    }
                 }
+                if (classes == 2) std::copy_n(dst + kTexels, kTexels, dst);
                 if (softenLines) {
                     const std::vector<uint32_t> source(pixels.begin() + base, pixels.begin() + base + kTexels);
                     const auto painted = [](uint32_t p) {

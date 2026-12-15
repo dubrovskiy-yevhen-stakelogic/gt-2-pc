@@ -103,6 +103,8 @@ struct TrackBillboard {
 };
 
 struct TrackChunk {
+    bool hasRouteEdges = false;
+    std::array<int32_t,3> routeLeft{}, routeRight{}; // imported RNW4 distance strip, world 16.16
     uint16_t prev = 0, next = 0;
     std::vector<TrackBoundary> boundaries;
     int32_t distance = 0;               // chunk + 0x10  distance along the course, 16.16 m (course-distance base of 0x80028588)
@@ -178,6 +180,7 @@ struct TrackSceneryInstance {
 };
 
 struct Track {
+    bool heightAwareContacts = false; // imported layered road meshes only
     int32_t courseLength = 0;                            // chunk table + 0: length of the course line, 16.16 m
     int16_t lengthMetres = 0;
     int16_t startAngle = 0;                              // 4096 = 360 degrees (3072 on testline, where the road heads -X)

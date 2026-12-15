@@ -491,6 +491,9 @@ void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int3
         } else {
             mode = -1;
         }
+        if(context.course.importedCourse && motion==0 && mode==1 && (body.wallHitMask&3)!=0) {
+            const int32_t demand=error*6;steer=demand < -0x155 ? -0x155 : demand > 0x155 ? 0x155 : demand;
+        }
         if (motion != 0) {
             if (mode == 1) {
                 // Yaw demand: the lateral offset of the lookahead point in the direction of travel (the heading

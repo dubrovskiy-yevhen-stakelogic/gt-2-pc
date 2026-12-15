@@ -119,6 +119,7 @@ public:
 
     // Loads crsmap/<course>.tim (no map when the course has none).
     void UseCourse(const std::string& courseName);
+    void UseCustomCourse(const std::vector<std::array<float,3>>& centreline);
 
     // Appends the HUD's draw items (drawn after the scene; they carry identity transforms and NDC positions).
     void Build(const HudFrame& frame, float windowAspect, std::vector<DrawItem>& items);
@@ -232,6 +233,8 @@ private:
     gt2::HudTables tables_;
     gt2::CourseMap map_;
     bool haveMap_ = false;
+    bool customMap_=false;
+    float mapCenterX_=0,mapCenterZ_=0,mapScale_=1;
     int uploadedDial_ = -2;
     int uploadedDial2_ = -2; // the 2 player Battle's second face (slot 1); -2 = none
     std::vector<uint16_t> block_;       // 1024 x 512 words: our copy of the console's HUD VRAM

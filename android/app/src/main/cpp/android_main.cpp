@@ -182,6 +182,9 @@ void android_main(android_app* app) {
                         }
                         auto args = gt2game::InstalledDiscArguments("gt2game", root, gt2::os::SavesDir(), mode);
                         args.push_back("--vr");
+                        if (gt2game::DescribeDiscSelection(mode).saveMode == "arcade" && std::filesystem::exists(root/"gt4-tracks/menu/catalog.json")) {
+                            args.push_back("--mods");args.push_back((root/"gt4-tracks").string());
+                        }
                         std::vector<char*> argv;
                         for (auto& arg : args) argv.push_back(arg.data());
                         const int code = gt2game::GameMain(int(argv.size()), argv.data());

@@ -1,4 +1,5 @@
 #include "../tools/gt2game/ride_pose.h"
+#include "gt2view/course_visibility.h"
 #include "gt2formats/replay.h"
 #include "gt2formats/car_info.h"
 #include "gt2formats/track.h"
@@ -994,6 +995,18 @@ int main(int argc, char** argv) {
                 Check(load() == gt2::PowerUnits::kHp, "power units round trip");
                 Check(std::filesystem::remove(settingsPath), "power units test file removed");
             }
+        }
+        {
+            gt2::CourseVisibility grid;
+            grid.nx=grid.nz=2;grid.models=4;grid.origin={0,0};grid.scale={.05f,.05f};
+            grid.cells={{0},{1},{2},{3}};
+            const float inside[3]={5,0,5},boundary[3]={10,0,10},outside[3]={1,0,5};
+            Check(gt2view::CourseVisibleModels(grid,inside)==std::vector<uint8_t>({1,0,0,0}),"course PVS selects cell");
+            Check(gt2view::CourseVisibleModels(grid,boundary)==std::vector<uint8_t>({1,1,1,1}),"course PVS unions head and mirror margin");
+            Check(gt2view::CourseVisibleModels(grid,outside).empty(),"course PVS outside extent keeps full scene");
+            Check(gt2view::CourseVisibleModels(grid,nullptr).empty(),"course PVS unknown camera keeps full scene");
+            grid.cells[3].clear();
+            Check(gt2view::CourseVisibleModels(grid,boundary).empty(),"course PVS absent source cell keeps full scene");
         }
         std::cout << checks << " regression checks passed\n";
         return 0;

@@ -1,5 +1,6 @@
 #include "game/camera/race_camera.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -74,6 +75,14 @@ void Identity(Matrix& m) {
     m.m[0][0] = m.m[1][1] = m.m[2][2] = 4096;
 }
 // 0x8007B050: move along the matrix's own axes (t += m v).
+// Absolute world coordinates can exceed the GTE high slice on long circuits.
+void WorldOrigin(Matrix& m, int32_t x, int32_t y, int32_t z) {
+    Identity(m);
+    m.t[0] = x;
+    m.t[1] = y;
+    m.t[2] = z;
+}
+
 void Translate(Matrix& m, int32_t x, int32_t y, int32_t z) {
     const int32_t v[3] = {x, y, z};
     ApplyLong(m.t, m.m, v, m.t);
@@ -508,8 +517,7 @@ void RaceView(RaceCamera& camera, uint8_t position, const CameraWorld& world) { 
         pitch = -pitch;
     }
     if (camera.split) pitch += 32;
-    Identity(camera.view);
-    Translate(camera.view, x, y, z);
+    WorldOrigin(camera.view, x, y, z);
     Rotate(camera.view, yaw, pitch, 0);
     const size_t row = camera.split ? 4 : 0;
     const std::array<int32_t, 8>& chase = world.constants->chase;
@@ -532,6 +540,70 @@ void PlayerCamera(RaceCamera& camera, const CameraPad& pad, const CameraWorld& w
     RaceView(camera, camera.position, world);
 }
 
+static bool CourseIntro(RaceCamera& camera, const Track& track, double progress) {
+    const auto& chunks = track.chunks;
+    if (size_t(camera.chunk) >= chunks.size()) return false;
+    const auto& car = camera.view.t;
+    size_t index = camera.chunk;
+    double best = 1e30, along = 0;
+    std::array<double, 3> offset{};
+    // Stay on the car's branch at crossings and across the start line.
+    size_t candidate = chunks[index].prev;
+    for (int n = 0; n < 3; ++n) {
+        const auto& a = chunks[candidate];
+        const auto& b = chunks[a.next];
+        const double dx = double(b.origin[0])-a.origin[0], dz = double(b.origin[2])-a.origin[2];
+        const double len = std::hypot(dx, dz);
+        if (len > 1) {
+            const double t = std::clamp(((double(car[0])-a.origin[0])*dx +
+                                         (double(car[2])-a.origin[2])*dz)/(len*len), 0., 1.);
+            std::array<double, 3> delta{};
+            for (int k = 0; k < 3; ++k)
+                delta[k] = double(car[k])-a.origin[k]-t*(double(b.origin[k])-a.origin[k]);
+            const double error = std::hypot(delta[0], delta[2]);
+            if (error < best) {
+                index = candidate;
+                best = error;
+                along = t*len;
+                offset = delta;
+            }
+        }
+        candidate = a.next;
+    }
+    if (best == 1e30) return false;
+    auto sample = [&](double metres, int32_t point[3]) {
+        double distance = along + metres*65536;
+        size_t i = index;
+        for (size_t n = 0; n < chunks.size(); ++n) {
+            const auto& a = chunks[i];
+            const auto& b = chunks[a.next];
+            const double len = std::hypot(double(b.origin[0])-a.origin[0], double(b.origin[2])-a.origin[2]);
+            if (len > 1 && distance <= len) {
+                const double blend = std::max(0., 1.-metres/30.);
+                for (int k = 0; k < 3; ++k)
+                    point[k] = int32_t(std::llround(a.origin[k]+distance/len*(double(b.origin[k])-a.origin[k])+blend*offset[k]));
+                return int32_t(i);
+            }
+            distance -= len;
+            i = a.next;
+        }
+        return -1;
+    };
+    const double travel = 6 + 110*progress;
+    int32_t eye[3], aim[3];
+    const int32_t chunk = sample(travel, eye);
+    if (chunk < 0 || sample(std::max(0., travel-22.), aim) < 0) return false;
+    eye[1] += int32_t((2.5+progress)*65536);
+    aim[1] += 65536;
+    int32_t dir[3];
+    for (int k = 0; k < 3; ++k) dir[k] = Sub(aim[k], eye[k]);
+    camera.chunk = chunk;
+    WorldOrigin(camera.view, eye[0], eye[1], eye[2]);
+    LookAlong(camera.view, dir);
+    SetProjection(camera, 200, 0, 0);
+    return true;
+}
+
 void StartIntro(RaceCamera& camera, const CameraWorld& world) { // 0x80010608
     const int32_t hold = world.hold, initial = world.holdInitial;
     if (world.viewAngle >= world.constants->viewAngle.size()) throw std::out_of_range("race camera: view angle option out of range");
@@ -550,14 +622,15 @@ void StartIntro(RaceCamera& camera, const CameraWorld& world) { // 0x80010608
         const int32_t x = camera.view.t[0], y = Add(camera.view.t[1], 19660), z = camera.view.t[2];
         const int32_t yaw = int32_t(camera.angles[0]) + Lerp12(0, 1472, t);
         const int32_t pitch = int32_t(camera.angles[1]) + Lerp12(170, 0, t);
-        Identity(camera.view);
-        Translate(camera.view, x, y, z);
+        WorldOrigin(camera.view, x, y, z);
         Rotate(camera.view, yaw, pitch, 0);
         Translate(camera.view, 0, 0, Lerp12(0x354BC, 0x28000, t));
         Rotate(camera.view, Lerp12(0, 140, t), -Lerp12(0, 256, t), 0);
         SetProjection(camera, 160, 0, 0);
         return;
     }
+    if (world.track && world.track->heightAwareContacts && initial > 120 &&
+        CourseIntro(camera, *world.track, std::clamp(double(hold-120)/(initial-120), 0., 1.))) return;
     // in front of the car, pulling back and zooming out
     int32_t s = hold - 138;
     if (s < 0) s = 0;
@@ -566,8 +639,7 @@ void StartIntro(RaceCamera& camera, const CameraWorld& world) { // 0x80010608
     const int32_t x = camera.view.t[0], y = Add(camera.view.t[1], 0xCCCC), z = camera.view.t[2];
     const int32_t yaw = int32_t(camera.angles[0]) + 2048;
     const int32_t pitch = int32_t(camera.angles[1]) + Lerp12(24, 170, f);
-    Identity(camera.view);
-    Translate(camera.view, x, y, z);
+    WorldOrigin(camera.view, x, y, z);
     Rotate(camera.view, yaw, pitch, 0);
     Translate(camera.view, 0, 0, Lerp12(0x5D4BC, far, f));
     int32_t tilt = Lerp12(80, 0, f);
@@ -598,8 +670,7 @@ void OnboardCamera(RaceCamera& camera, int32_t view, const CameraWorld& world) {
     const int32_t x = camera.view.t[0], y = camera.view.t[1], z = camera.view.t[2];
     if (!(view < 12)) yaw = pitch = roll = 0;
     const OnboardView& e = world.onboard[view];
-    Identity(camera.view);
-    Translate(camera.view, x, y, z);
+    WorldOrigin(camera.view, x, y, z);
     Rotate(camera.view, yaw, pitch, roll);
     Rotate(camera.view, e.before[0], e.before[1], e.before[2]);
     Translate(camera.view, e.offset[0], e.offset[1], e.offset[2]);

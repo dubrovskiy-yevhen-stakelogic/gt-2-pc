@@ -7,7 +7,7 @@ uniform vec4 fadeParams;
 float fadeEnabled() { return fadeParams.x; }
 vec4 fadeSkyColor() { return fadeSky; }
 #else
-layout(set = 0, binding = 15) uniform SceneFade { vec4 skyColor; vec4 params; } sceneFade;
+layout(set = 0, binding = 17) uniform SceneFade { vec4 skyColor; vec4 params; } sceneFade;
 float fadeEnabled() { return sceneFade.params.x; }
 vec4 fadeSkyColor() { return sceneFade.skyColor; }
 #endif

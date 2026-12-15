@@ -22,7 +22,7 @@ static_assert(sizeof(SweepSegment) == 44);
 
 // Tests four sweep segments against the walls of one course chunk and records the earliest hit per segment
 // (original: 0x80027FC4). Cell origin = chunk centre rounded down to the 64 m grid, like the geometry.
-void TestSegmentsAgainstChunk(const TrackChunk& chunk, SweepSegment segments[4]);
+void TestSegmentsAgainstChunk(const TrackChunk& chunk, SweepSegment segments[4], bool heightAware = false);
 
 // Sweeps the four segments against the car's chunk and its neighbours along the course (up to 8 chunks or
 // 16 m in each direction) - original: 0x80028968. The simulation plane's y axis points the other way than the

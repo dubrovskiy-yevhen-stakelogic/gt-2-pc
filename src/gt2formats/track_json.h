@@ -56,6 +56,7 @@ struct CourseObject {
     double scale = 1.0;
     std::array<double, 3> position{};
     std::array<double, 3> rotation{};      // degrees: yaw, pitch, roll
+    bool courseGeometry = false;          // static track vertex allocation; replaces the collision mesh visually
     bool shadow = false;                   // a soft ground shadow under the bounding box
     // Loaded by ResolveCourseFile.
     std::string meshPath;

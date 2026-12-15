@@ -15,9 +15,11 @@ precision highp sampler2DArray;
 #ifdef GT2_WEBGL
 const bool cachedOnly = false;
 const bool worldOnly = false;
+const bool courseOnly = false;
 #else
 layout(constant_id = 0) const bool cachedOnly = false;
 layout(constant_id = 1) const bool worldOnly = false;
+layout(constant_id = 2) const bool courseOnly = false;
 #endif
 
 // PS1-style texturing: the whole 1024-wide VRAM image lives in a buffer of 16-bit words and
@@ -37,9 +39,10 @@ layout(std430, set = 0, binding = 1) readonly buffer External {
 } ext;
 
 layout(std430, set = 0, binding = 16) readonly buffer ExternalHigh { uint texels[]; } extHigh;
-uint externalWord(uint i) { if(i < 33554432u) return ext.texels[i]; return extHigh.texels[i-33554432u]; }
+uint externalWord(uint i) { if(courseOnly) return ext.texels[i]; if(i < 33554432u) return ext.texels[i]; return extHigh.texels[i-33554432u]; }
 layout(set = 0, binding = 7) uniform sampler2D modelAtlas;
 layout(set = 0, binding = 14) uniform sampler2D generatedAtlas;
+layout(set = 0,binding = 15) uniform sampler2DArray courseGlare;
 #endif
 
 #ifdef GT2_WEBGL
@@ -57,6 +60,7 @@ layout(push_constant) uniform Push {
     uint eye;
     int vertexBias; float farClip;
     vec4 hudClip;
+    vec4 nativeModelRotation;
 #ifdef GT2_WEBGL
     vec4 nativeModelRotation; // Match the vertex-stage uniform struct for WebGL linking.
 };
@@ -65,6 +69,8 @@ uniform Push pc;
 } pc;
 #endif
 
+GT2_VARYING(19) in float inCoverage;
+GT2_VARYING(20) flat in uint inCourseEye;
 GT2_VARYING(0) in vec2 inTexel;
 GT2_VARYING(1) in vec3 inColor;
 GT2_VARYING(2) flat in uint inPage;
@@ -73,8 +79,9 @@ GT2_VARYING(3) flat in uint inClut;
 GT2_VARYING(4) flat in uint inFlags;
 #else
 GT2_VARYING(4) flat in uint inFlagsRaw;
-// CPU admits only original/generated world flags to this specialization.
-#define inFlags (worldOnly ? (inFlagsRaw & 0x0180ff17u) : inFlagsRaw)
+// CPU admits only original/generated world flags and the imported-course contract.
+// Preserve compact mip headers, source alpha blending and explicit opacity.
+#define inFlags (courseOnly ? (inFlagsRaw & 0x038048b1u) : worldOnly ? (inFlagsRaw & 0x0380ffb7u) : inFlagsRaw)
 #endif
 GT2_VARYING(5) noperspective in vec2 inTexelAffine;
 GT2_VARYING(6) noperspective in vec3 inColorAffine;
@@ -248,7 +255,7 @@ vec3 windowRoom(vec3 facade, vec2 uv, vec2 size) {
 
 #ifndef GT2_WEBGL
 vec4 generatedLevel(uint base,ivec2 size,vec2 uv,int level) {
-    uint packed=externalWord(base+uint(size.x*size.y)+uint(level));
+    uint packed=externalWord(base+((inFlags&128u)!=0u?0u:uint(size.x*size.y))+uint(level));
     vec2 origin=vec2(packed&65535u,packed>>16);
     ivec2 dims=max(size>>level,ivec2(1));
     vec2 at=clamp(uv*vec2(dims),vec2(.5),vec2(dims)-.5);
@@ -352,6 +359,29 @@ vec3 modelColor(vec3 base,vec3 color) {
 #include "authored_glass.glsl"
 
 void shadeScene() {
+    if((pc.paint&0x00400000u)!=0u) {
+        outColor=vec4(0);
+#ifndef GT2_WEBGL
+        if((pc.paint&0x00800000u)!=0u) {
+            uint setup=uint(nativeViews.courseGlare.w);int n=int((setup>>20)&15u);
+            vec2 size=vec2(textureSize(courseGlare,0).xy);vec3 light=vec3(0);
+            // CORE 003411d0 repeats bilinear copies shifted by half a texel.
+            // Their separable convolution is the binomial kernel (no Gaussian guess).
+            vec2 uv=n==0?inTexel:inTexel*(size-vec2(float(n)-.5))/size;
+            float wy=exp2(-float(n));
+            for(int y=0;y<=n;++y) {
+                float wx=exp2(-float(n));
+                for(int x=0;x<=n;++x) {
+                    light+=texture(courseGlare,vec3(uv+vec2(x,y)/size,float(inCourseEye))).rgb*wx*wy;
+                    wx*=float(n-x)/float(x+1);
+                }
+                wy*=float(n-y)/float(y+1);
+            }
+            outColor=vec4(light*nativeViews.courseGlare.rgb*uintBitsToFloat(pc.brakeLit),0);
+        }
+#endif
+        return;
+    }
     // Draw Distance: the same far clip in the main views, split screen and the rear-view mirror.
     if (pc.farClip > 0.0 && inScreen.z > pc.farClip) discard;
     // Mirror-mask car glass samples the rear-view target. The mirror source pass
@@ -483,10 +513,10 @@ void shadeScene() {
             texelCoord=sashParallax(texelCoord,vec2(size),(inFlags & 512u)!=0u);
         vec4 c;
 #ifndef GT2_WEBGL
-        bool generatedFiltered=(worldOnly || (inFlags&16384u)!=0u) && smoothTextures;
+        bool generatedFiltered=(worldOnly || (inFlags&16384u)!=0u) && (smoothTextures || (inFlags&128u)!=0u);
         // Filtered colour/coverage replaces this read entirely except for the
         // PS1 STP class, which deliberately keeps nearest source alpha.
-        c=(!generatedFiltered || (inFlags&1024u)!=0u)
+        c=(inFlags&128u)!=0u ? vec4(1) : (!generatedFiltered || (inFlags&1024u)!=0u)
             ? externalTexel(ivec2(floor(texelCoord)), size) : vec4(0);
         if (((pc.options >> 6u) & 3u) >= 2u) c.a = 1.0;
 #else
@@ -499,7 +529,11 @@ void shadeScene() {
             // filtered coverage, not a second level-zero alpha test.
             vec2 dx=dFdx(texelCoord),dy=dFdy(texelCoord);
             float lod=log2(max(1.,max(length(dx),length(dy))));
-            vec4 filtered=generatedSample(inPage,size,texelCoord/vec2(size),lod);
+            vec2 courseUv=(smoothTextures?texelCoord:floor(texelCoord)+.5)/vec2(size);
+            if(!smoothTextures)lod=0.;
+            if((inFlags&8388608u)==0u)courseUv.x=fract(courseUv.x);
+            if((inFlags&16777216u)==0u)courseUv.y=fract(courseUv.y);
+            vec4 filtered=generatedSample(inPage,size,courseUv,lod);
             c.rgb=filtered.rgb;
             if((inFlags&1024u)==0u)c.a=filtered.a;
         }
@@ -525,7 +559,11 @@ void shadeScene() {
         }
         bool opaque = (inFlags & 33554432u)!=0u;
         float cutoff=(inFlags & (1073741824u|32u))!=0u ? .5/255.0 : .5;
-        if (!opaque && c.a < cutoff) discard;
+        if((pc.paint&0x80000000u)!=0u) {
+            c.a*=inCoverage;float a=c.a*128.;int f=int(pc.paint&15u)-1;float r=float((pc.paint>>4)&255u);
+            bool pass=f<0 || f==1 || (f==2 && a<r) || (f==3 && a<=r) || (f==4 && abs(a-r)<.5) || (f==5 && a>=r) || (f==6 && a>r) || (f==7 && abs(a-r)>=.5);
+            if(pass==((pc.paint&0x20000000u)!=0u))discard;
+        } else if (!opaque && c.a < cutoff) discard;
 #ifndef GT2_WEBGL
         if(!generatedFiltered)
 #endif
@@ -549,7 +587,7 @@ void shadeScene() {
         if(((pc.options >> 6u) & 3u) < 2u && authoredGlazing()){outColor=authoredGlass(c);return;}
         vec3 shaded=modelColor(c.rgb,inColor);
         if((inFlags & 832u)==768u) shaded=windowRoom(shaded,texelCoord,vec2(size));
-        outColor = vec4(shaded, (inFlags & 32u)!=0u?c.a:1.0);
+        outColor = vec4(shaded, ((inFlags & 32u)!=0u || (pc.paint&0x80000000u)!=0u)?clamp(c.a,0.,1.):1.0);
         return;
     }
     uint pageX = inPage & 0xFFFFu, pageY = inPage >> 16;
@@ -629,11 +667,19 @@ void main() {
     // kSpaceMenuCarTexture: the glued menu/showroom car target, alpha preserved for compositing over 2D.
     if (pc.space == 5u) { outColor = texture(rearView, inTexel); return; }
     shadeScene();
+    if((pc.paint&0x80000000u)!=0u && (inFlags&1u)==0u)outColor.a=clamp(inCoverage,0.,1.);
+    if((pc.paint&0xc0000000u)==0xc0000000u) {
+        float distance=1./max(gl_FragCoord.w,1e-8);
+        float amount=float((pc.paint>>12)&255u);
+        float f=clamp(floor((255.-amount)*min(distance,pc.nativeModelRotation.w)/distance+amount+.1),0.,255.);
+        float gain=uintBitsToFloat(pc.brakeLit);
+        outColor.rgb=((f*min(outColor.rgb/max(gain,1e-5),vec3(1))+(255.-f)*pc.nativeModelRotation.rgb)/256.)*gain;
+    }
     if ((pc.options & 256u) != 0u) outColor.a = 1.0;
     // The mirror is a reflected camera, not a translucent material. Car coverage
     // alpha would otherwise make the body see-through in the mirror target.
     if (((pc.options >> 6u) & 3u) >= 2u) outColor.a = 1.0;
     outColor.rgb = applyDistanceFade(outColor.rgb, inScreen.z);
     // Apply diagnostic colour after all coverage tests, including rim alpha.
-    if ((inFlags & 128u) != 0u) outColor.rgb = vec3(1,0,1);
+    if ((inFlags & 128u) != 0u && (inFlags & 16384u)==0u) outColor.rgb = vec3(1,0,1);
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include <cstdlib>
 #include "gt2formats/generated_sponsor_aliases.h"
 #include <array>
 #include <string_view>
@@ -56,7 +57,8 @@ inline void SetRoot(const std::string& discPath) {
     if (!std::filesystem::is_directory(path)) path = path.parent_path();
     // The selected texture pack is authoritative: missing images must not fall back
     // to another HD pack. Original game textures remain the per-image fallback.
-    const auto common=path.parent_path()/"textures";
+    const char* overrideRoot=std::getenv("GT2_TEXTURE_PACK_ROOT");
+    const auto common=overrideRoot && *overrideRoot ? std::filesystem::path(overrideRoot) : path.parent_path()/"textures";
     const auto local=path/"textures";
     const auto mode=path.filename().string();
     if(std::filesystem::is_directory(local))root=PackForMode(local,mode);

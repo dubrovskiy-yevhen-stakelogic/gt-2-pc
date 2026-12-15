@@ -12,6 +12,16 @@
 #include "race_bridge.h"
 #endif
 namespace gt2game {
+gt2::sim::SimulationMode RequestedSimulationMode() {
+    using namespace gt2;
+    const char* requested=std::getenv("GT2_EXPERIMENTAL_PHYSICS");
+    if(!requested || !*requested)return sim::SimulationMode::Gt2;
+    const std::string mode(requested);
+    if(mode=="hybrid")return sim::SimulationMode::Hybrid;
+    if(mode=="gt4")return sim::SimulationMode::Gt4;
+    if(mode=="gt2")return sim::SimulationMode::Gt2;
+    throw std::invalid_argument("GT2_EXPERIMENTAL_PHYSICS must be gt2, gt4 or hybrid");
+}
 void AttachNativeRace(gt2::sim::RaceSim& race,const gt2::DiscImage& disc,const gt2::GtfsVolume& vol,
                       const RaceData& data,gt2::sim::SimulationMode mode, bool preserveMotion){
     using namespace gt2::sim;
@@ -52,7 +62,7 @@ void AttachNativeRace(gt2::sim::RaceSim& race,const gt2::DiscImage& disc,const g
     const bool hostCourse=!data.trackName.starts_with("gt4_");
     std::filesystem::path root;
     if(const char* configured=std::getenv("GT2_GT4_NATIVE_DATA"))root=configured;
-    else if(hostCourse && !gt2::gt4ModelSetRoot.empty() &&
+    else if(!gt2::gt4ModelSetRoot.empty() && (hostCourse || std::filesystem::is_regular_file(gt2::gt4ModelSetRoot/"physics/vol/crs"/(data.trackName.substr(4)+".ad"))) &&
             std::filesystem::is_regular_file(gt2::gt4ModelSetRoot/"physics/COMPONENTS.json"))
         root=gt2::gt4ModelSetRoot/"physics";
     else {
@@ -60,7 +70,7 @@ void AttachNativeRace(gt2::sim::RaceSim& race,const gt2::DiscImage& disc,const g
         for(const auto& path: {discRoot/"gt4-native",discRoot.parent_path()/"gt4-native",std::filesystem::path("native-data")})
             if(std::filesystem::is_regular_file(path/"COMPONENTS.json")){root=path;break;}
     }
-    if(root.empty())throw std::runtime_error("Re-import cars from GT4 US v1.01 to enable experimental physics.");
+    if(root.empty())throw std::runtime_error("Run Export GT4 Data with GT4 USA v1.01 to enable experimental physics and AI.");
     const auto manifest=gt2::json::ReadFile((root/"COMPONENTS.json").string());
     if(manifest.Require("format").AsString()!="gt4-native-source-data" || manifest.IntAt("version")<3)
         throw std::runtime_error("Update the GT4 native data to format version 3 or later.");

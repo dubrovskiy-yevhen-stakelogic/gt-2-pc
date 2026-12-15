@@ -1,11 +1,15 @@
 #include "gt2view/source_surface167.h"
 #pragma once
+#include "gt2view/course_culling.h"
+#include "gt2view/course_faces.h"
+#include "gt2view/course_visibility.h"
 #include "gt2view/generated_world.h"
 #include "native_cockpit_fit.h"
 #include "gt2view/cockpit_headliner.h"
 #include "gt2view/course_surface.h"
 #include "gt2view/paint_environment.h"
 #include "gt2view/paint_probe_coverage.h"
+#include "gt2view/course_cutout_rate.h"
 #include "gt2view/billboard.h"
 #include "gt2view/course_wall_visibility.h"
 #include "gt2view/cockpit_eye_fit.h"
@@ -126,6 +130,7 @@ public:
                   const TrackSources* sources = nullptr) {
         if (name == trackName_) return;
         trackName_ = name;
+        importedCourseRanges_.clear();importedCourseVisibility_={};
         courseNight_=sources && (sources->courseFlags & 1);
         PsxVram vram;
         const auto texturePack=sources?sources->texturePack:vol_.Read("crsobj/" + name + ".trp");
@@ -282,6 +287,8 @@ public:
     struct TrackView {
         std::array<float, 3> eye{};          // world metres (x, y up, z)
         bool positionalBillboards = false;
+        bool stereo = false;
+        const float (*stereoWorldVP)[16] = nullptr; // relative-world to clip for both eyes
         std::array<float, 3> right{1, 0, 0}; // camera right axis in world axes (billboards face the camera's yaw)
         std::array<float, 3> forward{0, 0, 1}; // camera forward axis in world axes (the scenery LOD's camera space)
         double projectionDistance = 256;     // the view as a PS1 projection distance on the 320 x 240 frame (scenery LOD: track.h SceneryLodK)
@@ -325,6 +332,7 @@ public:
         stats_ = {};
         const size_t opaqueStart=opaque.size();
         if (!track_) return;
+        if(!importedCourseRanges_.empty()){AppendImportedCourse(opaque,vp,nullptr,view.eye.data(),view.stereoWorldVP,view.stereo);return;}
         const Track& track = *track_;
         const int camera = view.cameraChunk >= 0 && size_t(view.cameraChunk) < track.chunks.size() ? view.cameraChunk : NearestChunk(view.eye);
         stats_.cameraChunk = camera;
@@ -571,6 +579,11 @@ public:
     // `vp` = the mirror's clip matrix mapped into that rectangle.
     void AppendMirrorTrackItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const float* vp, const std::array<float, 3>& eye,
                                 int cameraChunk, float maxDistance, float extendDistance, const float scissor[4]) const {
+        if(!importedCourseRanges_.empty()) {
+            const auto begin=opaque.size();AppendImportedCourse(opaque,vp,scissor,eye.data());
+            for(size_t i=begin;i<opaque.size();++i)opaque[i].mirrorView=1;
+            return;
+        }
         if (!track_ || chunkRanges_.size() != track_->chunks.size()) return;
         const Track& track = *track_;
         const int camera = cameraChunk >= 0 && size_t(cameraChunk) < track.chunks.size() ? cameraChunk : NearestChunk(eye);
@@ -927,6 +940,184 @@ public:
         // 1 those of materials with gt2pc.reflection in their extras, 2 all.
         int reflection = 1;
     };
+    struct CourseMeshRange {
+        int visibilityModel=-1;
+        uint32_t first=0, count=0;
+        bool sky=false,blend=false,fullRate=false;
+        uint32_t state=0;float gain=1;std::array<float,4> fog{};
+        std::array<float,3> minimum{}, maximum{};
+    };
+    std::vector<CourseMeshRange> UseCourseGeometry(const GltfMesh& mesh) {
+#ifndef __EMSCRIPTEN__
+        // Imported geometry replaces the course and owns its generated atlas.
+        renderer_.BeginGeneratedTextures();
+#endif
+        for(const auto& mat:mesh.materials)if(mat.coursePass){renderer_.SetCourseLighting(mat.courseLight,mat.courseSpecular,mat.courseGlare);break;}
+        importedCourseVisibility_=mesh.courseVisibility;
+        size_t count=mesh.TriangleCount()*3;
+        if(count+12>SceneRenderer::kImportedCourseVertexLimit) throw std::runtime_error("imported course exceeds dedicated vertex budget");
+        const uint32_t courseBase=count+12>kTrackVertexLimit?SceneRenderer::kImportedCourseVertexBase:0;
+        std::vector<uint32_t> bases(mesh.images.size(),UINT32_MAX);
+        std::vector<std::array<unsigned,2>> alphaRange(mesh.images.size(),{255,0});
+        for(size_t i=0;i<mesh.images.size();i++) {
+            const auto& img=mesh.images[i];
+            if(img.width<=0 || img.height<=0)throw std::runtime_error("imported course has invalid texture");
+            const size_t texels=size_t(img.width)*size_t(img.height);
+            #ifdef __EMSCRIPTEN__
+            const uint64_t textureStorage=texels+11;
+#else
+            const uint64_t textureStorage=11;
+#endif
+            if(uint64_t(externalTexelsUsed_)+textureStorage>SceneRenderer::kVrHandTexelBase)
+                throw std::runtime_error("imported course exceeds texture budget");
+            std::vector<uint32_t> rgba(texels);
+            for(size_t k=0;k<texels;k++) {
+                const auto* px=&img.rgba[k*4];
+                alphaRange[i][0]=std::min(alphaRange[i][0],unsigned(px[3]));alphaRange[i][1]=std::max(alphaRange[i][1],unsigned(px[3]));
+                rgba[k]=uint32_t(px[0])|(uint32_t(px[1])<<8)|(uint32_t(px[2])<<16)|(uint32_t(px[3])<<24);
+            }
+            bases[i]=externalTexelsUsed_;
+            #ifndef __EMSCRIPTEN__
+            renderer_.UploadCompactCourseTexture(externalTexelsUsed_,uint32_t(img.width),uint32_t(img.height),rgba.data());
+#else
+            renderer_.UploadExternalTexture(externalTexelsUsed_,uint32_t(texels),rgba.data());
+#endif
+#ifndef __EMSCRIPTEN__
+            externalTexelsUsed_+=11;
+#else
+            externalTexelsUsed_+=uint32_t(texels)+11;
+#endif
+        }
+        std::vector<SceneVertex> vertices;vertices.reserve(count);
+        std::vector<CourseMeshRange> ranges;
+        for(const auto& p:mesh.primitives) {
+            if(p.indices.empty())continue;
+            const auto* mat=p.material>=0?&mesh.materials.at(size_t(p.material)):nullptr;
+            const int image=mat?mat->baseColorImage:-1;
+            CourseMeshRange range;range.visibilityModel=p.courseSlot==1?p.courseModel:-1;range.first=uint32_t(vertices.size());range.sky=p.nodeName=="GT4Sky";
+            if(mat && mat->coursePass) {
+                range.blend=mat->alphaBlend;range.fog=mat->courseFog;range.gain=mat->courseGain;
+                range.state=0x80000000u|uint32_t(mat->courseAlphaFunc+1)|(uint32_t(mat->courseAlphaRef)<<4)|(uint32_t(mat->courseFogAmount)<<12);
+                if(range.fog[3]>0)range.state|=0x40000000u;
+                if(mat->courseFailure)range.state|=0x20000000u;
+                if(mat->courseSpecPower)range.state|=0x10000000u|(mat->courseSpecPower>8?0x00100000u:0u);
+                if(mat->courseRgbOnly)range.state|=0x08000000u;
+                if(mat->courseBlendEquation==0x58)range.state|=0x04000000u;
+                if(mat->courseBlendEquation==0x48)range.state|=0x00200000u;
+                if(mat->courseKind==1)range.state|=0x01000000u;
+                if(mat->courseKind==2)range.state|=0x02000000u;
+            }
+            if(mat && mat->coursePass) {
+                float lo=1e30f,hi=-1e30f;
+                for(const auto& vertex:p.vertices){lo=std::min(lo,vertex.color[3]);hi=std::max(hi,vertex.color[3]);}
+                // Untextured strips use vertex coverage alone for the GS alpha test.
+                const auto alpha = image >= 0 && p.hasUvs ? alphaRange.at(size_t(image))
+                                                        : decltype(alphaRange)::value_type{255, 255};
+                if(!std::getenv("GT2_AUDIT_KEEP_EMPTY_COURSE_PASSES") &&
+                   CourseAlphaPassInvisible(alpha[0],alpha[1],lo,hi,mat->courseAlphaFunc,mat->courseAlphaRef,mat->courseFailure))continue;
+                range.fullRate=CourseCutoutFullRate(alpha[0],alpha[1],lo,hi,mat->courseAlphaFunc,mat->courseAlphaRef);
+            }
+            range.minimum.fill(1e30f);range.maximum.fill(-1e30f);
+            std::vector<std::vector<uint32_t>> spatialBatches;
+            if(!range.sky && !range.blend && p.indices.size()>384) {
+                // GT4 material batches can span kilometres. Keep triangles intact,
+                // partition only opaque/alpha-tested geometry into local 128 m cells.
+                std::map<std::pair<int,int>,std::vector<uint32_t>> cells;
+                for(size_t tri=0;tri+2<p.indices.size();tri+=3) {
+                    double x=0,z=0;for(size_t k=0;k<3;++k){const auto& v=p.vertices.at(p.indices[tri+k]);x+=v.position[0];z+=v.position[2];}
+                    auto& indices=cells[{int(std::floor(x/(3*128.))),int(std::floor(z/(3*128.)))}];
+                    indices.insert(indices.end(),p.indices.begin()+tri,p.indices.begin()+tri+3);
+                }
+                for(auto& [cell,indices]:cells){(void)cell;spatialBatches.push_back(std::move(indices));}
+            } else spatialBatches.push_back(p.indices);
+            for(const auto& batch:spatialBatches) {
+            range.first=uint32_t(vertices.size());range.minimum.fill(1e30f);range.maximum.fill(-1e30f);
+            const bool checkSides=mat && mat->coursePass && mat->doubleSided && !range.sky &&
+                                  !range.blend && !mat->courseFailure && mat->courseKind==0;
+            const auto paired=checkSides ? PairedCourseFaces(p.vertices,batch) : std::vector<bool>{};
+            for(auto index:batch) {
+                const auto& v=p.vertices.at(index);SceneVertex o{};o.coverage=v.color[3];
+                for(size_t k=0;k<3;k++) {
+                    o.pos[k]=v.position[k]*(range.sky?1000.0f:1.0f);o.color[k]=mat && mat->courseSpecPower?v.normal[k]:v.color[k]*(mat?mat->baseColorFactor[k]:1.0f);
+                    range.minimum[k]=std::min(range.minimum[k],o.pos[k]);range.maximum[k]=std::max(range.maximum[k],o.pos[k]);
+                }
+                if(image>=0 && p.hasUvs) {
+                    const auto& img=mesh.images.at(size_t(image));
+                    o.texel[0]=v.uv[0]*float(img.width);o.texel[1]=v.uv[1]*float(img.height);
+                    o.page=bases.at(size_t(image));o.clut=uint32_t(img.width)|(uint32_t(img.height)<<16);
+                    o.flags=kTextured|kExternalTexture|kGeneratedMipTexture;
+#ifndef __EMSCRIPTEN__
+                    o.flags|=kCompactCourseTexture;
+#endif
+                    if(mat->clampU)o.flags|=kModelClampU;
+                    if(mat->clampV)o.flags|=kModelClampV;
+                    if(mat->explicitOpaque)o.flags|=kModelOpaque;
+                }
+                if(range.blend)o.flags|=kModelBlend;
+                if((mat && !mat->doubleSided) || (!paired.empty() && paired.at((vertices.size()-range.first)/3)))
+                    o.flags|=kCullBack;
+                vertices.push_back(o);
+            }
+            range.count=uint32_t(vertices.size())-range.first;ranges.push_back(range);
+            }
+        }
+        if(std::any_of(ranges.begin(),ranges.end(),[](const auto& r){return (r.state&0x01000000u)!=0;})) {
+            const float gain=mesh.materials.empty()?1:mesh.materials.front().courseGain;
+            for(int pass=0;pass<2;++pass) {
+                CourseMeshRange r;r.first=uint32_t(vertices.size());r.count=6;r.blend=true;r.gain=gain;
+                r.state=0x80400002u|(pass?0x00800000u:0u);
+                const float xy[6][2]={{-1,-1},{1,-1},{1,1},{-1,-1},{1,1},{-1,1}};
+                for(const auto& point:xy){SceneVertex v{};v.pos[0]=point[0];v.pos[1]=point[1];v.texel[0]=(point[0]+1)*.5f;v.texel[1]=(point[1]+1)*.5f;v.coverage=float(pass);vertices.push_back(v);}
+                ranges.push_back(r);
+            }
+        }
+        // Static scenery never reserves any car slot. Keep collision triangles in Track only.
+        renderer_.SetVertices(courseBase,vertices);courseVertexCount_=vertices.size();
+        for(auto& range:ranges)range.first+=courseBase;
+        chunkRanges_.assign(chunkRanges_.size(),{});extendedChunkRanges_=chunkRanges_;
+        modelRanges_.assign(modelRanges_.size(),{});
+        std::printf("GT4 course geometry: %zu vertices, %zu ranges, %zu textures; car slots unchanged\n",vertices.size(),ranges.size(),mesh.images.size());
+        importedCourseRanges_=ranges;
+        return ranges;
+    }
+
+    void AppendImportedCourse(std::vector<DrawItem>& items,const float* vp,const float* scissor=nullptr,const float* eye=nullptr,const float (*stereoWorldVP)[16]=nullptr,bool stereo=false) const {
+        const auto visible=(!std::getenv("GT2_AUDIT_ENABLE_COURSE_VISIBILITY") || std::getenv("GT2_AUDIT_NO_COURSE_VISIBILITY"))?std::vector<uint8_t>{}:CourseVisibleModels(importedCourseVisibility_,eye);
+        const size_t begin=items.size();
+        const float xmin=scissor?scissor[0]*2-1:-1, xmax=scissor?scissor[2]*2-1:1;
+        const float ymin=scissor?scissor[1]*2-1:-1, ymax=scissor?scissor[3]*2-1:1;
+        float eyeClip[2][16]{};
+        if(stereoWorldVP)for(int e=0;e<2;++e)for(int c=0;c<4;++c)for(int row=0;row<4;++row)for(int k=0;k<4;++k)
+            eyeClip[e][c*4+row]+=stereoWorldVP[e][k*4+row]*vp[c*4+k];
+        for(int pass=0;pass<6;pass++)for(const auto& r:importedCourseRanges_) {
+            if(!visible.empty() && r.visibilityModel>=0 && size_t(r.visibilityModel)<visible.size() && !visible[size_t(r.visibilityModel)])continue;
+            const bool quad=(r.state&0x00400000u)!=0;
+            const int phase=(r.state&0x01000000u)?5:(r.state&0x00800000u)?4:(r.state&0x02000000u)?3:quad?2:r.blend?1:0;
+            if(phase!=pass || (scissor && phase>=2))continue;
+            float skyVp[16];const float* matrix=vp;
+            if(r.sky && eye) {
+                std::copy(vp,vp+16,skyVp);
+                for(size_t row=0;row<4;row++)for(size_t k=0;k<3;k++)skyVp[12+row]+=vp[k*4+row]*eye[k];
+                matrix=skyVp;
+            }
+            // AABB support against clip planes: same conservative rejection as
+            // transforming all eight corners, without eight matrix multiplies.
+            auto outsideView=[&](const float* clip) {return CourseBoundsOutside(r.minimum,r.maximum,clip,xmin,xmax,ymin,ymax);};
+            // A VR world transform is NOT a mono clip matrix. Keep any range
+            // visible to either eye; callers without eye matrices stay conservative.
+            const bool outside=!quad && !r.sky && (stereo ? (stereoWorldVP && outsideView(eyeClip[0]) && outsideView(eyeClip[1])) : outsideView(matrix));
+            if(outside && !quad)continue;
+            if(!r.sky && items.size()>begin && items.back().courseState==r.state && items.back().softParticle==(r.fullRate?2u:0u) && items.back().nativeModelRotation==r.fog && items.back().blend==(r.blend?kBlendAlpha:kBlendOpaque) && items.back().firstVertex+items.back().vertexCount==r.first) {
+                items.back().vertexCount+=r.count;continue;
+            }
+            DrawItem item;item.firstVertex=r.first;item.vertexCount=r.count;
+            item.courseState=r.state;item.courseGain=r.gain;item.nativeModelRotation=r.fog;item.softParticle=r.fullRate?2u:0u;
+            if(r.blend){item.blend=kBlendAlpha;item.stpPass=3;}
+            std::copy(matrix,matrix+16,item.mvp);if(scissor)std::copy(scissor,scissor+4,item.scissor);
+            items.push_back(item);
+        }
+    }
+
     int UseExternalCar(const std::string& id, const ExternalCar& car) {
         for (size_t i = 0; i < slots_.size(); i++)
             if (slots_[i].id == id) return int(i);
@@ -4191,6 +4382,8 @@ private:
     };
     std::vector<InstanceReplacement> instanceReplacements_;
     TrackStats stats_;
+    std::vector<CourseMeshRange> importedCourseRanges_;
+    gt2::CourseVisibility importedCourseVisibility_;
     size_t courseVertexCount_=0,droppedCourseVertices_=0;
     std::vector<BackdropRange> backdropRanges_;
     std::array<float, 3> skyColor_{0.45f, 0.58f, 0.78f};

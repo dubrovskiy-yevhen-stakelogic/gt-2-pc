@@ -8,7 +8,9 @@ layout(location=0) in vec2 inTexel;
 layout(location=1) in vec3 inColor;
 layout(location=2) flat in uint inPage;
 layout(location=3) flat in uint inClut;
-layout(location=4) flat in uint inFlags;
+layout(constant_id=3) const bool authoredOnly=false;
+layout(location=4) flat in uint inFlagsRaw;
+#define inFlags (authoredOnly ? (inFlagsRaw & ~64u) : inFlagsRaw)
 layout(location=8) in vec3 inScreen;
 layout(location=10) in vec3 inPaintView;
 layout(set=0,binding=6) uniform sampler2D rearView;

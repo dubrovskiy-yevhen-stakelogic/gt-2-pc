@@ -188,6 +188,7 @@ public:
     // The 2PLAYER BATTLE page while it is on screen (its two 3D cars: arcade_battle.h CarShown / Projection / Floor), else null.
     const ArcadeBattlePage* BattleShown() const;
     bool ToggleCockpitFilter();
+    bool SinglePlayerCourses() const { return CourseListKind()<3; }
     ArcadeView Current() const { return stack_.empty() ? ArcadeView::kRoot : stack_.back(); }
     // The menus' VRAM (the assets' + the name logos the car page uploaded); the version changes with every upload.
     const MenuVram& Vram() const { return vram_; }

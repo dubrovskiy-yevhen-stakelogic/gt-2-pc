@@ -247,8 +247,7 @@ def main():
     licences = resources / "LICENSES"
     licences.mkdir()
     for relative in ("LICENSE", "THIRD_PARTY.md",
-                     "third_party/stb/LICENSE.txt", "third_party/xbr/LICENSE.txt", "third_party/vrhands/ULTIMATEXR_LICENSE.txt",
-                     "third_party/vrhands/MIAMIVR_LICENSE.txt"):
+                     "third_party/stb/LICENSE.txt", "third_party/xbr/LICENSE.txt", "third_party/vrhands/ULTIMATEXR_LICENSE.txt"):
         target = licences / relative.replace("/", "-")
         shutil.copy2(root / relative, target)
     for original, copied in bundler.copied.items():
