@@ -134,6 +134,7 @@ bool GraphicsSettings::Parse(const std::string& key, const std::string& value) {
     else if (key == "distance_fade") distanceFade = v != 0;
     else if (key == "edge_smoothing") edgeSmoothing = v != 0;
     else if (key == "bloom") bloom = v != 0;
+    else if (key == "depth_of_field") depthOfField = v != 0;
     else return false;
     return true;
 }
@@ -166,6 +167,7 @@ std::string GraphicsSettings::Serialize() const {
     o << "distance_fade=" << int(distanceFade) << "\n";
     o << "edge_smoothing=" << int(edgeSmoothing) << "\n";
     o << "bloom=" << int(bloom) << "\n";
+    o << "depth_of_field=" << int(depthOfField) << "\n";
     return o.str();
 }
 

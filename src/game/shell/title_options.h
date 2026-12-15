@@ -109,6 +109,7 @@ struct GraphicsSettings {
     bool distanceFade = true;              // presentation only; active when Draw Distance is a metre value; off in Vanilla()/LowSpec()
     bool edgeSmoothing = true;             // presentation only; off in Vanilla()/LowSpec()
     bool bloom = true;                     // presentation only; off in Vanilla()/LowSpec()
+    bool depthOfField = false;             // presentation only; opt-in; off in Vanilla()/LowSpec()
     bool modernCarReflections = false; // opt-in cube reflections for original GT2 bodies
     bool carReflections = true;        // false: no car reflections at all (Off); true: Original or Modern
     bool staticCourseCache = false;        // opt-in until device performance is validated
@@ -124,6 +125,7 @@ struct GraphicsSettings {
         g.distanceFade = false;
         g.edgeSmoothing = false;
         g.bloom = false;
+        g.depthOfField = false;
         return g;
     }
     static GraphicsSettings Modern() {
@@ -154,6 +156,7 @@ struct GraphicsSettings {
         g.distanceFade = false;
         g.edgeSmoothing = false;
         g.bloom = false;
+        g.depthOfField = false;
         return g;
     }
     bool operator==(const GraphicsSettings&) const = default;

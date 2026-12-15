@@ -45,6 +45,13 @@ int main() {
         Check(!back.distanceFade && !back.edgeSmoothing && !back.bloom, "round-trip preserves");
         Check(gt2::shell::SharedVrKey("distance_fade") && gt2::shell::SharedVrKey("edge_smoothing") &&
               gt2::shell::SharedVrKey("bloom"), "keys survive the VR settings mirror");
+        Check(!GraphicsSettings{}.depthOfField, "depth of field defaults off");
+        Check(!GraphicsSettings::Vanilla().depthOfField && !GraphicsSettings::LowSpec().depthOfField,
+              "vanilla and low spec keep depth of field off");
+        GraphicsSettings dof;
+        Check(dof.Parse("depth_of_field", "1") && dof.depthOfField, "depth_of_field parses");
+        Check(dof.Serialize().find("depth_of_field=1\n") != std::string::npos, "serialize emits depth_of_field");
+        Check(gt2::shell::SharedVrKey("depth_of_field"), "depth_of_field survives the VR settings mirror");
         // The PC SETTINGS page keeps no effect rows (they live in the port menu); the preset row stays last
         gt2::shell::PcSettings pc;
         pc.graphics = GraphicsSettings::Modern(); // all three effects on
@@ -59,13 +66,14 @@ int main() {
         Check(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).index == 2, "flipping one graphics setting shows Custom");
         // The settings.txt writer / reader keeps the toggles across a save round trip.
         pc.graphics.distanceFade = false;
+        pc.graphics.depthOfField = true;
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt2-graphics-settings-checks";
         std::filesystem::create_directories(dir);
         const std::filesystem::path path = dir / "settings.txt";
         pc.Save(path.string());
         const gt2::shell::PcSettings loaded = gt2::shell::PcSettings::Load(path.string());
-        Check(!loaded.graphics.distanceFade && loaded.graphics.edgeSmoothing && loaded.graphics.bloom && !loaded.graphics.smoothTextures,
-              "settings.txt keeps the toggles");
+        Check(!loaded.graphics.distanceFade && loaded.graphics.edgeSmoothing && loaded.graphics.bloom && loaded.graphics.depthOfField &&
+              !loaded.graphics.smoothTextures, "settings.txt keeps the toggles");
         std::filesystem::remove_all(dir);
         std::cout << checks << " graphics settings checks passed\n";
         return 0;
