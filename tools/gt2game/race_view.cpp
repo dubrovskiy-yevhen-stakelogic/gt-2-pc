@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <fstream>
 #include <iomanip>
@@ -19,6 +20,7 @@
 #include <thread>
 
 #include "frame_interp.h"
+#include "ride_pose.h"
 #include "desktop_field_pacing.h"
 #include "wheel_race_trace.h"
 #include "wheel_shift_hint.h"
@@ -83,7 +85,7 @@ public:
         static const std::pair<int, uint32_t> kKeys[] = {
             {keys::kUp, pb::kUp}, {keys::kDown, pb::kDown}, {keys::kLeft, pb::kLeft}, {keys::kRight, pb::kRight}, {keys::kReturn, pb::kCross}, {keys::kSpace, pb::kCircle},
             {keys::kBack, pb::kTriangle}, {keys::kEscape, pb::kTriangle}, {keys::kDelete, pb::kSquare}, {'Q', pb::kL1}, {keys::kPageUp, pb::kL1}, {'W', pb::kR1},
-            {keys::kPageDown, pb::kR1}, {keys::kHome, pb::kStart}};
+            {keys::kPageDown, pb::kR1}, {keys::kHome, pb::kStart}, {keys::kTab, pb::kSelect}};
         gt2::MenuListPad pad;
         for (const auto& [key, bit] : kKeys) {
             if (window.Held(key)) pad.held |= bit;
@@ -182,9 +184,19 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     SceneRenderer& renderer = window.Renderer();
     const std::string& trackName = data.trackName;
     OnlineRace* online = config.online;
-    constexpr auto simulationMode = sim::SimulationMode::Gt2;
+    auto simulationMode = [&] {
+        if (config.sessionReplay) return config.sessionReplay->physics.at(0).mode;
+        if(online || config.replay || config.ghostReplay)return sim::SimulationMode::Gt2;
+        const char* requested=std::getenv("GT2_EXPERIMENTAL_PHYSICS");
+        if(!requested || !*requested)return sim::SimulationMode::Gt2;
+        const std::string mode(requested);
+        if(mode=="hybrid")return sim::SimulationMode::Hybrid;
+        if(mode=="gt4")return sim::SimulationMode::Gt4;
+        if(mode=="gt2")return sim::SimulationMode::Gt2;
+        throw std::invalid_argument("GT2_EXPERIMENTAL_PHYSICS must be gt2, gt4 or hybrid");
+    }();
     const size_t localCar = online ? online->LocalCar() : 0;
-    if (localCar >= carCount || (online && (flow || config.replay || config.ghostReplay || !config.replayOut.empty())))
+    if (localCar >= carCount || (online && (flow || config.sessionReplay || config.replay || config.ghostReplay || !config.replayOut.empty())))
         throw std::invalid_argument("invalid online race presentation configuration");
     const std::string carId = data.carIds.empty() ? std::string() : data.carIds[localCar];
     RaceViewResult result;
@@ -225,13 +237,20 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     sim::RaceSim& race = online ? online->Race() : offlineRace;
     if (!online) SetupRace(race, data, carCount, raceOptions);
     if (!online) AttachNativeRace(race,disc,vol,data,simulationMode);
+    bool nativeRaceUsed = race.HasExternalDynamics();
     // Replays (gt2formats/replay.h): player 1's input is recorded like the original's (0x80013EF0 -> 0x80013C90 ->
     // 0x800166CC) and the car is driven from the recorded frame; a replay (--replay, or P after the finish) runs the race
     // again from its start with a stream played back (the physics and the AI are deterministic).
     ReplayDriver replayDriver;
     replayDriver.pedalTable = PedalTable(disc);
     std::vector<uint8_t> replayStream = config.replay ? config.replay->stream : std::vector<uint8_t>{}; // what a replay plays
-    bool replaying = config.replay != nullptr || config.ghostReplay;
+    bool replaying = config.replay != nullptr || config.ghostReplay || config.sessionReplay;
+    std::vector<PhysicsChange> physics{{0, simulationMode}}, playback;
+    size_t nextChange = 1;
+    if (config.sessionReplay) {
+        replayStream = config.sessionReplay->stream;
+        playback = config.sessionReplay->physics;
+    } else if (replaying) playback = physics;
     auto startInput = [&] {
         if (online) return; // networking owns input and rollback; no legacy recorder callbacks
         if (config.ghostReplay) { // the sim reads the ring (RaceSim::Step, pad slot 2 with 0x800A951C)
@@ -283,7 +302,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
     }
     auto writeReplay = [&] { // --replay-out: the recorded race in the .gmr layout
-        if (config.replayOut.empty() || replaying || replayWritten || replayDriver.stream.Frames() == 0) return;
+        if (nativeRaceUsed || config.replayOut.empty() || replaying || replayWritten || replayDriver.stream.Frames() == 0) return;
         ReplayStream s = replayDriver.stream;
         s.End(false); // 0x800167D0: the last run flushed
         const ReplayFile file = BuildReplayFile(vol, data, race.CarCount(), raceOptions, s);
@@ -557,6 +576,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 highRate ? "at the display rate, interpolated" : "frame-locked to the fields (original)",
                 config.interpAlpha >= 0 ? " (fixed in-between state --interp-alpha)" : "");
     RenderSnapshot previous; // the render state before the last step (the interpolation's start)
+    RidePose ride;
+    auto displayedPose = [&](size_t i) {
+        return i == localCar ? ride.Body(race.Pose(i)) : race.Pose(i);
+    };
+    auto displayedGround = [&](size_t i) {
+        return i == localCar ? ride.Ground(race.VisualPose(i)) : race.VisualPose(i);
+    };
     FrameLog frameLog(config.frameLog);
 
     uint8_t ghostToggle = 1; // 0x800AF232 (game mode 6): 1 at the race start 0x8001584C, Select flips it (0x80015B64)
@@ -594,9 +620,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         resultsStarted.reset();
         vrBrakeReverse.Reset(); vrControlsHeld = 0;
         previous.valid = false;
+        ride.Reset();
         ghostToggle = 1;
         SetupRace(race, data, activeCars, activeOptions);
-        AttachNativeRace(race,disc,vol,data,simulationMode);
+        if (!replaying) physics.assign(1, PhysicsChange{0, simulationMode});
+        nextChange = 1;
+        AttachNativeRace(race, disc, vol, data, replaying ? playback.at(0).mode : simulationMode);
+        nativeRaceUsed = race.HasExternalDynamics();
         startInput();
         raceCamera.SetReplay(replaying || data.constants.flag800A951C != 0);
         raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
@@ -624,6 +654,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     const bool overlayMenus = panels && flow && (flow->licenceMenu || flow->eventMenu || flow->machineTest);
     // The last race of this visit (M+0x240 "a replay exists"): its stream (ended), results record and whether it was a Test Run.
     std::vector<uint8_t> lastStream;
+    std::vector<PhysicsChange> lastPhysics;
+    bool lastNative = false;
     sim::PlayerResults lastResults{};
     bool lastTestRun = false;
     bool menuCar = false;       // M+0x241: the event menu draws the car
@@ -700,6 +732,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         recorded.End(false); // 0x800167D0: the last run flushed
         writeReplay();
         lastStream = recorded.Bytes();
+        lastPhysics = physics;
+        lastNative = nativeRaceUsed;
         lastResults = race.Shell().State().results[0];
         lastTestRun = testRun;
         lastManual = activeOptions.manual;
@@ -709,6 +743,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         activeOptions.manual = lastManual; // race slot 0 + 0x8F of that race
         if (!data.transmissions.empty() && manualChoice) data.transmissions[0] = uint8_t(lastManual ? 1 : 0);
         replayStream = lastStream;
+        playback = lastPhysics;
         replaying = true;
         replayEndLogged = false;
         afterReplay = after;
@@ -799,12 +834,15 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     gt2::vr::View rigView;
     bool stereoActive = false;
     // The original camera of a frame as the rig needs it: its world frame and its clip matrix at the eye's aspect.
-    auto rawWheelModels = [&](size_t i,int slot,double alpha) {
+    std::array<sim::WheelVisual, 4> fittedWheels{};
+    auto wheelState = [&](size_t i) {
+        return i == localCar && ride.Active() ? fittedWheels : race.Wheels(i);
+    };
+    auto rawWheelModels = [&](size_t i,int slot,double alpha,const std::array<sim::WheelVisual,4>& now) {
         const bool interp=alpha>=0 && previous.valid && previous.poses.size()==race.CarCount();
         const float at=float(std::clamp(alpha,0.0,1.0));
             std::array<std::array<float, 16>, 4> out{};
             const sim::CarBody& body = race.CarAt(i).body;
-            const std::array<sim::WheelVisual, 4> now = race.Wheels(i);
             const bool blend = interp && i < previous.wheels.size() && !PoseJump(previous.poses[i], race.Pose(i));
             for (size_t w = 0; w < 4; w++) {
                 sim::WheelVisual v = now[w];
@@ -827,10 +865,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     auto carRenderPose = [&](size_t i,int slot,double alpha,float* model) {
         const bool interp=alpha>=0 && previous.valid && previous.poses.size()==race.CarCount();
         const float at=float(std::clamp(alpha,0.0,1.0));
-        if(interp && !PoseJump(previous.poses[i],race.Pose(i)))InterpolatedModelMatrix(previous.poses[i],race.Pose(i),at,model);
-        else ModelMatrix(race.Pose(i),model);
-        auto wheels=rawWheelModels(i,slot,alpha);
-        FitRaceCarRoadContact(assets,slot,race.Course(),uint16_t(race.CarAt(i).body.chunkIndex),model,wheels);
+        const auto pose = displayedPose(i);
+        if (interp && !PoseJump(previous.poses[i], pose)) InterpolatedModelMatrix(previous.poses[i], pose, at, model);
+        else ModelMatrix(pose, model);
+        auto wheels=rawWheelModels(i,slot,alpha,wheelState(i));
+        if (i != localCar || !ride.Active())
+            FitRaceCarRoadContact(assets,slot,race.Course(),uint16_t(race.CarAt(i).body.chunkIndex),model,wheels,&race.CarAt(i).body);
         return wheels;
     };
     // The hood (camera position 3, PC extension) is car-attached like the driver camera; its eye is placed on the
@@ -844,7 +884,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         gt2::vr::Camera rc;
         const bool interp = alpha >= 0 && previous.valid && previous.poses.size() == race.CarCount();
         const float at = float(std::clamp(alpha, 0.0, 1.0));
-        const camera::RaceCamera& cam = raceCamera.Camera();
+        const camera::RaceCamera& cam = ride.View(raceCamera.Camera());
         const bool cameraInterp = interp && !CameraCut(previous.camera, cam);
         camera::CameraProjection p = cameraInterp ? InterpolatedProjection(previous.camera, cam, at) : camera::ProjectionOf(cam);
         const auto& fit = assets.SlotCockpitFit(carSlot);
@@ -879,6 +919,30 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         stereoActive = window.BeginStereoScene(rigCameraAt(alpha), rigView);
         return stereoActive;
     };
+    SetRacePhysicsContext([&] {
+        const char* player=race.UsesExternalDynamics(localCar)?"GT4":"GT2";
+        const char* tag = simulationMode == sim::SimulationMode::Gt2 ? "" : " (experimental)";
+        return std::string("Physics: ") + sim::SimulationModeLabel(simulationMode) + tag + " / player: " + player;
+    }, [&](int direction) -> std::string {
+        if(online || replaying || config.ghostReplay)
+            return "Physics switching is available in offline driving only.";
+        const auto next=sim::ParseSimulationMode((int(simulationMode)+(direction<0?2:1))%3);
+        try {
+            AttachNativeRace(race,disc,vol,data,next,true);
+            physics.push_back({steps, next});
+            simulationMode=next;
+            nativeRaceUsed |= race.HasExternalDynamics();
+            previous.valid=false;
+            ride.Reset();
+            std::printf("physics: live switch to %s; player %s\n",sim::SimulationModeLabel(next),race.UsesExternalDynamics(localCar)?"GT4":"GT2");
+            if(next==sim::SimulationMode::Hybrid && !race.UsesExternalDynamics(localCar))
+                return "Player remains GT2 in Hybrid: select GT4 mode or use an active GT4 car replacement.";
+            return "Applied to this race. Position and speed retained.";
+        } catch(const std::exception& e) {
+            return std::string("Physics unchanged: ")+e.what();
+        }
+    });
+    struct ClearRacePhysics { ~ClearRacePhysics(){SetRacePhysicsContext({},{});} } clearRacePhysics;
     SetOverlayCockpitCar(data.modCar ? data.mod.modelId : carId, vol.IsExpansionAsset("carobj/"+(data.modCar ? data.mod.modelId : carId)+".cdo"));
     struct ClearCockpitCar { ~ClearCockpitCar(){SetOverlayCockpitCar({});} } clearCockpitCar;
     for (int frame = 1;; frame++) {
@@ -901,6 +965,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             if (!online->Active()) window.Input().StopFeedback();
             if (online->Status().nextTick != before) {
                 previous.valid = false;
+                ride.Reset();
                 raceCamera.Update(race, {});
             }
             for (const auto& event : online->TakeEvents()) {
@@ -999,7 +1064,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             resetRace();
             phase = Phase::kRacing;
             std::printf("race: start (%s, %s)\n", flow->title.c_str(),
-                        flow->mapDemo ? "the map's Demo race" : "from the licence menu's selector");
+                        flow->mapDemo ? "the map's Demo race" : overlayMenus ? "from the licence menu's selector" : "without a pre-race menu");
         }
         if (phase == Phase::kPreRace && overlayMenus) { // the view manager's update (0x800474F4) with the pad block
             gt2::MenuListPad pad = menuPad.Read(window);
@@ -1037,7 +1102,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     manualChoice = t != 0;
                     std::printf("race: transmission %s (race slot 0 + 0x8F = %d, career + 0x7C8E)\n", t ? "MT" : "AT", t);
                 }
-                if (code == -2) { // SAVE REPLAY (view 0x8005B51C) with this race's replay; it slides the menu out and back in
+                if (code == -2 && !lastNative) { // SAVE REPLAY (view 0x8005B51C) with this race's replay; it slides the menu out and back in
                     const size_t cars = lastTestRun ? size_t(1) : carCount;
                     RaceOptions o = raceOptions;
                     o.manual = lastManual; // race slot 0 + 0x8F of that race
@@ -1184,7 +1249,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                         ended.playerDirt = uint16_t(int32_t(race.CarAt(localCar).body.dirtiness << 12) / 600000);
                         flow->raceEnded(ended);
                     }
-                    if (gt2::pc::skipRaceReplays) { // ours: the menu without the replay (the state of its end)
+                    if (gt2::pc::skipRaceReplays || lastStream.empty()) { // ours: the menu without the replay (the state of its end)
                         std::printf("race: exit from the pause menu (no result): the menu\n");
                         selectRace(lastTestRun);
                         resetRace();
@@ -1205,6 +1270,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 ReplayStream recorded = replayDriver.stream;
                 recorded.End(false);
                 writeReplay();
+                playback = physics;
                 replayStream = recorded.Bytes();
                 replaying = true;
                 replayEndLogged = false;
@@ -1268,6 +1334,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 ReplayStream recorded = replayDriver.stream;
                 recorded.End(false); // 0x800167D0: the last run flushed
                 writeReplay();
+                playback = physics;
                 replayStream = recorded.Bytes();
                 replaying = true;
                 replayEndLogged = false;
@@ -1302,7 +1369,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         if (replaying && replayOver()) { // the stream ran out (0x800A8D68): the replay is over
             if (!replayEndLogged) std::printf("replay: end of the stream after %d steps\n", steps);
             replayEndLogged = true;
-            if (config.replayEndLeaves && (config.replay || config.ghostReplay)) { // the title's replay theater: back to the theater
+            if (config.replayEndLeaves && (config.replay || config.ghostReplay || config.sessionReplay)) { // the title's replay theater: back to the theater
                 result.exit = RaceExit::kFinished;
                 result.steps = steps;
                 exitFade = config.exitFade; // the same exit fade as after Start (title_attract.h)
@@ -1368,6 +1435,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     gt2::vr::ApplyControlBindings(merged,padLogicalHeld,window.Pad(),bindings);
                     logicalPressed = padLogicalHeld & ~vrControlsHeld;
                     vrControlsHeld = padLogicalHeld;
+                    if (OverlayRightStickPedals()) gt2::vr::ApplyRightStickPedals(merged, window.Pad());
                     vrBrakeReverse.Apply(merged,race.CarAt(localCar).body.forwardSpeed / 4096.f,!activeOptions.manual && bindings.brakeReverse);
                 }
                 if (!replaying && (!VrMode() || window.SeparateVrInput())) {
@@ -1383,6 +1451,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                         if (keyboardPad.buttons & kPadThrottle) merged.analog &= ~4u;
                         if (keyboardPad.buttons & kPadBrake) merged.analog &= ~8u;
                     }
+                    if (OverlayRightStickPedals()) gt2::vr::ApplyRightStickPedals(merged, window.RacePad());
                     if (window.SeparateVrInput()) {
                         const auto& raw=window.VrPad();
                         LogicalPad touch;
@@ -1440,10 +1509,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             if (interpolating) { // what the renderer reads of the state before this step (copies; frame_interp.h)
                 previous.valid = true;
                 previous.poses.resize(race.CarCount());
-                for (size_t i = 0; i < race.CarCount(); i++) previous.poses[i] = race.Pose(i);
+                for (size_t i = 0; i < race.CarCount(); i++) previous.poses[i] = displayedPose(i);
                 previous.groundPoses.resize(race.CarCount());
-                for (size_t i = 0; i < race.CarCount(); i++) previous.groundPoses[i] = race.VisualPose(i);
-                previous.camera = raceCamera.Camera();
+                for (size_t i = 0; i < race.CarCount(); i++) previous.groundPoses[i] = displayedGround(i);
+                previous.camera = ride.View(raceCamera.Camera());
                 previous.smoke = smoke;
                 const sim::CarBody& b = race.CarAt(localCar).body;
                 previous.rpm = b.engineRpm;
@@ -1455,7 +1524,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 previous.steerInput = b.steerInput;
                 previous.clock = race.RaceClock();
                 previous.wheels.resize(race.CarCount());
-                for (size_t i = 0; i < race.CarCount(); i++) previous.wheels[i] = race.Wheels(i);
+                for (size_t i = 0; i < race.CarCount(); i++) previous.wheels[i] = wheelState(i);
             }
             if (particles) smoke.Update(); // 0x80016978 from BeginFrame, before the physics of the frame
             const uint32_t buttons[2] = {enterPressedForShell, enterPressedForShell};
@@ -1468,7 +1537,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 }
                 online->Predict(pads[localCar]);
             }
-            else race.Step(pads.data(), buttons);
+            else {
+                while (replaying && nextChange < playback.size() && playback[nextChange].step == steps) {
+                    AttachNativeRace(race, disc, vol, data, playback[nextChange++].mode, true);
+                    nativeRaceUsed |= race.HasExternalDynamics();
+                }
+                race.Step(pads.data(), buttons);
+            }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(localCar), race.CarAt(localCar).body.gear, !replaying && phase == Phase::kRacing);
             {
                 const auto& b = race.CarAt(localCar).body;
@@ -1485,6 +1560,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                         raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
                         RememberRaceView(selectedView);
                         previous.valid = false;
+                        ride.Reset();
                         std::printf("camera: selected view %d\n", selectedView);
                     } else cameraPad.pressed |= camera::kButtonView;
                     cameraPad.replayPressed |= 0x800; // replays: the replay camera mode
@@ -1493,6 +1569,27 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 replayButtons = 0;
                 if (config.lookBack || window.KeyHeld(kb[input::KeyboardAction::kLookBack]) || (padLogicalHeld & camera::kButtonLookBack) || (!replaying && window.Input().Wheel().Current().held[input::wheel::LookBack])) cameraPad.held |= camera::kButtonLookBack;
                 raceCamera.Update(race, cameraPad);
+                const auto& live = raceCamera.Camera();
+                if (config.oldCamera || replaying || data.constants.flag800A951C || race.HoldFrames() ||
+                    live.external || live.target != localCar)
+                    ride.Reset();
+                else {
+                    const auto& body = race.CarAt(localCar).body;
+                    fittedWheels = race.Wheels(localCar);
+                    auto wheels = rawWheelModels(localCar, carSlot, -1, fittedWheels);
+                    float model[16];
+                    const auto rawPose = race.Pose(localCar);
+                    ride.Step(rawPose, live, (body.contactFlags & 3) != 0, [&](sim::CarPose& fitted) {
+                        ModelMatrix(fitted, model);
+                        FitRaceCarRoadContact(assets, carSlot, race.Course(), uint16_t(body.chunkIndex), model, wheels, &body);
+                        for (int k = 0; k < 3; ++k)
+                            fitted.worldPosition[k] = int32_t(std::lround(model[12+k] * 65536.0));
+                    });
+                    // Keep tyre contacts fixed as the suspension rebounds above the stop.
+                    const float dy = model[5] > .5f ? (model[13] - ride.Body(rawPose).worldPosition[1] / 65536.f) / model[5] : 0.f;
+                    for (size_t w = 0; w < wheels.size(); ++w)
+                        fittedWheels[w].verticalOffset = int16_t(std::clamp(std::lround((wheels[w][13] + dy) * 4096.f), -32768L, 32767L));
+                }
                 cameraPressed = false;
                 // game mode 6 replays: the lap step the controls wrote (car + 0x21), read by 0x80013EF0 at the next tick
                 if (const int8_t step = raceCamera.TakeLapStep(0); step != 0 && data.shell.ghost) data.shell.ghost->replayLapStep = step;
@@ -1561,10 +1658,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 }
                 if (overlayMenus) { // 0x80017964: flag 0x800A8D68 < 2 -> M+0x240 / + 0x241 = 1, the replay at once (state 11 -> 12)
                     keepRace();
-                    result.recordedStream = lastStream;
+                    if (lastNative) result.sessionReplay = {lastStream, lastPhysics};
+                    else result.recordedStream = lastStream;
                     result.playerDirt = uint16_t(int32_t(race.CarAt(localCar).body.dirtiness << 12) / 600000); // 0x800131AC -> 0x801DE8B8
                     if (flow->raceEnded) flow->raceEnded(result);                                        // 0x80017964
-                    const bool skipReplay = gt2::pc::skipRaceReplays; // ours: the menu / post-race views without the replay
+                    const bool skipReplay = gt2::pc::skipRaceReplays || lastStream.empty(); // ours: the menu / post-race views without the replay
                     if (flow->licenceMenu || flow->machineTest) { // the machine test: 0x80017200 after the replay (M + 0x5D1)
                         if (skipReplay) {
                             // 0x8001736C -> 0x8004E104 applied at once: the record / NEW RECORD, then the menu (as state 13 -> 6)
@@ -1639,7 +1737,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         };
         auto shadowClip = [&](size_t i, int slot, const float* viewProjection) {
             float ground[16];
-            const auto pose = race.VisualPose(i);
+            const auto pose = displayedGround(i);
             if (interp && i < previous.groundPoses.size() && !PoseJump(previous.groundPoses[i], pose))
                 InterpolatedModelMatrix(previous.groundPoses[i], pose, at, ground);
             else ModelMatrix(pose, ground);
@@ -1658,7 +1756,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         // Camera: the original's race camera (game/camera), as updated after the last step; --old-camera: gt2game's
         // former chase / bonnet / high camera from the physics pose (debugging only).
         const sim::CarPose pose = race.Pose(localCar);
-        const camera::RaceCamera& camLive = raceCamera.Camera();
+        const camera::RaceCamera& camLive = ride.View(raceCamera.Camera());
         // A stopped car still has a display-rate chase camera settling by subpixels, which makes one-texel painted
         // lines crawl. Hold the camera exactly while the car is stationary; head tracking and replay cameras are
         // unaffected.
@@ -1827,7 +1925,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     file << '\n';
                     file.close();
                     std::printf("F7 camera saved: %s\n", dir.string().c_str());
-                    if (simulationMode==sim::SimulationMode::Gt2 && !replaying && replayDriver.stream.Frames() > 0) {
+                    if (!nativeRaceUsed && !replaying && replayDriver.stream.Frames() > 0) {
                         ReplayStream recorded = replayDriver.stream;
                         recorded.End(false);
                         const auto replay = BuildReplayFile(vol, data, race.CarCount(), activeOptions, recorded);
@@ -1836,6 +1934,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     }
                 } catch (const std::exception& e) { std::fprintf(stderr, "F7 capture: %s\n", e.what()); }
             }
+            assets.SetCoursePreparation(graphics.staticCourseCache);
+            assets.SetCourseBatching(graphics.staticCourseCache);
             assets.AppendTrackItems(items, blended, vp, view);
         }
         AppendCourseObjects(assets, items, vp, courseObjects); // a mod course's glTF objects (mod_scene.h)
@@ -2380,6 +2480,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
     }
     result.steps = std::max(result.steps, steps);
+    if (flow && flow->callerHandlesResults && nativeRaceUsed && !replaying && replayDriver.stream.Frames()) {
+        ReplayStream recorded = replayDriver.stream;
+        recorded.End(false);
+        result.sessionReplay = {recorded.Bytes(), physics};
+    }
     writeReplay(); // --replay-out when the race was left before the recorder's end
     if (exitFade && !shownItems.empty()) PlayTitleExitFade(window, shownItems, shownScene); // the scene's resources still alive
     window.SetDrivingActive(false);

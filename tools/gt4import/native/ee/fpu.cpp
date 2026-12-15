@@ -1,4 +1,5 @@
 #include "ee/fpu.h"
+#include <bit>
 
 namespace gt4::ee {
 
@@ -20,9 +21,7 @@ Unpacked Unpack(uint32_t x) {
 }
 
 int BitLength(uint64_t v) {
-    int n = 0;
-    while (v) { ++n; v >>= 1; }
-    return n;
+    return int(std::bit_width(v));
 }
 
 enum class Round { Zero, HalfUp, NearestEven };

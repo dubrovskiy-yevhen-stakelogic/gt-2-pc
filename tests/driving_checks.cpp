@@ -4,6 +4,7 @@
 #include "vr_input_merge_checks.h"
 #include "platform/xr/vr_controls.h"
 #include "gt2formats/replay.h"
+#include "game/shell/shared_vr_settings.h"
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -12,6 +13,29 @@ static int checks=0;
 void Check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);++checks;}
 int main(){try{
     VrInputMergeChecks(Check);
+    Check(gt2::shell::VrPreferences("pc_right_stick_pedals=1\nunlock_cars=1\n")=="pc_right_stick_pedals=1\n","right stick option is shared between discs");
+    {
+        gt2::input::Ps1PadFrame raw; raw.type=gt2::input::kTypeAnalog;
+        for(int y=0;y<256;++y){
+            raw.analog[1]=uint8_t(y); gt2::LogicalPad pad;
+            ApplyRightStickPedals(pad,raw);
+            Check(!(pad.throttle && pad.brake),"stick cannot request both pedals");
+            Check(pad.throttle<=255 && pad.brake<=255,"stick pedal bounds");
+            if(y>=116 && y<=140) Check(!pad.throttle && !pad.brake,"stick centre deadzone");
+            if(y==0) Check(pad.throttle==255 && !pad.brake,"full up is full throttle");
+            if(y==255) Check(pad.brake==255 && !pad.throttle,"full down is full brake");
+            if(y==64 || y==192) Check(pad.throttle+pad.brake>100 && pad.throttle+pad.brake<140,"partial stick remains analog");
+        }
+        raw.analog[1]=64; gt2::LogicalPad pad;pad.buttons=gt2::kPadThrottle;
+        ApplyRightStickPedals(pad,raw);Check(pad.throttle==255,"stick preserves keyboard throttle");
+        pad={};pad.analog=4;pad.throttle=230;ApplyRightStickPedals(pad,raw);
+        Check(pad.throttle==230,"stick preserves stronger trigger");
+        for(auto type:{gt2::input::kTypeNone,gt2::input::kTypeDigital,gt2::input::kTypeNegcon}){
+            raw.type=type;raw.analog[1]=0;pad={};ApplyRightStickPedals(pad,raw);
+            Check(!pad.throttle && !pad.brake && !pad.buttons,"non-stick device unaffected");
+        }
+    }
+
     {
         using namespace gt2::input::ps1;
         Check(gt2game::CockpitFilterPressed(kL3,kL3),"desktop L3 must filter garage");

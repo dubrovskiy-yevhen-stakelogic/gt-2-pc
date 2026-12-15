@@ -13,7 +13,10 @@ For the precompiled release, follow [PLAYER-INSTALL.md](PLAYER-INSTALL.md). Ever
 | Left trigger | Brake; reverse after stopping with automatic transmission |
 | A / B in menus | Confirm / back |
 | X / A while driving | Shift down / up |
-| Y | Change camera |
+| Hold left Grip, then press Y in Change Parts | L1 opens Part Settings |
+| Y with left Grip released in Part Settings | R1 returns to Change Parts |
+| Left stick click in game menus | Select |
+| Y while driving | Change camera |
 | Right stick click | Handbrake |
 | B / left stick click while driving | Reverse / look back |
 | A / B during a movie | Skip |

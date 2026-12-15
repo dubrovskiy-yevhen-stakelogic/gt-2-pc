@@ -97,12 +97,15 @@ public:
     Tick NextTick() const { return tick_; }
     static constexpr Tick kFutureWindow = 120;
     static constexpr Tick kHoldTicks = 6;
+    static constexpr Tick kMaxLateTicks = 15; // half a second at 30 Hz
 private:
     struct Pending { Tick tick = 0; sim::PadRecord input{}; bool occupied = false; };
     Roster roster_{};
     size_t cars_ = 0;
     Tick tick_ = 0;
     std::array<std::array<Pending, kFutureWindow>, kSlots> pending_{};
+    std::array<Pending, kSlots> late_{};
+    std::array<Tick, kSlots> nextSource_{};
     Inputs last_{};
     std::array<Tick, kSlots> age_{};
 };

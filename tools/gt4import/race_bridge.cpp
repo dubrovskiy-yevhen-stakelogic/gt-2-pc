@@ -1,6 +1,10 @@
 #include "race_bridge.h"
+#include "gt2_course_surface.h"
+#include "gt2_vehicle_parameters.h"
 #include "game/race/dynamics.h"
 #include "game/physics/motion.h"
+#include "game/sim/drivetrain.h"
+#include "game/sim/fixed.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -19,29 +23,54 @@ float Read(const game::physics::GuestRam& g,uint32_t p){return std::bit_cast<flo
 void Write(const game::physics::GuestRam& g,uint32_t p,float f){if(!std::isfinite(f))throw std::runtime_error("Nonfinite host car state");g.SetU32(p,std::bit_cast<uint32_t>(f));}
 float Pedal(uint16_t value,bool analog){return analog?std::clamp(float(value)/4096.f,0.f,1.f):float(value!=0);}
 }
-RaceBridge::RaceBridge(const std::filesystem::path& data,const std::string& course,gt2::sim::RaceSim& race,std::span<const std::string> labels):arena_(data){
+RaceBridge::RaceBridge(const std::filesystem::path& data,const std::string& course,gt2::sim::RaceSim& race,std::span<const std::string> labels,bool hostCourse,bool preserveMotion,std::span<const gt2::sim::CarParams> hostParams):arena_(data),hostCourse_(hostCourse){
+    if(race.StepRate()!=30 && race.StepRate()!=60)throw std::runtime_error("Unsupported host physics frequency");
+    nativeSteps_=60/unsigned(race.StepRate());
     if(labels.size()!=race.CarCount())throw std::runtime_error("GT4 adapter needs one identity per race entry");
     const auto first=std::find_if(labels.begin(),labels.end(),[](const auto& s){return !s.empty();});
     if(first==labels.end())throw std::runtime_error("GT4 adapter has no native cars");
-    arena_.LoadCourse(course);owned_.reserve(labels.size());
+    if(hostCourse_)arena_.LoadHostCourse(BuildGt2Runway(race.Course().Surface(),race.Course().Extras().courseLength/65536.f),race.DirtCourse());
+    else arena_.LoadCourse(course);
+    owned_.reserve(labels.size());hostInputs_.resize(labels.size());
     for(size_t i=0;i<labels.size();++i){
         const auto& b=race.CarAt(i).body;const bool own=!labels[i].empty();owned_.push_back(own);
-        arena_.Add(own?labels[i]:*first,own && b.controlClass!=0);
+        const auto& label=own?labels[i]:*first;
+        if(label=="@gt2" && own){
+            if(i>=hostParams.size())throw std::runtime_error("Missing host car parameters");
+            arena_.Add("r32_skyline_gtr_v_93",!hostCourse_ && b.controlClass!=0,[&](uint8_t* target){BuildGt2VehicleParameters(target,hostParams[i],b);});
+        } else arena_.Add(label=="@gt2"?"r32_skyline_gtr_v_93":label,!hostCourse_ && own && b.controlClass!=0);
         arena_.Place(i,b.position[0]/4096.f,b.position[2]/4096.f,-b.position[1]/4096.f,b.heading/Angle);
         // Host grid coordinates already identify the car origin; compensate the
         // original setup's grid nose adjustment without running its reset again.
         Observe(i,b,!own);
+        if(own && preserveMotion){
+            const auto g=arena_.Guest();const auto car=arena_.Vehicles()[i].car;
+            Write(g,car+0x66c,b.pitch/Angle);Write(g,car+0x670,b.roll/Angle);
+            Write(g,car+0x680,b.yawRate/(Angle*128.f));
+            Write(g,car+0x56c,b.steerAngle/Angle);
+            Write(g,car+0x58c,b.throttle/4096.f);Write(g,car+0x590,b.brake/4096.f);
+            Write(g,car+0x594,b.handbrake/4096.f);
+            g.SetU16(car+0x5fe,uint16_t(b.engineRpm));
+            Write(g,car+0x600,b.engineRpm*6.2831853071795864769f/60.f);
+            g.SetU8(car+0x624,b.gear);
+            for(unsigned w=0;w<4;++w){
+                const auto wheel=car+0x164+0xec*w;
+                Write(g,wheel,b.wheels[w].steerAngle/Angle);
+                Write(g,wheel+0x20,b.wheels[w].rimSpeed/4096.f);
+                Write(g,wheel+0x24,b.wheels[w].rotation/Angle);
+            }
+        }
     }
 }
-void RaceBridge::Observe(size_t slot,const gt2::sim::CarBody& b,bool dimensions){
+void RaceBridge::Observe(size_t slot,const gt2::sim::CarBody& b,bool dimensions,bool visual){
     const auto g=arena_.Guest();const auto car=arena_.Vehicles()[slot].car;
     for(unsigned k=0;k<3;++k){
         Write(g,car+0x104+4*k,b.position[k]/4096.f);
-        Write(g,car+0x134+4*k,b.visualPosition[k]/4096.f);
+        if(visual)Write(g,car+0x134+4*k,b.visualPosition[k]/4096.f);
         Write(g,car+0x648+4*k,b.velocity[k]/4096.f);
         for(unsigned row=0;row<3;++row){
             Write(g,car+0x110+12*row+4*k,b.basis[row][k]/4096.f);
-            Write(g,car+0x140+12*row+4*k,b.visualBasis[row][k]/4096.f);
+            if(visual)Write(g,car+0x140+12*row+4*k,b.visualBasis[row][k]/4096.f);
         }
     }
     Write(g,car+0x674,b.heading/Angle);Write(g,car+0x640,b.forwardSpeed/4096.f);
@@ -75,37 +104,107 @@ void RaceBridge::Publish(size_t slot,gt2::sim::CarBody& b,bool pose){
     b.handbrake=int16_t(std::clamp(Fixed(Read(g,car+0x594)),0,4096));
     b.steerAngle=AngleOf(Read(g,car+0x56c));b.steerInput=int8_t(g.U8(car+0x564));
     b.yawRate=int32_t(std::lround(Read(g,car+0x680)*Angle*128.f));
-    if(pose){b.heading=AngleOf(Read(g,car+0x674));b.pitch=AngleOf(Read(g,car+0x66c));b.roll=AngleOf(Read(g,car+0x670));}
+    if(pose){
+        b.heading=AngleOf(Read(g,car+0x674));b.pitch=AngleOf(Read(g,car+0x66c));b.roll=AngleOf(Read(g,car+0x670));
+        for(unsigned i=0;i<4;++i){
+            const auto wheel=car+0x164+0xec*i;
+            b.wheels[i].steerAngle=AngleOf(Read(g,wheel));
+            b.wheels[i].rotation=uint16_t(AngleOf(Read(g,wheel+0x24)))&4095u;
+            b.wheels[i].rimSpeed=Fixed(Read(g,wheel+0x20));
+            const uint32_t spec=g.U32(car+16),entry=0x620478+84*g.U8(spec+0x30);
+            const auto axle=g.U8(entry+20+i);
+            // PhysWheelBaseOffset and PhysWheelSuspensionLengths express the
+            // wheel centre relative to the body using this rest-length offset.
+            const float offset=Read(g,spec+792+88*axle)-Read(g,wheel+148)
+                +Read(g,spec+708+4*axle)-Read(g,spec+732+4*axle);
+            b.wheels[i].travel=int16_t(std::clamp(gt2::sim::AxleSuspensionOf(b,i/2).rideReference-Fixed(offset),-32768,32767));
+            b.wheels[i].travelVelocity=int16_t(std::clamp(Fixed(Read(g,wheel+152)),-32768,32767));
+        }
+    }
+}
+void RaceBridge::HostDriverInput(size_t slot,const gt2::sim::CarBody& body,const gt2::sim::GearRequest& request){
+    auto& input=hostInputs_.at(slot);
+    input.steer=body.steerLock?std::clamp(float(body.steerAngle)/body.steerLock,-1.f,1.f):0.f;
+    input.throttle=std::clamp(body.throttle/4096.f,0.f,1.f);
+    input.brake=std::clamp(body.brake/4096.f,0.f,1.f);
+    input.handbrake=std::clamp(body.handbrake/4096.f,0.f,1.f);
+    input.reverse=request.reverse!=0;
 }
 void RaceBridge::Advance(std::span<gt2::sim::Car> cars,const gt2::sim::PadRecord* pads,bool held,int32_t (*deltas)[4]){
     if(cars.size()!=owned_.size())throw std::runtime_error("GT4 race size changed without rebuilding adapter");
     for(size_t i=0;i<cars.size();++i)if(!owned_[i])Observe(i,cars[i].body,true);
-    if(!held)for(unsigned tick=0;tick<2;++tick){
+    if(held){
+        const auto g=arena_.Guest();
+        for(size_t i=0;i<cars.size();++i)if(owned_[i]){
+            const auto& b=cars[i].body;
+            const auto car=arena_.Vehicles()[i].car;
+            g.SetU16(car+0x5fe,uint16_t(b.engineRpm));
+            Write(g,car+0x600,b.engineRpm*6.2831853071795864769f/60.f);
+            Write(g,car+0x58c,b.throttle/4096.f);
+            std::fill_n(deltas[i],4,0);
+        }
+        return;
+    }
+    // GT2 integrates the previous contact push once per host step. Native cars
+    // replace that velocity update, so feed the same impulse into their solver.
+    const auto g=arena_.Guest();
+    for(size_t i=0;i<cars.size();++i)if(owned_[i]){
+        const auto& b=cars[i].body;
+        if(!b.pushForce[0] && !b.pushForce[1])continue;
+        const auto car=arena_.Vehicles()[i].car;
+        for(unsigned k=0;k<2;++k){
+            const auto dv=gt2::sim::Mul16Wide(gt2::sim::Mul12Wide(b.pushForce[k],b.inverseMass),b.stepTime);
+            Write(g,car+0x648+4*k,Read(g,car+0x648+4*k)+dv/4096.f);
+        }
+        const uint32_t spec=g.U32(car+16),entry=0x620478+84*g.U8(spec+0x30);
+        game::PhysBodyVelocity(g.At(car),g.At(spec),g.At(entry),g.At(0x6205c8),g.U32(0x620784),g.U32(0x620788));
+    }
+    for(unsigned tick=0;tick<nativeSteps_;++tick){
         arena_.UpdateAwareness();
         for(size_t i=0;i<cars.size();++i)if(owned_[i]){
-            const auto& p=pads[i];
+            const gt2::sim::PadRecord p=pads?pads[i]:gt2::sim::PadRecord{};
             const float steer=p.flags&1?std::clamp(p.steer/4096.f,-1.f,1.f):p.steer>0?1.f:p.steer<0?-1.f:0.f;
             VehicleArena::Controls controls;
             controls.steer=steer;controls.throttle=Pedal(p.throttle,(p.flags&2)!=0);controls.brake=Pedal(p.brake,(p.flags&4)!=0);
             controls.handbrake=float(p.handbrake!=0);controls.reverse=p.reverse!=0;controls.manual=cars[i].body.transmissionMode==1;
             controls.autopilot=cars[i].body.controlClass==0 && cars[i].body.raceState!=0 && cars[i].body.penaltyFrames==0;
-            controls.shift=tick==0?p.shift:0;arena_.Step(i,controls);
+            controls.shift=tick==0?p.shift:0;
+            // GT4's DualShock 2 mapper (0x004386f0 / 0x0043bbc0) reports the stick as
+            // mode 2 and the pressure D-pad as mode 3. GT2 already applied the same
+            // stick deadzone (DualShockAxis), so the stick value passes through linearly.
+            controls.inputMode=(p.flags&gt2::sim::kWheelPad)?6:(p.flags&1)?2:3;
+            if(hostCourse_ && (cars[i].body.controlClass!=0 || controls.autopilot))controls=hostInputs_[i];
+            arena_.Step(i,controls);
         }
     }
-    const auto g=arena_.Guest();
     for(size_t i=0;i<cars.size();++i)if(owned_[i]){
         auto& b=cars[i].body;const auto car=arena_.Vehicles()[i].car;
-        for(unsigned k=0;k<3;++k)deltas[i][k]=held?0:Fixed(Read(g,car+0x104+4*k))-b.position[k];
+        for(unsigned k=0;k<3;++k)deltas[i][k]=Fixed(Read(g,car+0x104+4*k))-b.position[k];
         const int heading=AngleOf(Read(g,car+0x674));
-        deltas[i][3]=held?0:((heading-int(b.heading)+2048)&4095)-2048;
+        deltas[i][3]=((heading-int(b.heading)+2048)&4095)-2048;
         Publish(i,b,false);
+        // GT2's engine sound and exhaust effects read the load, turbo spool, blow-off
+        // and flame state of its drivetrain step, which is discarded for native cars.
+        // Advance that state from the native throttle and engine speed.
+        gt2::sim::EngineTorqueStep(b,b.throttle,b.stepTime);
+    }
+}
+void RaceBridge::AfterMovement(std::span<gt2::sim::Car> cars,bool held){
+    for(size_t i=0;i<cars.size();++i)if(owned_[i]){
+        auto& b=cars[i].body;
+        if(!held && b.contactFlags){
+            Observe(i,b,false,false);
+            // GT2 contacts change world velocity without rebuilding body speed.
+            // Refresh it before GT4's parked-car logic can discard the impulse.
+            const auto g=arena_.Guest();const auto car=arena_.Vehicles()[i].car;
+            const uint32_t spec=g.U32(car+16),entry=0x620478+84*g.U8(spec+0x30);
+            game::PhysBodyVelocity(g.At(car),g.At(spec),g.At(entry),g.At(0x6205c8),g.U32(0x620784),g.U32(0x620788));
+            game::PhysChassisAttitude(g.At(car),g.At(spec),g.At(entry));
+        }
     }
 }
 void RaceBridge::AfterContacts(std::span<gt2::sim::Car> cars,bool held){
-    for(size_t i=0;i<cars.size();++i)if(owned_[i]){
-        auto& b=cars[i].body;
-        if(!held && b.contactFlags)Observe(i,b,false);
-        Publish(i,b,true);
-    }
+    if(held)return;
+    for(size_t i=0;i<cars.size();++i)if(owned_[i])Publish(i,cars[i].body,true);
 }
 }

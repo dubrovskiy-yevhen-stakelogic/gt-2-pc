@@ -109,6 +109,7 @@ def extract_gt4(iso, vol, profiles, needed_codes=None):
                 raise ValueError('Unverified GT4 CORE image')
             decoded = unpack(core)
             vol.mkdir(parents=True, exist_ok=True)
+            (vol/'CORE.GT4').write_bytes(core)
             (vol/'CORE.elf').write_bytes(build_elf(decoded['entry'], decoded['segments']))
         else:
             vol.mkdir(parents=True, exist_ok=True)
@@ -125,8 +126,31 @@ def extract_gt4(iso, vol, profiles, needed_codes=None):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(extract(stream, entry))
     source = dict(iso=iso.name, isoBytes=iso.stat().st_size, tocSha256=index['toc_fingerprint_sha256'],
-                  name=disc['name'], catalogueCars=disc['catalogueCars'], core=disc.get('core', True))
+                  name=disc['name'], catalogueCars=disc['catalogueCars'],
+                  core=disc.get('core', True), physics=disc.get('core', True))
     return source, disc
+
+
+def install_physics(vol, pack, disc):
+    if not disc.get('core', True):
+        print('Spec II cars will use GT2 physics. Experimental physics requires GT4 US v1.01.')
+        return
+    tables = """
+        GENERIC_CAR BRAKE BRAKECONTROLLER SUSPENSION ASCC TCSC CHASSIS RACINGMODIFY LIGHTWEIGHT
+        STEER DRIVETRAIN GEAR ENGINE NATUNE TURBINEKIT PORTPOLISH ENGINEBALANCE DISPLACEMENT
+        COMPUTER INTERCOOLER MUFFLER CLUTCH FLYWHEEL PROPELLERSHAFT LSD FRONTTIRE REARTIRE NOS
+        SUPERCHARGER WHEEL WING TIRESIZE TIRECOMPOUND TIREFORCEVOL COURSE RACE DEFAULT_PARTS
+        DEFAULT_PARAM ENEMY_CARS CAR_NAME_american COURSE_NAME_american CAR_VARIATION_american
+        VARIATIONamerican
+    """.split()
+    root = pack/'physics'
+    source = vol/'specdb'/disc['specdb']
+    target = root/'vol/specdb'/disc['specdb']
+    target.mkdir(parents=True)
+    for name in [t+'.dbt' for t in tables] + ['GENERIC_CAR.idi', 'FRONTTIRE.idi', 'REARTIRE.idi']:
+        shutil.copyfile(source/name, target/name)
+    shutil.copyfile(vol/'CORE.GT4', root/'CORE.GT4')
+    write(root/'COMPONENTS.json', dict(format='gt4-native-source-data', version=3, components=['physics']))
 
 
 def build_models(pack, vol, profiles, added, policies, tool, selected=None, source=None):
@@ -327,6 +351,7 @@ def main():
     script('build_gt4_wheels.py',wheels,logs/'wheels.log')
     shutil.copytree(stage/'native/native-v16',pack/'native-v16')
     attach_cockpits(pack)
+    install_physics(stage/'vol', pack, source_disc)
     interiors = read(pack/'native-v16/interiors.json')['cars']
     authored = sum(bool({**entry,**interiors.get(car,{})}.get('nativeInterior')) for car,entry in manifest['cars'].items())
     if (not args.models and (len(manifest['cars']) != len(profiles['cars']) + len(added) or

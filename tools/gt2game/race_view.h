@@ -19,6 +19,7 @@
 
 #include "gt2view/race_menus.h"
 #include "race_common.h"
+#include "game/sim/simulation_mode.h"
 
 namespace gt2 {
 class DiscImage;
@@ -53,6 +54,17 @@ inline int ViewOfCameraPosition(int position) {
     return (position >= 0 && position <= 2) ? kViews[position] : 0;
 }
 
+struct PhysicsChange {
+    int step;
+    gt2::sim::SimulationMode mode;
+};
+
+// A legacy replay only stores input. Keep the physics timeline with the session.
+struct SessionReplay {
+    std::vector<uint8_t> stream;
+    std::vector<PhysicsChange> physics;
+};
+
 // Presentation options of the race (command line).
 struct RaceViewConfig {
     OnlineRace* online = nullptr;
@@ -84,6 +96,7 @@ struct RaceViewConfig {
     // Replays (gt2formats/replay.h): the race records player 1's input like the original (0x80013C90); after the finish
     // (standalone race) P starts the replay: the race again from its start with the recorded stream, the replay cameras
     // (0x800109FC; C = camera mode 0x800, O = onboard view 0x400, I = Replay Info 0x200) and the replay HUD.
+    const SessionReplay* sessionReplay = nullptr;
     const gt2::ReplayFile* replay = nullptr; // --replay: play this replay instead of racing
     std::string replayOut;                   // --replay-out: write the race's replay here (.gmr layout) when it ends
     bool replayEndLeaves = false;            // the replay theater: the race ends when the stream ran out (0x80015DCC: 0x800A8D68 != 0)
@@ -134,6 +147,7 @@ struct RaceViewResult {
     uint8_t newRecord = 0;
     // The race's recorded stream object of player 1 (0x801D5F84, ended: 0x800167D0) when the race ended with a finish (the
     // replay of the post-race menu's "Replay" / "Save Replay ..." rows); empty otherwise.
+    SessionReplay sessionReplay;
     std::vector<uint8_t> recordedStream;
     int licenceTest = -1;                     // the licence menu's selector (block + 0x4B8, 0..9) when the view ended
     uint16_t playerDirt = 0;                  // 0x801DE8B8 at the race end (0x800131AC: (body + 0x658 << 12) / 600000)
@@ -211,7 +225,9 @@ struct RaceFlow {
     // description; the car info fades in over 8 updates, block + 0x51C): the menu's state of another test of the licence.
     // Empty = the selector does not move.
     std::function<gt2::screens::LicenceMenuState(int test)> licenceMenuOfTest;
-    bool startAtOnce = false; // the licence menu's Start of a changed test: the race starts without the menu (0x8004E320)
+    // The race starts without the menu: the licence menu's Start of a changed test (0x8004E320), and the Arcade races, which
+    // have no pre-race menu of their own.
+    bool startAtOnce = false;
     // The GT-mode map's Demo item (race path 3, 0x801EF5F5 = 3): the event's full race with its AI field, started at
     // once; its end or pause Exit leaves the view for the map, nothing applied.
     bool mapDemo = false;

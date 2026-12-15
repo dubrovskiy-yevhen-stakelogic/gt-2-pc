@@ -523,6 +523,8 @@ void InputSystem::Poll(int field, bool focused) {
             log_.push_back("disconnected: " + devices_[i]->Name());
             if (active_ == int(i)) active_ = -1;
             else if (active_ > int(i)) active_--;
+            if (port2Device_ == int(i)) port2Device_ = -1;
+            else if (port2Device_ > int(i)) --port2Device_;
             if (appliedDevice_ == int(i)) appliedDevice_ = -1;
             else if (appliedDevice_ > int(i)) appliedDevice_--;
             devices_.erase(devices_.begin() + std::ptrdiff_t(i));
@@ -550,7 +552,11 @@ void InputSystem::Poll(int field, bool focused) {
         }
     int best = active_;
     if (best >= 0 && frames_[size_t(best)].type == kTypeNone) best = -1;
+    const bool keepFirst = Pinned(active_);
+    const bool keepSecond = Pinned(port2Device_);
     for (size_t i = 0; i < devices_.size(); i++) {
+        if (keepFirst) break;
+        if (keepSecond && int(i) == port2Device_) continue;
         if (frames_[i].type == kTypeNone) continue;
         if (best < 0 || lastActivity_[i] > lastActivity_[size_t(best)]) { best = int(i); continue; }
         // Equally recent: a pad with motors keeps port 1. A DirectInput copy of an XInput pad (no motors, Start on R2,
@@ -569,8 +575,9 @@ void InputSystem::Poll(int field, bool focused) {
         port1_.buttons |= wheel_.MenuButtons();
     }
     // Port 2 (the 2 player Battle): a --fake-pad2 script, else the most recently used of the other devices (a second pad).
-    int second = -1;
+    int second = keepSecond && port2Device_ != active_ ? port2Device_ : -1;
     for (size_t i = 0; i < devices_.size(); i++) {
+        if (keepSecond && second == port2Device_) break;
         if (int(i) == active_) continue;
         if (frames_[i].type == kTypeNone) continue;
         if (devices_[i]->Scripted()) {

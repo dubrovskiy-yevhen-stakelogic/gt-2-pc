@@ -1,7 +1,7 @@
 #pragma once
 // PC controllers -> the virtual PS1 controller of port 1 (ps1_pad.h Ps1PadFrame), for gt2game (Windows only).
 //
-// Devices (hot-plugged; the most recently used one drives port 1):
+// Devices (hot-plugged; the most recently used one drives port 1 outside Battle):
 //   - XInput pads (Xbox 360 / One / Series and compatibles), slots 0..3: an analog controller (type 7, id 0x73) with the
 //     Xbox layout mapped onto the PS1 one (A = Cross, B = Circle, X = Square, Y = Triangle, LB / RB = L1 / R1,
 //     LT / RT = L2 / R2 (pressed above the XInput threshold 30) plus their travel as our pressure axes, Back = Select,
@@ -41,6 +41,18 @@ public:
 
 class InputSystem {
 public:
+    class BattlePorts {
+    public:
+        explicit BattlePorts(InputSystem& input, bool enabled = true)
+            : input_(input), previous_(input.battle_) { Set(enabled); }
+        BattlePorts(const BattlePorts&) = delete;
+        ~BattlePorts() { Set(previous_); }
+        void Set(bool enabled) { input_.battle_ = enabled; }
+    private:
+        InputSystem& input_;
+        bool previous_;
+    };
+
     InputSystem();
     ~InputSystem();
     InputSystem(const InputSystem&) = delete;
@@ -97,6 +109,10 @@ private:
     std::vector<Ps1PadFrame> frames_;
     std::vector<int> lastActivity_;    // -1 new, -2 no activity yet, else the field of the last activity
     std::vector<Ps1PadFrame> rest_;    // each device's first frame
+    bool battle_ = false;
+    bool Pinned(int index) const {
+        return battle_ && index >= 0 && frames_[size_t(index)].type != kTypeNone;
+    }
     int active_ = -1;
     Ps1PadFrame port1_, port2_;
     int port2Device_ = -1;

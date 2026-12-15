@@ -242,6 +242,7 @@ constexpr uint32_t kGhostFirstLine = 0x405F7DFDu;  // 0x8001286C's "first crossi
 
 // The ghost's state for a visit of the race overlay (it survives "Try Again": 0x8002F4B4 keeps the reference).
 struct GhostSession {
+    bool legacyCompatible = true; // Input-only ghosts cannot reproduce alternate dynamics.
     std::array<uint8_t, 4 + 4 * kGhostLapSize> ring{}; // 0x801D5F84: s16 laps kept, s16 current, lap buffers 0x801D5F88
     std::array<uint8_t, kGhostLapSize> reference{};    // 0x801DA4A0: the reference (best) lap
     std::array<uint8_t, kGhostBlockSize> block{};      // 0x800A8D70..0x800A94D0: player / ghost snapshots, playback

@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "gt2formats/title_assets.h"
+#include "gt2formats/exe_profile.h"
 #include "gt2vfs/disc_image.h"
 #include "gt2vfs/gtfs.h"
 
@@ -42,12 +43,35 @@ void UploadTimImage(MenuVram& vram, const std::vector<uint8_t>& tim, int x, int 
     vram.Upload(x, y, w, h, std::span<const uint8_t>(tim).subspan(image + 12));
 }
 
+// Packed part kind, icon and flags can look like an overlay pointer during relocation.
+void RestoreChangePartsFields(GuestImage& simLayout, const GuestImage& ovl0, const ExeProfile& p) {
+    for (const uint32_t table : {0x8005C364u, 0x8005C384u, 0x8005C3A4u})
+        for (uint32_t g = 0; g < (table == 0x8005C3A4u ? 7u : 8u); ++g) {
+            const uint32_t record = simLayout.Get<uint32_t>(table + g * 4);
+            if (!simLayout.Contains(record, 0x90)) continue;
+            for (uint32_t part = 0; part < 8; part++) {
+                const uint32_t e = record + 0x10 + part * 0x10;
+                if (simLayout.Get<uint32_t>(e) == 0) break;
+                const std::optional<uint32_t> at = p.TryData(e + 0xC, 0);
+                if (!at) throw std::runtime_error("race menus: no source address of the CHANGE PARTS entry word 0x" + std::to_string(e + 0xC));
+                const uint32_t word = ovl0.Get<uint32_t>(*at);
+                std::memcpy(simLayout.bytes.data() + (e + 0xC - simLayout.base), &word, 4);
+            }
+        }
+}
+
 RaceMenuAssets RaceMenuAssets::Load(const DiscImage& disc, const GtfsVolume& vol, Pictures pictures, uint8_t language) {
     if (language != 1) throw std::runtime_error("race menu assets: only the US language block (1) is mapped to files");
     RaceMenuAssets a;
     a.language = language;
     a.pictures = pictures;
-    a.ovl0 = UiLayout(LoadOverlayImage(disc, 0));
+    auto overlay = LoadOverlayImage(disc, 0);
+    if (overlay.profile && overlay.profile->build == ExeBuild::kSimEu) {
+        a.ovl0 = UiLayout(overlay);
+        RestoreChangePartsFields(a.ovl0, overlay, *overlay.profile);
+    } else {
+        a.ovl0 = UiLayout(std::move(overlay));
+    }
     a.exe = UiLayout(LoadExeImage(disc));
     a.raceText = Block(vol.Read(".text/data-race.txd"), kRaceTextStride, language, "data-race.txd");
     const GuestImage ovl1 = LoadOverlayImage(disc, 1);

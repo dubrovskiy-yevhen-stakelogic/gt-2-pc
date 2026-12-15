@@ -3,6 +3,20 @@
 
 template<class Check> void VrInputMergeChecks(Check check) {
     using namespace gt2;using namespace gt2::vr;
+    TouchMenuShoulder shoulder;
+    auto buttons = [&](uint16_t raw, float grip, bool menu = true) {
+        input::Ps1PadFrame frame;
+        frame.buttons = raw;
+        shoulder.Apply(frame, grip, menu);
+        return frame.buttons;
+    };
+    using namespace input::ps1;
+    check(buttons(0,1)==0, "grip alone does not change parts");
+    check(buttons(kR1|kDown,1)==(kL1|kDown), "Grip + Y sends L1 and preserves navigation");
+    check(buttons(kR1,0)==kL1, "releasing grip first does not return to Change Parts");
+    check(buttons(0,0)==0 && buttons(kR1,0)==kR1, "Y alone returns to Change Parts");
+    check(buttons(kR1,1)==kR1, "gripping after Y does not switch pages");
+    check(buttons(0,1)==0 && buttons(kR1,1,false)==kR1, "Y remains camera while holding the wheel");
     input::Ps1PadFrame gamepad,touch;
     gamepad.type=touch.type=input::kTypeAnalog;
     gamepad.buttons=input::ps1::kCross;gamepad.analog[2]=20;

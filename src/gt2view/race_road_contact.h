@@ -14,10 +14,14 @@ inline float RaceRoadClearance(const sim::NativeCourse& course,uint16_t chunk,co
 // Presentation-only surface queries. The simulation and its contact records
 // remain authoritative and are never changed by replacement model fitting.
 inline void FitRaceCarRoadContact(const SceneAssets& assets,int slot,const sim::NativeCourse& course,
-                                 uint16_t chunk,float* world,std::array<std::array<float,16>,4>& wheels) {
+                                 uint16_t chunk,float* world,std::array<std::array<float,16>,4>& wheels,const sim::CarBody* body=nullptr) {
+    unsigned grounded=0;
+    if (body && !body->airborne)
+        for (size_t w=0;w<4;++w)
+            if (!(body->wheels[w].contactFlags & 1)) grounded |= 1u << w;
     assets.FitCarRoadContact(slot,world,wheels,[&](const std::array<float,3>& p){
         return RaceRoadClearance(course,chunk,p);
-    });
+    },grounded);
 }
 inline void FitRaceCarRoadShadow(SceneAssets& assets,int slot,const sim::NativeCourse& course,uint16_t chunk,const float* ground) {
     assets.FitCarRoadShadow(slot,ground,[&](const auto& p){return RaceRoadClearance(course,chunk,p);});

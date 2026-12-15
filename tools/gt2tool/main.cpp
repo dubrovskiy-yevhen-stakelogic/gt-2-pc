@@ -1012,10 +1012,10 @@ int CmdMenuData(const GtfsVolume& vol) {
         if (e.size() >= 4 && std::memcmp(e.data(), "GTMP", 4) == 0) gtmp++;
     }
     std::printf("commonpic: %zu entries, %zu with GTMP magic, last offset %u = file size %u\n", common.Count(), gtmp, common.offsets.back(), commonDat->size);
-    const MenuPackIndex menu = ParseMenuPackIndex(vol.Read("gtmenu/usa/gtmenudat.idx"));
     const GtfsEntry* menuDat = vol.Find("gtmenu/usa/gtmenudat.dat");
     if (!menuDat) throw std::runtime_error("no gtmenu/usa/gtmenudat.dat");
     const std::vector<uint8_t> menuBytes = vol.ReadStored(*menuDat);
+    const MenuPackIndex menu = ParseMenuPackIndex(vol.Read("gtmenu/usa/gtmenudat.idx"), menuDat->size);
     size_t gm = 0, inflated = 0;
     for (size_t i = 0; i < menu.Count(); i++) {
         const std::vector<uint8_t> e = MenuPackEntry(menuBytes, menu, i, true);
