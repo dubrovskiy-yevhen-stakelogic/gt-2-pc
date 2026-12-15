@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -74,13 +76,14 @@ CourseExtras BuildCourseExtras(const Track& track, std::span<const uint8_t> tro)
 NativeCourse::NativeCourse(const Track& track, const CourseExtras& extras) : extras_(&extras) {
     surface_.track = &track;
     surface_.grids = extras.grids;
+    PrepareCourseSurface(surface_);
 }
 
 int32_t NativeCourse::GroundHeight(int32_t x, int32_t y, int32_t& chunk) { // 0x80028900
     ContactQuery query{};
     query.chunkIndex = uint16_t(uint32_t(chunk));
     query.x = int32_t(uint32_t(x) << 4);
-    query.height = 0x64000 << 4; // the constant the shell passes (100 m in 1/4096 m)
+    query.height = surface_.track->heightAwareContacts ? surface_.track->chunks.at(size_t(chunk)).origin[1] : 0x64000 << 4; // imported routes retain their elevation
     query.y = int32_t(uint32_t(y) << 4);
     QueryContact(surface_, query);
     chunk = int32_t(query.chunkIndex);
@@ -96,8 +99,18 @@ void NativeCourse::Contact(ContactQuery& query) { QueryContact(surface_, query);
 
 int32_t NativeCourse::CourseDistanceOfWorldPoint(int32_t chunkHint, const int32_t point[3]) const { // 0x80028588
     const Track& track = *surface_.track;
-    const uint32_t index = FindChunkAlongCourse(track, uint32_t(chunkHint), point);
+    const uint32_t index = FindChunkAlongCourse(track, uint32_t(chunkHint), point, point[1]!=0);
     const TrackChunk& chunk = track.chunks[index];
+    if(track.heightAwareContacts) {
+        const auto& next=track.chunks[chunk.next];
+        const double dx=double(next.origin[0])-chunk.origin[0], dz=double(next.origin[2])-chunk.origin[2];
+        double t=((double(point[0])-chunk.origin[0])*dx+(double(point[2])-chunk.origin[2])*dz)/(dx*dx+dz*dz+1.0);
+        double stripT=0;if(ImportedRouteParam(chunk,next,point,stripT))t=stripT;
+        if(t<0)t=0;if(t>1)t=1;
+        const int32_t start=extras_->chunks[index].distance, end=extras_->chunks[chunk.next].distance;
+        const int32_t span=end>start?end-start:extras_->courseLength-start+end;
+        return int32_t(start+t*span)%extras_->courseLength;
+    }
     const ChunkExtra& extra = extras_->chunks[index];
     const uint32_t nextIndex = chunk.next;
     const TrackChunk& next = track.chunks[nextIndex];
@@ -131,7 +144,7 @@ int32_t NativeCourse::NearestChunk(const int32_t point[3]) const { // 0x80028288
     for (size_t i = 0; i < track.chunks.size(); i++) {
         const TrackChunk& chunk = track.chunks[i];
         auto magnitude = [&](uint32_t k) {
-            const int32_t delta = Sub(chunk.centre[k], point[k]);
+            const int32_t delta = Sub(track.heightAwareContacts ? chunk.origin[k] : chunk.centre[k], point[k]);
             return delta < 0 ? uint32_t(Neg(delta)) : uint32_t(delta);
         };
         uint32_t dx = magnitude(0), dy = magnitude(1), dz = magnitude(2);
@@ -213,16 +226,19 @@ uint8_t GridSlotOfEntry(uint8_t entryGridSlot, uint8_t gameMode, uint16_t course
 }
 
 RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridPlacement& grid) { // 0x80012CD4 up to 0x80033384
+    if (std::getenv("GT2_GRID_TRACE")) std::printf("grid placement: %d %d %d angle %d\n", grid.position[0], grid.position[1], grid.position[2], grid.startAngle);
     const int32_t hint = course.NearestChunk(grid.pole.data()); // 0x80028288(chunks, 0x800B4A8C)
     // car + 0x81C: 0x8007AF60, 0x8007B050(m, slot position), 0x8007B14C(m, angle), 0x80017E74 -> 0x8007B050(m, (0, 0, nose))
     Rot m = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}};
     int32_t t[3] = {0, 0, 0};
-    ApplyLong(t, m, grid.position.data(), t);
+    if (track.heightAwareContacts) std::copy_n(grid.position.data(),3,t);
+    else ApplyLong(t, m, grid.position.data(), t);
     const uint32_t angle = uint32_t(grid.startAngle) & 0xFFF;
     const int16_t s = int16_t(Sin(angle)), c = int16_t(Cos(angle)); // the table at angle and angle + 0x400
     const Rot ry = {{c, 0, s}, {0, 4096, 0}, {int16_t(-s), 0, c}};
     MulMatrix(m, m, ry);
-    if (grid.noseZ != 0) {
+    // GT4 grid records are car origins, unlike GT2 front-bumper marks.
+    if (grid.noseZ != 0 && !track.heightAwareContacts) {
         const int32_t nose[3] = {0, 0, grid.noseZ};
         ApplyLong(t, m, nose, t);
     }
@@ -237,8 +253,172 @@ RaceSlot PlaceOnGrid(const Track& track, const NativeCourse& course, const GridP
     return slot;
 }
 
+GridPlacement ExtendedTrackGridPlacement(const Track& track, const NativeCourse& surface, size_t slot, int32_t noseZ) {
+    if (slot < (track.heightAwareContacts ? 2u : kOriginalCars) || slot >= kMaxCars) throw std::out_of_range("race: expanded grid slot out of range");
+    if (track.heightAwareContacts) {
+        size_t marks = 2;
+        while (marks < kOriginalCars && track.startGrid[marks] != std::array<int32_t, 3>{}) ++marks;
+        if (slot < marks || marks % 2) throw std::runtime_error("incomplete imported grid row");
+        const size_t row = marks - 2;
+        // Compact or single-file starts need one common anchor. Extrapolating
+        // two staggered columns can put the next car on the second start mark.
+        const double angle = track.startAngle * (2 * 3.141592653589793 / 4096);
+        const auto& lead = track.startGrid[0];
+        const auto& second = track.startGrid[1];
+        const double frontStagger = (double(lead[0]) - second[0]) * std::sin(angle) -
+                               (double(lead[2]) - second[2]) * std::cos(angle);
+        const bool compactTail = marks == 6 &&
+            std::hypot(double(track.startGrid[4][0]) - track.startGrid[2][0],
+                       double(track.startGrid[4][2]) - track.startGrid[2][2]) < 10 * 65536;
+        const bool singleFile = (marks == 2 || compactTail) && frontStagger > 8 * 65536;
+        const auto& last = track.startGrid[singleFile ? (marks == 2 ? 1 : row) : row + slot % 2];
+        const auto& previous = track.startGrid[(row ? row - 2 : row) + slot % 2];
+        // RNW is a racing guide, not the grid's lane centre. On a start
+        // straight extend the authored columns first; only follow RNW when
+        // that continuation no longer fits the actual road surface.
+        ContactQuery sourceSurface{};sourceSurface.chunkIndex=uint16_t(FindChunkAlongCourse(track,0,last.data(),true));
+        sourceSurface.x=last[0];sourceSurface.y=-last[2];sourceSurface.height=last[1];QueryContact(surface.Surface(), sourceSurface);
+        const uint8_t gridSurface=sourceSurface.surface;
+        const double sx = std::sin(angle), cz = std::cos(angle);
+        const auto& left = track.startGrid[row];
+        const auto& right = track.startGrid[row+1];
+        const double gapX = double(left[0])-right[0], gapZ = double(left[2])-right[2];
+        const double laneGap = std::abs(gapX*cz + gapZ*sx);
+        const double rowStagger = gapX*sx - gapZ*cz;
+        auto straightPlacement=[&](size_t target,GridPlacement& straight, bool compact) {
+            const auto& anchor=track.startGrid[row+target%2];
+            straight.pole=track.startGrid[0];straight.startAngle=track.startAngle;straight.noseZ=0;
+            if (compact) {
+                // Keep both lanes behind the last authored car, with the odd slot trailing.
+                const double back = (double((target-row)/2)*6.1 + (target%2)*3.0)*65536
+                                  + (target%2 ? std::max(0., -rowStagger) : std::max(0., rowStagger));
+                straight.position = anchor;
+                straight.position[0] -= int32_t(std::llround(back * sx));
+                straight.position[2] += int32_t(std::llround(back * cz));
+                const auto& ch = track.chunks[FindChunkAlongCourse(track, 0, straight.position.data(), true)];
+                const auto& next = track.chunks[ch.next];
+                const double dx = double(next.origin[0]) - ch.origin[0], dz = double(next.origin[2]) - ch.origin[2];
+                if (dx * sx - dz * cz < .98 * std::hypot(dx, dz)) return false;
+            } else {
+                const auto& prior=track.startGrid[2+target%2];
+                const double backX=double(prior[0])-anchor[0],backZ=double(prior[2])-anchor[2],spacing=std::hypot(backX,backZ);
+                if(spacing<10*65536 || spacing>30*65536 || (backX*sx-backZ*cz)<spacing*.996)return false;
+                for(size_t k=0;k<3;++k)straight.position[k]=int32_t(int64_t(anchor[k])+int64_t(target/2-2)*(int64_t(anchor[k])-prior[k]));
+            }
+            straight.position[1]=sourceSurface.surfaceHeight;
+            if(straight.position[1]==kNoSurfaceHeight)return false;
+            int32_t height=straight.position[1];
+            for(const auto& corner:std::array<std::array<double,2>,5>{{{0,0},{-1.1,-2.6},{1.1,-2.6},{-1.1,2.6},{1.1,2.6}}}) {
+                ContactQuery q{};q.chunkIndex=sourceSurface.chunkIndex;q.height=straight.position[1];
+                q.x=straight.position[0]+int32_t(std::llround((cz*corner[0]+sx*corner[1])*65536));
+                q.y=-straight.position[2]-int32_t(std::llround((sx*corner[0]-cz*corner[1])*65536));
+                QueryContact(surface.Surface(), q);
+                if(q.surfaceHeight==kNoSurfaceHeight || q.surface!=gridSurface || std::abs(double(q.surfaceHeight)-straight.position[1])>3*65536)return false;
+                if(corner[0]==0 && corner[1]==0)height=q.surfaceHeight;
+            }
+            straight.position[1]=height;return true;
+        };
+        for (bool compact : {false, true}) {
+            if (!compact && marks != kOriginalCars) continue;
+            if (compact && (singleFile || laneGap < 4*65536 || laneGap > 9*65536 || compactTail)) continue;
+            GridPlacement straight, probe;
+            bool fits = true;
+            for (size_t target = marks; target < kMaxCars && fits; ++target) {
+                fits = straightPlacement(target, probe, compact);
+                if (target == slot) straight = probe;
+            }
+            if (fits) return straight;
+        }
+        size_t index=FindChunkAlongCourse(track,0,last.data(),true);
+        auto length=[&](size_t i) {const auto& a=track.chunks[i];const auto& b=track.chunks[a.next];return std::hypot(double(b.origin[0])-a.origin[0],double(b.origin[2])-a.origin[2]);};
+        const auto& a=track.chunks[index];const auto& b=track.chunks[a.next];
+        const double len=std::max(1.,length(index)),dx=(double(b.origin[0])-a.origin[0])/len,dz=(double(b.origin[2])-a.origin[2])/len;
+        const double px=double(last[0])-a.origin[0],pz=double(last[2])-a.origin[2];
+        // RNW origin is not necessarily the asphalt centre (e.g. Sarthe pit straight).
+        // Preserve the source grid lane offset instead of clamping it toward that origin.
+        const double lateral=px*(-dz)+pz*dx;
+        const double anchorT=std::clamp((px*dx+pz*dz)/len,0.,1.);
+        const double elevationOffset=last[1]-a.origin[1]-anchorT*(double(b.origin[1])-a.origin[1]);
+        const double spacing=marks < kOriginalCars ? 12.*65536 : std::clamp(std::hypot(double(last[0])-previous[0],double(last[2])-previous[2]),18.*65536,30.*65536);
+        double distance=std::clamp(px*dx+pz*dz,0.,len)-(singleFile ? double(slot - marks + 1) * 10 * 65536 : double((slot-row)/2)*spacing);
+        // On a bend the source lanes can converge. Keep a full car-length gap
+        // between the newly generated columns even when the source stagger is small.
+        if(!singleFile && slot%2) {
+            const auto& even=track.startGrid[row];
+            const double stagger=std::abs((double(last[0])-even[0])*dx+(double(last[2])-even[2])*dz);
+            distance-=std::max(0.,std::min(8.*65536,spacing*.5)-stagger);
+        }
+        size_t walked=0;
+        while(distance<0 && walked++<track.chunks.size()) {index=track.chunks[index].prev;distance+=length(index);}
+        if(distance<0)throw std::runtime_error("imported grid cannot follow course");
+        const auto& from=track.chunks[index];const auto& to=track.chunks[from.next];
+        const double segment=std::max(1.,length(index)),t=std::clamp(distance/segment,0.,1.);
+        const double fx=(double(to.origin[0])-from.origin[0])/segment,fz=(double(to.origin[2])-from.origin[2])/segment;
+        GridPlacement grid;grid.pole=from.origin;
+        for(size_t k=0;k<3;++k)grid.position[k]=int32_t(std::llround(from.origin[k]+t*(double(to.origin[k])-from.origin[k])));
+        grid.position[1]+=int32_t(std::llround(elevationOffset));
+        grid.position[0]+=int32_t(std::llround(-fz*lateral));grid.position[2]+=int32_t(std::llround(fx*lateral));
+        grid.startAngle=int32_t(std::llround(std::atan2(fx,-fz)*4096/(2*3.141592653589793)))&4095;
+        // RNW guides can run beside pit lanes or cut inside a bend. Keep the
+        // extended row on real asphalt, with room for the complete car footprint.
+        if(sourceSurface.surfaceHeight!=kNoSurfaceHeight)grid.position[1]+=sourceSurface.surfaceHeight-last[1];
+        const auto initial=grid.position;
+        auto rowSurface = gridSurface;
+        auto fits=[&](double offset) {
+            auto position=initial;position[0]+=int32_t(std::llround(-fz*offset*65536));position[2]+=int32_t(std::llround(fx*offset*65536));
+            int32_t height=0;
+            for(const auto& corner:std::array<std::array<double,2>,5>{{{0,0},{-1,-2.3},{1,-2.3},{-1,2.3},{1,2.3}}}) {
+                ContactQuery q{};q.chunkIndex=uint16_t(index);q.height=position[1];
+                q.x=position[0]+int32_t(std::llround((-fz*corner[0]+fx*corner[1])*65536));
+                q.y=-position[2]-int32_t(std::llround((fx*corner[0]+fz*corner[1])*65536));
+                QueryContact(surface.Surface(), q);
+                if(q.surfaceHeight==kNoSurfaceHeight || q.surface!=rowSurface || std::abs(double(q.surfaceHeight)-position[1])>6*65536)return false;
+                if(corner[0]==0 && corner[1]==0)height=q.surfaceHeight;
+            }
+            grid.position=position;grid.position[1]=height;return true;
+        };
+        bool placed=fits(0);
+        for(int shift=1;!placed && shift<=120;++shift)placed=fits(shift*.5)||fits(-shift*.5);
+        // Some imported starts transition from a paved pad to snow. Require
+        // the new footprint to match the route surface at this row.
+        if (!placed) {
+            ContactQuery q{};
+            q.chunkIndex = uint16_t(index);
+            q.height = initial[1];
+            q.x = initial[0] + int32_t(std::llround(fz * lateral));
+            q.y = -initial[2] + int32_t(std::llround(fx * lateral));
+            QueryContact(surface.Surface(), q);
+            if (q.surfaceHeight != kNoSurfaceHeight && q.surface == 5) {
+                rowSurface = q.surface;
+                placed = fits(0);
+                for (int shift = 1; !placed && shift <= 20; ++shift)
+                    placed = fits(shift * .5) || fits(-shift * .5);
+            }
+        }
+        if(!placed)throw std::runtime_error("imported extended grid has no safe surface footprint: slot "+std::to_string(slot)+" surface "+std::to_string(gridSurface));
+        grid.noseZ=0;return grid;
+    }
+    const size_t anchor = 4 + slot % 2;
+    const auto& last = track.startGrid[anchor];
+    const auto& previous = track.startGrid[anchor - 2];
+    const int64_t sx = Sin(uint32_t(track.startAngle) & 0xFFF), cz = Cos(uint32_t(track.startAngle) & 0xFFF);
+    const int64_t projected = -((int64_t(last[0]) - previous[0]) * sx + (int64_t(last[2]) - previous[2]) * cz);
+    const int64_t spacing = projected / 4096;
+    const int64_t normSquared = sx * sx + cz * cz;
+    if (spacing < 65536 || spacing > 100 * 65536) throw std::runtime_error("race: invalid authored grid spacing");
+    const int64_t back = int64_t(slot / 2 - 2) * projected;
+    GridPlacement grid;
+    grid.pole = track.startGrid[0];
+    grid.position = {int32_t(int64_t(last[0]) - back * sx / normSquared), last[1], int32_t(int64_t(last[2]) - back * cz / normSquared)};
+    grid.startAngle = track.startAngle;
+    grid.noseZ = noseZ;
+    return grid;
+}
+
 RaceSlot SlotFromTrackGrid(const Track& track, const NativeCourse& course, size_t slot, int32_t noseZ) {
     if (slot >= track.startGrid.size()) throw std::runtime_error("race: grid slot out of range");
+    if (track.heightAwareContacts && slot >= 2 && track.startGrid[slot] == std::array<int32_t, 3>{})
+        return PlaceOnGrid(track, course, ExtendedTrackGridPlacement(track, course, slot, noseZ));
     GridPlacement grid;
     grid.pole = track.startGrid[0];
     grid.position = StartGridPosition(track, slot);
@@ -669,6 +849,7 @@ void RaceSim::BindContext() {
     }
     aiContext_.course.courseLength = course_.Extras().courseLength;
     aiContext_.course.dirtCourse = courseData_.dirtCourse;
+    aiContext_.course.importedCourse = course_.Surface().track->heightAwareContacts;
     aiContext_.course.raceStateTable = constants_.raceStateTable.data();
     aiContext_.classTuning = constants_.classTuning.data();
     aiContext_.wear = constants_.wear;

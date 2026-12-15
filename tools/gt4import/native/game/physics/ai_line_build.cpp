@@ -162,7 +162,7 @@ bool AiLineBuildAccepts(const GuestRam& g, uint32_t, uint32_t course) {
     return true;
 }
 
-bool AiLineBuild(const GuestRam& g, uint32_t ls, uint32_t course) {
+bool AiLineBuild(const GuestRam& g, uint32_t ls, uint32_t course, bool prepared) {
     if (!AiLineBuildAccepts(g, ls, course)) return false;
     g.SetU32(ls + 0, course);
     const uint32_t adln = g.U32(course + 156);
@@ -211,6 +211,12 @@ bool AiLineBuild(const GuestRam& g, uint32_t ls, uint32_t course) {
         const int32_t n = static_cast<int32_t>(d.count);
         for (int32_t i = 0; i < n; ++i) {
             const uint32_t p = AiLinePoint(d, i);
+            if (prepared) {
+                const uint32_t dist = g.U32(p + 20);
+                if (i && FpuLe(dist, prevDist)) wrapped = true;
+                prevDist = dist;
+                continue;
+            }
             uint32_t x = g.U32(p + 4), z = g.U32(p + 8);
             if (i > 0) {
                 uint32_t dz = FpuSub(z, pz, nullptr), dx = FpuSub(x, px, nullptr);

@@ -248,6 +248,23 @@ struct Reader {
                 if (const Value* extras = m.Get("extras"))
                     if (const Value* g = extras->IsObject() ? extras->Get("gt2pc") : nullptr)
                         if (g->IsObject()) {
+                            if(const auto* c=g->Get("coursePass")) {
+                                mat.coursePass=true;
+                                const auto kind=c->StringOr("kind","main");mat.courseKind=kind=="glareSource"?1:kind=="glareMask"?2:0;
+                                if(const auto* a=c->Get("glareColor"))for(size_t k=0;k<3;k++)mat.courseGlare[k]=float(a->At(k).AsDouble());
+                                if(const auto* a=c->Get("glareSetup")) {
+                                    if(a->Size()!=3)throw std::runtime_error("invalid glare setup");
+                                    const int w=int(a->At(0).AsInt()),h=int(a->At(1).AsInt()),n=int(a->At(2).AsInt());
+                                    if(w<1 || w>256 || h<1 || h>256 || n<0 || n>8)throw std::runtime_error("unsupported glare setup");
+                                    mat.courseGlare[3]=float(w|(h<<10)|(n<<20));
+                                }
+                                mat.courseRgbOnly=c->BoolOr("rgbOnly",false);mat.courseSpecPower=int(c->IntOr("specPower",0));mat.courseBlendEquation=int(c->IntOr("blendEquation",0x44));
+                                if(const auto* a=c->Get("lightDirection"))for(size_t k=0;k<3;k++)mat.courseLight[k]=float(a->At(k).AsDouble());
+                                if(const auto* a=c->Get("specular"))for(size_t k=0;k<3;k++)mat.courseSpecular[k]=float(a->At(k).AsDouble());mat.courseFailure=c->BoolOr("failure",false);mat.courseAlphaFunc=int(c->IntOr("alphaFunc",-1));mat.courseAlphaRef=int(c->IntOr("alphaRef",0));
+                                mat.courseFogAmount=int(c->IntOr("fogAmount",255));mat.courseGain=float(c->Require("gain").AsDouble());
+                                const auto& fog=c->Require("fog");if(fog.Size()!=4)throw std::runtime_error("invalid course fog");
+                                for(size_t k=0;k<4;k++)mat.courseFog[k]=float(fog.At(k).AsDouble());
+                            }
                             mat.reflection = g->BoolOr("reflection", false);
                             mat.interiorOnly=g->BoolOr("interiorOnly",false);
                             mat.exteriorOnly=g->BoolOr("exteriorOnly",false);
@@ -299,6 +316,9 @@ struct Reader {
         const Value* pos = attrs.Get("POSITION");
         if (!pos) { out.warnings.push_back("primitive without POSITION skipped"); return; }
         GltfPrimitive p;
+        if(const Value* e=prim.Get("extras");e && e->IsObject()) {
+            p.courseSlot=int(e->IntOr("gt4CourseSlot",0));p.courseModel=int(e->IntOr("gt4CourseModel",-1));
+        }
         p.material = int(prim.IntOr("material", -1));
         const std::vector<float> positions = Floats(pos->AsInt(), 3);
         const size_t count = positions.size() / 3;
@@ -367,6 +387,23 @@ struct Reader {
         if (const Value* asset = doc.Get("asset")) {
             const std::string version = asset->StringOr("version", "");
             if (version.rfind("2.", 0) != 0) throw std::runtime_error("gltf: unsupported asset version \"" + version + "\" (need 2.x)");
+        }
+        if(const Value* e=doc.Get("extras");e && e->IsObject())
+        if(const Value* v=e->Get("gt4CourseVisibility");v && v->IsObject()) {
+            auto& grid=out.courseVisibility;
+            const int64_t nx=v->IntAt("nx"),nz=v->IntAt("nz"),models=v->IntAt("models");
+            if(nx<1 || nz<1 || nx>256 || nz>256 || models<1 || models>65535)throw std::runtime_error("gltf: invalid course visibility dimensions");
+            grid.nx=uint32_t(nx);grid.nz=uint32_t(nz);grid.models=uint32_t(models);
+            for(size_t k=0;k<2;++k) {
+                grid.origin[k]=float(v->Require("origin").At(k).AsDouble());grid.scale[k]=float(v->Require("scale").At(k).AsDouble());
+                if(!std::isfinite(grid.origin[k]) || !std::isfinite(grid.scale[k]) || grid.scale[k]<=0)throw std::runtime_error("gltf: invalid visibility scale");
+            }
+            const auto& cells=v->Require("cells");if(cells.Size()!=size_t(nx*nz))throw std::runtime_error("gltf: invalid visibility cell count");
+            for(size_t i=0;i<cells.Size();++i) {
+                std::vector<uint16_t> ids;
+                for(size_t j=0;j<cells.At(i).Size();++j){const auto id=cells.At(i).At(j).AsInt();if(id<0 || id>=models)throw std::runtime_error("gltf: invalid visible model");ids.push_back(uint16_t(id));}
+                grid.cells.push_back(std::move(ids));
+            }
         }
         LoadBuffers(glbBin);
         LoadImages(glbBin);

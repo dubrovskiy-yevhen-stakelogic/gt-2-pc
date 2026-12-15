@@ -1,6 +1,7 @@
-#include "game/sim/ground.h"
+#include "game/sim/contact_neighborhood.h"
 
 #include <cstring>
+#include <algorithm>
 
 #include "game/sim/fixed.h"
 #include "game/sim/drive_shafts.h"
@@ -58,8 +59,60 @@ bool PointPastChunkOrigin(const TrackChunk& chunk, const int32_t point[3]) {
     return ((uint64_t(dot) >> 43) & 1u) == 0;
 }
 
-uint32_t FindChunkAlongCourse(const Track& track, uint32_t hint, const int32_t point[3]) {
+bool ImportedRouteParam(const TrackChunk& a, const TrackChunk& b, const int32_t point[3], double& along) {
+    if(!a.hasRouteEdges || !b.hasRouteEdges)return false;
+    // A bilinear strip lies in its four corners' bounds. Reject distant strips
+    // before Newton iterations, retaining the accepted parameter tolerance.
+    for(int k:{0,2}) {
+        const double lo=std::min({double(a.routeLeft[k]),double(a.routeRight[k]),double(b.routeLeft[k]),double(b.routeRight[k])});
+        const double hi=std::max({double(a.routeLeft[k]),double(a.routeRight[k]),double(b.routeLeft[k]),double(b.routeRight[k])});
+        const double margin=(hi-lo)*.001+1;
+        if(point[k]<lo-margin || point[k]>hi+margin)return false;
+    }
+
+    double x[2],uvec[2],tvec[2],cross[2];
+    for(int j=0;j<2;++j){const int k=j*2;x[j]=(double(point[k])-a.routeLeft[k])/65536.;uvec[j]=(double(a.routeRight[k])-a.routeLeft[k])/65536.;tvec[j]=(double(b.routeLeft[k])-a.routeLeft[k])/65536.;cross[j]=(double(b.routeRight[k])-b.routeLeft[k]-a.routeRight[k]+a.routeLeft[k])/65536.;}
+    double u=.5,t=.5;
+    for(int i=0;i<10;++i){
+        const double ex=u*uvec[0]+t*tvec[0]+u*t*cross[0]-x[0],ez=u*uvec[1]+t*tvec[1]+u*t*cross[1]-x[1];
+        const double ux=uvec[0]+t*cross[0],uz=uvec[1]+t*cross[1],tx=tvec[0]+u*cross[0],tz=tvec[1]+u*cross[1],det=ux*tz-uz*tx;
+        if(det>-1e-10 && det<1e-10)return false;
+        const double du=(ex*tz-ez*tx)/det,dt=(ux*ez-uz*ex)/det;u-=du;t-=dt;
+        if(du*du+dt*dt<1e-16)break;
+    }
+    if(!(u>=-1e-4 && u<=1.0001 && t>=-1e-4 && t<=1.0001))return false;
+    along=t<0?0:t>1?1:t;return true;
+}
+
+uint32_t FindChunkAlongCourse(const Track& track, uint32_t hint, const int32_t point[3], bool useHeight) {
     if (hint >= track.chunks.size()) return hint; // the original would read outside the chunk pointer table
+    if (track.heightAwareContacts) {
+        // Imported routes have densely sampled bends: adjacent start planes can
+        // overlap. Project locally instead of walking through unrelated bends.
+        double best = 1e100,stripBest=1e100; uint32_t chosen = hint,stripChosen=hint;
+        auto probe = [&](uint32_t i) {
+            const auto& a=track.chunks[i]; const auto& b=track.chunks[a.next];
+            double along=0;
+            if(ImportedRouteParam(a,b,point,along)) {
+                const double h=useHeight ? double(point[1])-a.origin[1]-along*(double(b.origin[1])-a.origin[1]) : 0;
+                const double metric=h*h;
+                if(metric<stripBest){stripBest=metric;stripChosen=i;}
+            }
+
+            if(stripBest<1e100)return; // an accepted strip always wins over the nearest-centre fallback
+            const double dx=double(b.origin[0])-a.origin[0], dz=double(b.origin[2])-a.origin[2];
+            const double px=double(point[0])-a.origin[0], pz=double(point[2])-a.origin[2];
+            double t=(px*dx+pz*dz)/(dx*dx+dz*dz+1.0);
+            if(t<0)t=0; if(t>1)t=1;
+            const double ex=px-t*dx, ez=pz-t*dz;
+            const double eh=useHeight ? double(point[1])-a.origin[1]-t*(double(b.origin[1])-a.origin[1]) : 0.0;
+            const double error=ex*ex+ez*ez+eh*eh;
+            if(error<best){best=error;chosen=i;}
+        };
+        probe(hint); uint32_t back=hint,forward=hint;
+        for(int i=0;i<32;++i){back=track.chunks[back].prev;forward=track.chunks[forward].next;probe(back);probe(forward);}
+        return stripBest<1e100?stripChosen:chosen;
+    }
     uint32_t index = hint;
     // Backwards until the point is past the chunk's start plane.
     while (!PointPastChunkOrigin(track.chunks[index], point)) index = track.chunks[index].prev;
@@ -144,11 +197,70 @@ int32_t InterpolateRoadHeight(const TrackChunk& chunk, const TrackPolygon& polyg
     return Wrap(cellY + uint32_t(height));
 }
 
-void QueryRoadSurface(const CourseSurface& course, uint32_t chunkIndex, const int32_t point[3], ContactQuery& query) {
+static void RoadSurfaceAt(const CourseSurface& course, uint32_t chunkIndex, const int32_t point[3], ContactQuery& query, const ContactNeighborhood::List* nearby) {
     const Track& track = *course.track;
     uint32_t chunk = chunkIndex;
-    int32_t polygon = FindRoadPolygonAt(track.chunks[chunk], course.grids[chunk], point);
-    if (polygon < 0) {
+    int32_t polygon = -1;
+    if(track.heightAwareContacts) {
+        // GT4 road meshes can overlap in X/Z (kerbs, traps, bridges). The stock
+        // GT2 first-hit rule loses those layers; choose the contact nearest the
+        // incoming wheel height, retaining sub-1/64 m X/Z precision at thin edges.
+        int64_t best=INT64_MAX;
+        auto probe=[&](uint32_t ci) {
+            if(ci<course.surfaceBounds.size()) {
+                const auto& b=course.surfaceBounds[ci];
+                if(point[0]<b[0] || point[0]>=b[1] || point[2]<b[2] || point[2]>=b[3])return;
+            }
+            const auto& ch=track.chunks[ci];const auto& grid=course.grids[ci];
+            const int32_t lx=Wrap(uint32_t(point[0])-(uint32_t(ch.centre[0])&0xFFC00000u));
+            const int32_t lz=Wrap(uint32_t(point[2])-(uint32_t(ch.centre[2])&0xFFC00000u));
+            const uint32_t cx=uint32_t(((lx>>10)-grid.originX)>>(grid.shiftX&31));
+            const uint32_t cz=uint32_t(((lz>>10)-grid.originZ)>>(grid.shiftZ&31));
+            if(cx>=4 || cz>=4)return;
+            const auto cell = cz * 4 + cx;
+            const auto& original = grid.cells[cell];
+            const auto* polygons = original.data();
+            size_t count = original.size();
+            if (ci < course.fineLookup.size() && course.fineLookup[ci][cell]) {
+                const auto& fine = course.fineCells[course.fineLookup[ci][cell] - 1];
+                const auto x = (uint32_t((lx >> 10) - grid.originX) >> (grid.shiftX - 3)) & 7;
+                const auto z = (uint32_t((lz >> 10) - grid.originZ) >> (grid.shiftZ - 3)) & 7;
+                const auto bin = z * 8 + x;
+                count = fine.begin[bin + 1] - fine.begin[bin];
+                if (!count) return;
+                polygons = course.finePolygons.data() + fine.begin[bin];
+            }
+            for (size_t entry = 0; entry < count; ++entry) {
+                const auto pi = polygons[entry];
+                const auto& poly=ch.road.polygons[pi];bool inside=true;
+                for(int k=0;k<3;++k) {
+                    const auto& a=ch.road.vertices[poly.vertex[size_t(k)]];
+                    const auto& b=ch.road.vertices[poly.vertex[size_t((k+1)%3)]];
+                    const int64_t edge=int64_t(b.x-a.x)*(lz-int32_t(a.y)*1024)-int64_t(b.y-a.y)*(lx-int32_t(a.x)*1024);
+                    if(edge>0){inside=false;break;}
+                }
+                if(!inside)continue;
+                const int32_t h=InterpolateRoadHeight(ch,poly,point);
+                const int64_t delta=int64_t(h)-point[1],error=delta<0?-delta:delta;
+                if(error<best){best=error;polygon=pi;chunk=ci;}
+            }
+        };
+        if (nearby) {
+            for (unsigned j = 0; j < nearby->count; ++j) probe(nearby->indices[j]);
+        } else if (chunkIndex < course.routeCandidates.size()) {
+            for (auto i : course.routeCandidates[chunkIndex]) probe(i);
+        } else {
+            probe(chunkIndex);
+            auto back = track.chunks[chunkIndex].prev, forward = track.chunks[chunkIndex].next;
+            for (int step = 0; step < 32; ++step) {
+                probe(back);
+                probe(forward);
+                back = track.chunks[back].prev;
+                forward = track.chunks[forward].next;
+            }
+        }
+    } else polygon = FindRoadPolygonAt(track.chunks[chunk], course.grids[chunk], point);
+    if (polygon < 0 && !track.heightAwareContacts) {
         uint32_t back = track.chunks[chunk].prev, forward = track.chunks[chunk].next;
         for (int step = 0; step < 8 && polygon < 0; step++) {
             polygon = FindRoadPolygonAt(track.chunks[back], course.grids[back], point);
@@ -167,6 +279,9 @@ void QueryRoadSurface(const CourseSurface& course, uint32_t chunkIndex, const in
         query.surfaceHeight = kNoSurfaceHeight;
         return;
     }
+    // Keep progress on the route; the containing polygon can belong to a distant
+    // chunk on imported meshes with large triangles.
+    if(track.heightAwareContacts)query.chunkIndex=uint16_t(chunkIndex);
     const TrackPolygon& p = track.chunks[chunk].road.polygons[size_t(polygon)];
     query.surface = uint8_t((p.flags >> 9) & 0xF);       // polygon word1 >> 28 (flags = word1 >> 19)
     query.attribute1 = uint8_t((p.flags >> 4) & 3);
@@ -175,9 +290,137 @@ void QueryRoadSurface(const CourseSurface& course, uint32_t chunkIndex, const in
     query.surfaceHeight = InterpolateRoadHeight(track.chunks[chunk], p, point);
 }
 
+void QueryRoadSurface(const CourseSurface& course, uint32_t chunkIndex, const int32_t point[3], ContactQuery& query) {
+    RoadSurfaceAt(course, chunkIndex, point, query, nullptr);
+}
+
+// Refine crowded imported cells in their original order. Boundary vertices
+// belong to the bin on the positive side, just as in the fixed-point query.
+static void RefineSurfaceGrid(CourseSurface& course, size_t chunk) {
+    const auto& grid = course.grids[chunk];
+    const auto& road = course.track->chunks[chunk].road;
+    if (grid.shiftX < 3 || grid.shiftX > 20 || grid.shiftZ < 3 || grid.shiftZ > 20) return;
+    std::array<std::vector<uint16_t>, 64> bins;
+    for (unsigned cell = 0; cell < 16; ++cell) {
+        if (grid.cells[cell].size() < 12 || course.finePolygons.size() >= (4u << 20)) continue;
+        for (auto& bin : bins) bin.clear();
+        const int x0 = grid.originX + (int(cell % 4) << grid.shiftX);
+        const int z0 = grid.originZ + (int(cell / 4) << grid.shiftZ);
+        for (auto index : grid.cells[cell]) {
+            const auto& tri = road.polygons.at(index);
+            const auto& a = road.vertices.at(tri.vertex[0]);
+            const auto& b = road.vertices.at(tri.vertex[1]);
+            const auto& c = road.vertices.at(tri.vertex[2]);
+            const auto area = int64_t(b.x - a.x) * (c.y - a.y) - int64_t(b.y - a.y) * (c.x - a.x);
+            if (!area) {
+                for (auto& bin : bins) bin.push_back(index);
+                continue;
+            }
+            const auto x = [&](int v) { return (v - x0) >> (grid.shiftX - 3); };
+            const auto z = [&](int v) { return (v - z0) >> (grid.shiftZ - 3); };
+            const int xmax = std::min(7, x(std::max({a.x,b.x,c.x})));
+            const int zmax = std::min(7, z(std::max({a.y,b.y,c.y})));
+            const int xmin = std::max(0, x(std::min({a.x,b.x,c.x})));
+            const int zmin = std::max(0, z(std::min({a.y,b.y,c.y})));
+            for (int row = zmin; row <= zmax; ++row)
+                for (int col = xmin; col <= xmax; ++col) bins[row * 8 + col].push_back(index);
+        }
+        auto& fine = course.fineCells.emplace_back();
+        course.fineLookup[chunk][cell] = uint32_t(course.fineCells.size());
+        for (size_t i = 0; i < bins.size(); ++i) {
+            fine.begin[i] = uint32_t(course.finePolygons.size());
+            course.finePolygons.insert(course.finePolygons.end(), bins[i].begin(), bins[i].end());
+        }
+        fine.begin[64] = uint32_t(course.finePolygons.size());
+    }
+}
+
+void PrepareCourseSurface(CourseSurface& course) {
+    course.fineLookup.clear();
+    course.fineCells.clear();
+    course.finePolygons.clear();
+    const auto& track=*course.track;
+    if(!track.heightAwareContacts)return;
+    course.fineLookup.resize(track.chunks.size());
+    course.routeBounds.resize(track.chunks.size());course.routeCandidates.resize(track.chunks.size());course.surfaceBounds.resize(track.chunks.size());
+    for(size_t i=0;i<track.chunks.size();++i) {
+        const auto& a=track.chunks[i];const auto& b=track.chunks[a.next];
+        const auto& grid=course.grids[i];
+        for(int axis=0;axis<2;++axis) {
+            const int64_t origin=axis==0?grid.originX:grid.originZ;
+            const uint32_t shift=uint32_t(axis==0?grid.shiftX:grid.shiftZ)&31;
+            const int64_t lo=int32_t(uint32_t(a.centre[axis*2])&0xFFC00000u)+origin*1024;
+            const int64_t hi=lo+(int64_t(4)<<shift)*1024;
+            course.surfaceBounds[i][axis*2]=lo>=INT32_MIN && hi<=INT32_MAX?lo:INT64_MIN;
+            course.surfaceBounds[i][axis*2+1]=lo>=INT32_MIN && hi<=INT32_MAX?hi:INT64_MAX;
+        }
+        for(int axis=0;axis<2;++axis) {
+            const int k=axis*2;
+            const double lo=std::min({double(a.routeLeft[k]),double(a.routeRight[k]),double(b.routeLeft[k]),double(b.routeRight[k])});
+            const double hi=std::max({double(a.routeLeft[k]),double(a.routeRight[k]),double(b.routeLeft[k]),double(b.routeRight[k])});
+            const double margin=(hi-lo)*.001+1;
+            course.routeBounds[i][axis*2]=lo-margin;course.routeBounds[i][axis*2+1]=hi+margin;
+        }
+        RefineSurfaceGrid(course, i);
+        auto& candidates=course.routeCandidates[i];candidates[0]=uint16_t(i);
+        uint32_t back=uint32_t(i),forward=uint32_t(i);
+        for(int k=0;k<32;++k){back=track.chunks[back].prev;forward=track.chunks[forward].next;candidates[k*2+1]=uint16_t(back);candidates[k*2+2]=uint16_t(forward);}
+    }
+}
+
+static uint32_t ContactRouteChunk(const CourseSurface& course,uint32_t hint,const int32_t point[3], const ContactNeighborhood::List* nearby = nullptr) {
+    const auto& track=*course.track;
+    if(hint>=course.routeCandidates.size())return FindChunkAlongCourse(track,hint,point);
+    double best=1e100;uint32_t chosen=hint;
+    const auto* indices = nearby ? nearby->indices : course.routeCandidates[hint].data();
+    const auto count = nearby ? nearby->count : course.routeCandidates[hint].size();
+    for (size_t j = 0; j < count; ++j) {
+        const auto i = indices[j];
+        const auto& bounds=course.routeBounds[i];
+        if(point[0]<bounds[0] || point[0]>bounds[1] || point[2]<bounds[2] || point[2]>bounds[3])continue;
+        const auto& a=track.chunks[i];const auto& b=track.chunks[a.next];double along=0;
+        if(!ImportedRouteParam(a,b,point,along))continue;
+        const double h=double(point[1])-a.origin[1]-along*(double(b.origin[1])-a.origin[1]);
+        if(h*h<best){best=h*h;chosen=i;}
+    }
+    return best<1e100?chosen:FindChunkAlongCourse(track,hint,point);
+}
+
+void ContactNeighborhood::Query(const CourseSurface& course, ContactQuery& query) {
+    if (query.chunkIndex >= course.routeCandidates.size()) {
+        QueryContact(course, query);
+        return;
+    }
+    const int32_t point[3] = {query.x, query.height, Neg(query.y)};
+    constexpr int64_t radius = 6 * 65536;
+    if (x == INT64_MIN || point[0] < x - radius || point[0] > x + radius ||
+        point[2] < z - radius || point[2] > z + radius) {
+        x = point[0];
+        z = point[2];
+        route.hint = UINT32_MAX;
+        for (auto& list : surfaces) list.hint = UINT32_MAX;
+    }
+    auto filter = [&](List& list, uint32_t hint, const auto& bounds) {
+        if (list.hint == hint) return;
+        list.hint = hint;
+        list.count = 0;
+        for (auto i : course.routeCandidates[hint]) {
+            const auto& b = bounds[i];
+            if (x + radius < b[0] || x - radius > b[1] || z + radius < b[2] || z - radius > b[3]) continue;
+            list.indices[list.count++] = i;
+        }
+    };
+    filter(route, query.chunkIndex, course.routeBounds);
+    const auto chunk = ContactRouteChunk(course, query.chunkIndex, point, &route);
+    auto& nearby = surfaces[chunk % 4];
+    filter(nearby, chunk, course.surfaceBounds);
+    query.chunkIndex = uint16_t(chunk);
+    RoadSurfaceAt(course, chunk, point, query, &nearby);
+}
+
 void QueryContact(const CourseSurface& course, ContactQuery& query) {
     const int32_t point[3] = {query.x, query.height, Neg(query.y)}; // simulation y -> course Z
-    const uint32_t chunk = FindChunkAlongCourse(*course.track, query.chunkIndex, point);
+    const uint32_t chunk = ContactRouteChunk(course, query.chunkIndex, point);
     query.chunkIndex = uint16_t(chunk);
     QueryRoadSurface(course, chunk, point, query);
 }

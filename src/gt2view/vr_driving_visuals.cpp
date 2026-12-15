@@ -5,8 +5,6 @@
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
-// Hand morphs and basis follow MiamiVR VRHandModel.cpp and vrhands_quest.cpp.
-// Mesh/texture: UltimateXR (MIT). Both licenses are in third_party/vrhands.
 namespace gt2view {
 namespace {
 struct V {

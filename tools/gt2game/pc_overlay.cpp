@@ -211,6 +211,7 @@ void Save() {
         out << "profiler=" << int(profiler) << "\n";
         out << "vr_foveation=" << foveation << "\n";
         out << "vr_refresh=" << vrRefresh << "\nunlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
+            << "\nengine_audio=" << engineAudioMode
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
             << "\nskip_race_replays=" << int(gt2::pc::skipRaceReplays)
@@ -260,6 +261,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::generated::categories=gt2::generated::allCategories;
     gt2::pc::SetUnlocks(false, false);
     gt2::pc::unlockSimulationEvents = false;
+    engineAudioMode = 0;
     gt2::pc::simulationDamage = false;
     gt2::pc::skipRaceReplays = false;
     gt2::pc::expandedGarage = false;
@@ -331,9 +333,17 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "rumble") { const int v = std::atoi(value.c_str()); rumble = v < 0 ? 50 : std::clamp(v, 0, 100); }
         else if (key == "vr_foveation") foveation = std::clamp(std::atoi(value.c_str()), 0, 3);
         else if (key == "profiler") profiler = value == "1";
-        else if (key == "vr_refresh") vrRefresh = std::clamp(std::atoi(value.c_str()), 72, 120);
+        else if (key == "vr_refresh") {
+            int hz=std::atoi(value.c_str());
+#ifdef __ANDROID__
+            if(hz==36 || hz==45) vrRefresh=hz;
+            else
+#endif
+            vrRefresh=std::clamp(hz,72,120);
+        }
         else if (key == "vr_render_scale") vrScale = std::clamp(std::atoi(value.c_str()), 50, 200);
         else if (key == "unlock_sim_events") gt2::pc::unlockSimulationEvents = value == "1";
+        else if (key == "engine_audio") engineAudioMode = value == "1" ? 1 : value == "2" ? 2 : 0;
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
         else if (key == "skip_race_replays") gt2::pc::skipRaceReplays = value == "1";
@@ -1217,7 +1227,9 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back(std::string("Preset: ") + GraphicsPresetName(graphics));
             rows.push_back(vr ? std::string("Eye resolution: ") + std::to_string(vrScale) + "% (restart)"
                               : std::string("Resolution: ") + (graphics.outputHeight ? std::to_string(graphics.outputHeight) + "p" : std::string("Display")));
-            rows.push_back(vr ? std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz"
+            rows.push_back(vr ? (vrRefresh==36 || vrRefresh==45 ?
+                                   "AppSW (experimental): " + std::to_string(vrRefresh) + " -> " + std::to_string(2*vrRefresh) :
+                                   std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz")
                               : std::string("Frame limit: ") + (graphics.frameCap ? std::to_string(graphics.frameCap) + " FPS" : std::string("Display")));
             rows.push_back("MSAA: " + std::to_string(graphics.msaa) + "x" +
                 (vr && window.Renderer().EffectiveMsaa() != uint32_t(graphics.msaa) ?
@@ -1263,6 +1275,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"),
                 "CPU Skill: "+std::string(cpuVariation ? "Advanced" : "Original")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
+            rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
             rows.push_back("Back");
         }
         if (page == 3) {
@@ -1532,6 +1545,10 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
                     if (selected==5 && direction) cpuVariation=!cpuVariation;
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
+                    else if (selected == int(rows.size()) - 2 && direction) {
+                        engineAudioMode = (engineAudioMode + direction + 3) % 3;
+                        status = "Saved. Cars without imported sounds use GT2 audio.";
+                    }
                     else if(selected==physicsRow && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
                     else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."

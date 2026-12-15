@@ -207,6 +207,8 @@ void UpdateEngineSound(const CarSoundContext& ctx, EngineSound& engine) { // 0x8
                 r.volumeRight = uint16_t(s.volumeRight);
                 r.pitch = s.pitch;
                 r.address = s.address;
+                if (table[s.layer].sampleAddress >= kSampleRamSize)
+                    r.extendedAddress = table[s.layer].sampleAddress;
                 r.adsr1 = 0x000F;
                 r.adsr2 = 0x0003;
                 r.duration = 0;

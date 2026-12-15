@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 
+#include "game/shell/gt4_grid.h"
 #include "career_race.h"
 #include "game_main.h"
 #include "pc_overlay.h"
@@ -88,6 +89,7 @@
 #include "mods.h"
 #include "movie_player.h"
 #include "race_common.h"
+#include "native_race.h"
 #include "race_view.h"
 #include "split_race.h"
 #include "title_mode.h"
@@ -528,6 +530,10 @@ int GameMain(int argc, char** argv) {
         if (ArcadeFlow() && (forceTitle || titleMode) && !menuMode && !arcadeMode) { // the arcade disc: its title and menus (arcade_mode.h)
             arcadeModeOptions.discPath = argv[1];
             arcadeModeOptions.combined = combinedDisc;
+            arcadeModeOptions.gt4Tracks = modsDir.empty() ? (gt2::os::DataRoot() / "gt4-tracks").string() : modsDir;
+            if (modsDir.empty() && !gt2::gt4ModelSetRoot.empty() &&
+                std::filesystem::is_regular_file(gt2::gt4ModelSetRoot / "gt4-tracks/menu/catalog.json"))
+                arcadeModeOptions.gt4Tracks = (gt2::gt4ModelSetRoot / "gt4-tracks").string();
             arcadeModeOptions.card1Path = titleOptions.card1Path;
             arcadeModeOptions.card2Path = titleOptions.card2Path;
             arcadeModeOptions.windowWidth = windowWidth;
@@ -665,6 +671,8 @@ int GameMain(int argc, char** argv) {
                 std::printf("selftest: car %s (the disc's first chassis row)\n", carId.c_str());
             }
             BuildCarRecords(vol, carId, carCount, modsDir, data, aiCars);
+            if (data.modCourse && data.trackName.starts_with("gt4_") && data.gridSlots.empty())
+                data.gridSlots = gt2::shell::Gt4GridSlots(int(carCount));
         }
         if (!data.paints.empty() && !replayFile && !ghostRecord && !captureRace && (!licenseData || paint != 0)) data.paints[0] = paint; // a replay / capture / licence keeps its slots' paints (--paint overrides a licence car)
         size_t sections = 0;
@@ -690,7 +698,12 @@ int GameMain(int argc, char** argv) {
             return FramesCompareSplitReplay(data, raceOptions, framesComparePath, *replayFile, PedalTable(disc), framesMax) ? 1 : 0;
         if (!framesComparePath.empty())
             return FramesCompare(data, carCount, raceOptions, framesComparePath, replayFile ? &*replayFile : nullptr, PedalTable(disc), framesMax) ? 1 : 0;
-        if (headlessSeconds > 0) return Headless(data, carCount, raceOptions, headlessSeconds);
+        if (headlessSeconds > 0) return Headless(data, carCount, raceOptions, headlessSeconds, [&](sim::RaceSim& race) {
+            const auto mode = RequestedSimulationMode();
+            AttachNativeRace(race, disc, vol, data, mode);
+            if (mode != sim::SimulationMode::Gt2)
+                std::printf("AI driver: %s\n", race.HostDriverFallback() ? "GT2 fallback" : sim::SimulationModeLabel(mode));
+        });
 
         // The standalone race in its window (race_view.h; Esc quits).
         view.shotPath = shotPath;

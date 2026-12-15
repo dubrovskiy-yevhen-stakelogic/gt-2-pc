@@ -43,6 +43,7 @@ namespace gt2::sim {
 struct AiCourseData {
     RaceSectionList lines[7];              // 0x801C8568 -> +8 + line * 4 (count 0 / null = no list)
     int32_t courseLength = 0;              // course object chunk table + 0, 16.16 m
+    bool importedCourse = false;          // imported geometry may require steering below the PS1 2 km/h cutoff
     bool dirtCourse = false;               // course table entry + 8 & 4: no steering clamp at the window
     const int8_t* raceStateTable = nullptr; // 0x80046DD4: 7 rows of 5 candidate lines (0x800358E0)
 };

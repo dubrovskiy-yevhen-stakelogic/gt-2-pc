@@ -25,6 +25,7 @@ namespace gt2game {
 
 struct ArcadeModeOptions {
     std::string discPath;
+    std::string gt4Tracks; // --mods pack with menu/catalog.json; Arcade only
     int windowWidth = 1280, windowHeight = 720;
     bool squarePixels = false;                      // --arcade-square: 352 x 480 with square pixels (for the comparisons)
     bool noSound = false;

@@ -37,7 +37,14 @@ void LoadModRaceTrack(const DiscImage& disc, const GtfsVolume& vol, const std::s
     source.haveFlags = resolved->info.hasEntry;
     source.flags = resolved->info.flags;
     source.race = resolved->race;
-    LoadCourseData(disc, vol, course, source, options, data);
+    DataOptions load = options;
+    sim::ShellState arcade;
+    if (course.starts_with("gt4_") && !load.shell && !load.eventSettings && !load.replay && !load.license && !load.attractShell) {
+        // The default GT event block enables permanent wheel damage on asphalt.
+        arcade.gameMode = 4;
+        load.shell = &arcade;
+    }
+    LoadCourseData(disc, vol, course, source, load, data);
     size_t records = 0;
     for (const auto& l : resolved->race.lists) records += l.size();
     std::printf("mod course %s: %s, base course %s, %zu chunks, %zu scenery instances, %zu race records, %zu replay cameras, textures %s, backdrop %s, %zu object(s)\n",

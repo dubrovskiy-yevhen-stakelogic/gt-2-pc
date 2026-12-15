@@ -483,7 +483,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             std::vector<audio::CarSoundSetup> setups(data.sound.begin(), data.sound.begin() + std::ptrdiff_t(carCount));
             for (size_t i = 0; i < setups.size(); i++) setups[i].controlClass = raceOptions.aiPlayer ? 0 : 2;
             raceAudio = std::make_unique<audio::RaceAudio>();
-            raceAudio->Load(vol, LoadExeImage(disc), LoadOverlayImage(disc, kRaceOverlayIndex), setups);
+            raceAudio->Load(vol, LoadExeImage(disc), LoadOverlayImage(disc, kRaceOverlayIndex), setups, data.carIds);
             std::string error;
             if (!raceAudio->OpenDevice(error)) { std::printf("sound: no output device (%s); running silently\n", error.c_str()); raceAudio.reset(); }
         } catch (const std::exception& e) {
@@ -753,6 +753,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             stepAnchor = fieldTime;
             // the frame's sound (0x80015DF4, before the frame's draw: the previous draw's view values): split - each player's car against its
             // camera (0x80014ED0), else every car against player 1's camera (0x80014E6C)
+            if (raceAudio) raceAudio->SetEngineMode(engineAudioMode);
             if (raceAudio)
                 raceAudio->StepTwoPlayer(race, {ListenerOf(cameras[0].Camera()), ListenerOf(cameras[1].Camera())}, viewSplit != 0,
                                          data.constants.flag800A951C != 0);

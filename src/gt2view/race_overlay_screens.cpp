@@ -368,7 +368,20 @@ std::vector<Gp0Prim> BuildRaceEndFrame(const RaceOverlayAssets& a, const RaceEnd
         rowText.colour = 0x2004670;
         rowText.Text(ot, std::to_string(rank), i * 4 + 0x12, i * 24 + 0x51, 1);
         rowText.colour = r.player && s.subMode != 0 ? 0x70543A : 0x606060;
-        rowText.Text(ot, r.name, i * 4 + 0x1F + (cars > 6 ? 12 : 0), i * 24 + 0x51, -1);
+        const int nameX = 0x1F + (cars > 6 ? 12 : 0);
+        const int valueWidth = timeValue ? a.largeFont.TimeWidth(value, 7, 6, 1) : a.largeFont.TextWidth(value, -1);
+        const int available = 0x118 - nameX - valueWidth - 6;
+        std::string name = r.name;
+        if (a.largeFont.TextWidth(name, -1) > available) {
+            const auto space = name.find(' ');
+            if (space != std::string::npos && space + 1 < name.size() && a.largeFont.TextWidth(name.substr(space + 1), -1) <= available)
+                name.erase(0, space + 1);
+            else {
+                while (!name.empty() && a.largeFont.TextWidth(name + "...", -1) > available) name.pop_back();
+                name += "...";
+            }
+        }
+        rowText.Text(ot, name, i * 4 + nameX, i * 24 + 0x51, -1);
         if (timeValue) rowText.TimeRight(ot, value, i * 4 + 0x118, i * 24 + 0x51, 7, 6, 1, 0);
         else rowText.Right(ot, value, i * 4 + 0x118, i * 24 + 0x51, -1);
         RoundedBar(ot, a, Lerp(barColour, a.Colour(0x8002F618), 8 - t, 8), i * 4 + 0xAC, i * 24 + 0x4A, 0x130, 0x16);

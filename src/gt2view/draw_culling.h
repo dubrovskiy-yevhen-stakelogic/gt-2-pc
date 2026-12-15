@@ -27,6 +27,20 @@ public:
         }
         return b;
     }
+    // Dynamic uploads already have CPU-resident positions. Seed their exact range
+    // here instead of reading write-combined GPU upload memory every frame.
+    template<class Vertex> void Uploaded(uint32_t first, const Vertex* vertices, uint32_t count) {
+        if (!count) return;
+        DrawBounds b;
+        b.valid = true;
+        for (int k = 0; k < 3; ++k) b.lo[k] = b.hi[k] = vertices[0].pos[k];
+        for (uint32_t i = 0; i < count; ++i) for (int k = 0; k < 3; ++k) {
+            const float v = vertices[i].pos[k];
+            if (!std::isfinite(v)) b.valid = false;
+            b.lo[k] = std::min(b.lo[k], v); b.hi[k] = std::max(b.hi[k], v);
+        }
+        bounds_[(uint64_t(first) << 32) | count] = b;
+    }
     void Invalidate(uint32_t first, uint32_t count) {
         if (!count) return;
         for (auto it = bounds_.begin(); it != bounds_.end();) {

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
+#include <numeric>
 #include <stdexcept>
 
 #include "gt2export/png_writer.h"
@@ -20,6 +21,9 @@ namespace {
 
 const uint32_t kEnvironmentVertSpv[] =
 #include "scene_environment.vert.inc"
+    ;
+const uint32_t kCourseFragSpv[] =
+#include "scene_course.frag.inc"
     ;
 const uint32_t kVertSpv[] =
 #include "scene.vert.inc"
@@ -167,7 +171,6 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     }
     VkSemaphoreCreateInfo sci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     Check(vkCreateSemaphore(device_, &sci, nullptr, &acquired_), "vkCreateSemaphore");
-    Check(vkCreateSemaphore(device_, &sci, nullptr, &rendered_), "vkCreateSemaphore");
 
     // The vertex arena starts small and follows the content (ResolveVertex walks vertexUsed_ up, never the
     // reserved virtual layout).
@@ -220,9 +223,13 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     paintCourse_=CreateImage({kPaintEnvironmentSize,kPaintEnvironmentSize},colorFormat_,cubeUsage|VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_COLOR_BIT,6,kPaintEnvironmentMips,true);
     nativeEnvironment_=CreateImage({kNativeEnvironmentWidth,kNativeEnvironmentHeight},colorFormat_,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_COLOR_BIT,3);
     nativeEnvironmentDepth_=CreateImage({kNativeEnvironmentWidth,kNativeEnvironmentHeight},kDepthFormat,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
-    nativeEnvironmentViews_=CreateBuffer(3*64+16+sizeof(NativeSceneLighting),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+    nativeEnvironmentViews_=CreateBuffer(3*64+16+sizeof(NativeSceneLighting)+48,VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     std::memset(nativeEnvironmentViews_.mapped,0,size_t(nativeEnvironmentViews_.size));
     SetNativeSceneLighting(NativeSceneLighting{});
+    SetCourseLighting({0,1,0,0},{0,0,0,0},{0,0,0,0});
+    courseGlareFormat_=colorFormat_;
+    courseGlareImage_=CreateImage({64,64},colorFormat_,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_COLOR_BIT,2);
+    courseGlareDepth_=CreateImage({64,64},kDepthFormat,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_DEPTH_BIT,2);
     const auto studio=PaintStudioCube();paintUpload_=CreateBuffer(studio.size()*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     std::memcpy(paintUpload_.mapped,studio.data(),studio.size()*4);
     CreatePipeline();
@@ -238,8 +245,12 @@ VkSceneRenderer::~VkSceneRenderer() {
     if (deviceBudgetBytes_) std::printf(" (budget %.0f MiB)", double(deviceBudgetBytes_) / (1024 * 1024));
     std::printf("\n");
     vkDeviceWaitIdle(device_);
+    DestroyPipelineSet(courseGlareStereoPipelines_);DestroyImage(courseGlareImage_);DestroyImage(courseGlareDepth_);
     DestroyPipelineSet(pipelines_);
     DestroyPipelineSet(modelPipelines_);
+    DestroyPipelineSet(authoredPipelines_);
+    DestroyPipelineSet(msaaAuthoredPipelines_);
+    DestroyPipelineSet(stereoAuthoredPipelines_);
     DestroyPipelineSet(modelCullPipelines_);
     DestroyPipelineSet(stereoModelPipelines_);
     DestroyPipelineSet(stereoModelCullPipelines_);
@@ -270,6 +281,8 @@ VkSceneRenderer::~VkSceneRenderer() {
     vkDestroyDescriptorPool(device_, descPool_, nullptr);
     vkDestroyDescriptorSetLayout(device_, setLayout_, nullptr);
     DestroySwapchain();
+    DestroyBuffer(courseBatchIndices_);
+    DestroyBuffer(localVertices_);
     DestroyBuffer(vertexBuffer_);
     DestroyBuffer(environmentCodes_);
     DestroyBuffer(rectBuffer_);
@@ -287,7 +300,6 @@ VkSceneRenderer::~VkSceneRenderer() {
     for (auto& entry : renderPasses_) vkDestroyRenderPass(device_, entry.second, nullptr);
     renderPasses_.clear();
     vkDestroySemaphore(device_, acquired_, nullptr);
-    vkDestroySemaphore(device_, rendered_, nullptr);
     if (gpuQueries_) vkDestroyQueryPool(device_, gpuQueries_, nullptr);
     vkDestroyFence(device_, fence_, nullptr);
     vkDestroyCommandPool(device_, pool_, nullptr);
@@ -308,6 +320,7 @@ VkSceneRenderer::Buffer VkSceneRenderer::CreateBuffer(VkDeviceSize size, VkBuffe
     VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bci.size = size;
     bci.usage = usage;
+    if (usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) bci.usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     Check(vkCreateBuffer(device_, &bci, nullptr, &b.buffer), "vkCreateBuffer");
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device_, b.buffer, &req);
@@ -499,6 +512,11 @@ void VkSceneRenderer::CreateSwapchain() {
     uint32_t n = 0;
     vkGetSwapchainImagesKHR(device_, swapchain_, &n, nullptr);
     images_.resize(n);
+    // Reacquiring this image guarantees that presentation consumed its previous signal.
+    rendered_.resize(n, VK_NULL_HANDLE);
+    VkSemaphoreCreateInfo semaphoreInfo{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    for (auto& semaphore : rendered_)
+        Check(vkCreateSemaphore(device_, &semaphoreInfo, nullptr, &semaphore), "vkCreateSemaphore(present)");
     vkGetSwapchainImagesKHR(device_, swapchain_, &n, images_.data());
     views_.resize(n);
     for (uint32_t i = 0; i < n; i++) {
@@ -664,6 +682,7 @@ void VkSceneRenderer::CreateSceneTargets() {
         if (samples != VK_SAMPLE_COUNT_1_BIT) {
             CreatePipelineSet(samples, msaaPipelines_);
             CreatePipelineSet(samples,msaaModelPipelines_,false,0,false,false,true);
+            CreatePipelineSet(samples,msaaAuthoredPipelines_,false,0,false,false,true,false,false,false,false,false,true);
             CreatePipelineSet(samples,msaaModelCullPipelines_,false,0,false,false,true,false,true);
         }
     }
@@ -701,6 +720,8 @@ void VkSceneRenderer::DestroySwapchain() {
     else
         for (VkImageView v : views_) vkDestroyImageView(device_, v, nullptr);
     views_.clear();
+    for (auto semaphore : rendered_) vkDestroySemaphore(device_, semaphore, nullptr);
+    rendered_.clear();
     images_.clear();
     if (depthView_) vkDestroyImageView(device_, depthView_, nullptr);
     if (depthImage_) vkDestroyImage(device_, depthImage_, nullptr);
@@ -715,7 +736,7 @@ void VkSceneRenderer::DestroySwapchain() {
 void VkSceneRenderer::CreatePipeline() {
     // Binding 0: the PS1 VRAM words; binding 1: the external RGBA8 texture store (kExternalTexture); binding 2: the
     // two eyes of a stereo frame (only scene_stereo.vert reads it, the desktop shaders ignore it).
-    VkDescriptorSetLayoutBinding bindings[16]{};
+    VkDescriptorSetLayoutBinding bindings[17]{};
     for (uint32_t i = 0; i < 2; i++) {
         bindings[i].binding = i;
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -739,12 +760,13 @@ void VkSceneRenderer::CreatePipeline() {
     bindings[12]={12,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[13]={13,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     bindings[14]={14,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
-    lci.bindingCount = 16;
-    bindings[15]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    lci.bindingCount = 17;
+    bindings[16]={16,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+    bindings[15]={15,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
     lci.pBindings = bindings;
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &setLayout_), "vkCreateDescriptorSetLayout");
 
-    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16}};
+    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 4}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 18}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 2;
     dpi.poolSizeCount = 3;
@@ -758,7 +780,7 @@ void VkSceneRenderer::CreatePipeline() {
     Check(vkAllocateDescriptorSets(device_, &dai, &mirrorSourceSet_), "vkAllocateDescriptorSets(mirror)");
     const VkDescriptorBufferInfo dbi[3] = {{textureBuffer_.buffer, 0, VK_WHOLE_SIZE}, {externalBuffer_.buffer, 0, std::min(externalBuffer_.size, VkDeviceSize(kExternalBankTexels)*sizeof(uint32_t))},
                                            {viewBuffer_.buffer, 0, VK_WHOLE_SIZE}};
-    VkWriteDescriptorSet writes[16]{};
+    VkWriteDescriptorSet writes[17]{};
     for (uint32_t i = 0; i < 3; i++) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = descSet_;
@@ -790,19 +812,22 @@ void VkSceneRenderer::CreatePipeline() {
     writes[13]=writes[2];writes[13].dstBinding=13;writes[13].pBufferInfo=&nativeViewsInfo;
     const VkDescriptorImageInfo generatedInfo{decodedSampler_,generatedImage_.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     writes[14]=writes[3];writes[14].dstBinding=14;writes[14].pImageInfo=&generatedInfo;
+    const VkDescriptorImageInfo glareInfo{decodedSampler_,courseGlareImage_.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    writes[15]=writes[3];writes[15].dstBinding=15;writes[15].pImageInfo=&glareInfo;
     const VkDeviceSize bankBytes = VkDeviceSize(kExternalBankTexels) * sizeof(uint32_t);
     const VkDescriptorBufferInfo externalHigh{externalBuffer_.buffer,
         externalBuffer_.size > bankBytes ? bankBytes : 0,
         externalBuffer_.size > bankBytes ? externalBuffer_.size - bankBytes : externalBuffer_.size};
-    writes[15]=writes[1];writes[15].dstBinding=16;writes[15].pBufferInfo=&externalHigh;
-    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
+    writes[16]=writes[1];writes[16].dstBinding=16;writes[16].pBufferInfo=&externalHigh;
+    vkUpdateDescriptorSets(device_, 17, writes, 0, nullptr);
     // The source pass must not bind its own color attachment for sampling.
     for (auto& write : writes) write.dstSet = mirrorSourceSet_;
     writes[6].pImageInfo = &handInfo;
     writes[9].pImageInfo = &studioInfo;
     // Mirror cars keep their native GT4 materials, including the car environment cube.
     writes[12].pImageInfo = &nativeEnvInfo;
-    vkUpdateDescriptorSets(device_, 16, writes, 0, nullptr);
+    writes[15].pImageInfo = &decodedInfo;
+    vkUpdateDescriptorSets(device_, 17, writes, 0, nullptr);
 
     VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(FrameParams)};
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -813,6 +838,7 @@ void VkSceneRenderer::CreatePipeline() {
     Check(vkCreatePipelineLayout(device_, &pli, nullptr, &pipelineLayout_), "vkCreatePipelineLayout");
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, pipelines_);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, modelPipelines_, false, 0, false, false, true);
+    CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,authoredPipelines_,false,0,false,false,true,false,false,false,false,false,true);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,modelCullPipelines_,false,0,false,false,true,false,true);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, uiPipelines_, false, 0, false, false, false, true);
     // Keep the menu shader and track capture shaders independent.
@@ -820,18 +846,26 @@ void VkSceneRenderer::CreatePipeline() {
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,environmentPipelines_,false,0,true,false,false,false,false,true);
 }
 
-void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[12]) {
-    for (uint32_t i = 0; i < 12; i++) {
+void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[kPipelineCount]) {
+    for (uint32_t i = 0; i < kPipelineCount; i++) {
         // Cached variants own these handles; changing settings only drops the binding.
         set[i] = VK_NULL_HANDLE;
     }
 }
 
-void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[12], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly, bool controlsOnly) {
+void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipeline out[kPipelineCount], bool stereo, uint32_t viewMask, bool cachedOnly, bool cachedHud, bool modelOnly, bool uiOnly, bool backCull, bool environmentOnly, bool worldOnly, bool courseOnly, bool authoredOnly, bool controlsOnly) {
+    // Keep an explicit baseline switch for matched device A/B measurements.
+    const bool optimizeCourse=!std::getenv("GT2_AUDIT_BASELINE69") ||
+        std::getenv("GT2_AUDIT_OPTIMIZATION70") || std::getenv("GT2_AUDIT_ALL70");
+    const bool splitCourse=courseOnly && (optimizeCourse || std::getenv("GT2_AUDIT_SPLIT_COURSE_PASSES"));
+    const bool fixedBlur=splitCourse && (optimizeCourse || std::getenv("GT2_AUDIT_FIXED_GLARE_KERNEL"));
+    // Course-only pipelines never render a stereo HUD plane. The normal smooth,
+    // perspective mode needs neither affine varyings nor HUD-plane clipping.
+    const bool leanCourse=courseOnly && options_.smoothTextures && !options_.affine && (optimizeCourse || std::getenv("GT2_AUDIT_LEAN_COURSE"));
     const uint64_t key = uint64_t(stereo ? stereoFormat_ : colorFormat_) << 32 |
         uint64_t(samples) | uint64_t(stereo) << 8 | uint64_t(viewMask) << 9 |
         uint64_t(cachedOnly) << 13 | uint64_t(cachedHud) << 14 | uint64_t(modelOnly) << 15 |
-        uint64_t(uiOnly) << 16 | uint64_t(backCull) << 17 | uint64_t(environmentOnly) << 18 | uint64_t(worldOnly) << 19 | uint64_t(controlsOnly) << 20;
+        uint64_t(uiOnly) << 16 | uint64_t(backCull) << 17 | uint64_t(environmentOnly) << 18 | uint64_t(worldOnly) << 19 | uint64_t(courseOnly) << 20 | uint64_t(authoredOnly) << 21 | uint64_t(splitCourse)<<22 | uint64_t(fixedBlur)<<23 | uint64_t(fixedBlur?courseGlareBlurCount_:0)<<24 | uint64_t(leanCourse)<<28 | uint64_t(controlsOnly)<<29;
     if (auto found = pipelineVariants_.find(key); found != pipelineVariants_.end()) {
         std::copy(found->second.begin(), found->second.end(), out); return;
     }
@@ -854,7 +888,7 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
     else if (stereo) vs = viewMask ? makeModule(kStereoMultiviewVertSpv, sizeof(kStereoMultiviewVertSpv))
                                   : makeModule(kStereoVertSpv, sizeof(kStereoVertSpv));
     else vs = makeModule(kVertSpv, sizeof(kVertSpv));
-    VkShaderModule fs = controlsOnly ? makeModule(kControlsFragSpv,sizeof(kControlsFragSpv)) : uiOnly ? makeModule(kUiFragSpv, sizeof(kUiFragSpv)) : modelOnly ? makeModule(kModelFragSpv, sizeof(kModelFragSpv)) : cachedOnly ? makeModule(kCachedFragSpv, sizeof(kCachedFragSpv)) : makeModule(kFragSpv, sizeof(kFragSpv));
+    VkShaderModule fs = controlsOnly ? makeModule(kControlsFragSpv,sizeof(kControlsFragSpv)) : courseOnly ? makeModule(kCourseFragSpv,sizeof(kCourseFragSpv)) : uiOnly ? makeModule(kUiFragSpv, sizeof(kUiFragSpv)) : modelOnly ? makeModule(kModelFragSpv, sizeof(kModelFragSpv)) : cachedOnly ? makeModule(kCachedFragSpv, sizeof(kCachedFragSpv)) : makeModule(kFragSpv, sizeof(kFragSpv));
     const VkShaderModule cachedBlendFs=cachedOnly ? makeModule(kCachedBlendFragSpv,sizeof(kCachedBlendFragSpv)) : VK_NULL_HANDLE;
     const VkShaderModule glassFs=modelOnly ? makeModule(kModelGlassFragSpv,sizeof(kModelGlassFragSpv)) : VK_NULL_HANDLE;
     const VkShaderModule diffuseFs=modelOnly ? makeModule(kModelDiffuseFragSpv,sizeof(kModelDiffuseFragSpv)) : VK_NULL_HANDLE;
@@ -871,16 +905,17 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
     const VkBool32 cacheSpecialization[]{VkBool32(cachedHud), VkBool32(worldOnly)};
     const VkSpecializationMapEntry cacheEntries[]{{0, 0, sizeof(VkBool32)}, {1, sizeof(VkBool32), sizeof(VkBool32)}};
     const VkSpecializationInfo cacheInfo{2, cacheEntries, sizeof(cacheSpecialization), cacheSpecialization};
-    const VkBool32 worldSpecialization = worldOnly;
-    const VkSpecializationMapEntry worldEntry{1, 0, sizeof(VkBool32)};
-    const VkSpecializationInfo worldInfo{1, &worldEntry, sizeof(worldSpecialization), &worldSpecialization};
-    stages[1].pSpecializationInfo = cachedOnly ? &cacheInfo : worldOnly ? &worldInfo : nullptr;
+    const VkBool32 worldSpecialization[]{VkBool32(worldOnly),VkBool32(courseOnly),VkBool32(authoredOnly)};
+    const VkSpecializationMapEntry worldEntry[]{{1,0,sizeof(VkBool32)},{2,sizeof(VkBool32),sizeof(VkBool32)},{3,2*sizeof(VkBool32),sizeof(VkBool32)}};
+    const VkSpecializationInfo worldInfo{3,worldEntry,sizeof(worldSpecialization),worldSpecialization};
+    stages[0].pSpecializationInfo = courseOnly ? &worldInfo : nullptr;
+    stages[1].pSpecializationInfo = cachedOnly ? &cacheInfo : (worldOnly || authoredOnly) ? &worldInfo : nullptr;
 
     // Binding 1: the UV rectangle of each vertex's triangle (SetVertices), for the smooth texture filter.
     const VkVertexInputBindingDescription vbind[3] = {{0, sizeof(SceneVertex), VK_VERTEX_INPUT_RATE_VERTEX},
                                                       {1, sizeof(float) * 4, VK_VERTEX_INPUT_RATE_VERTEX},
                                                       {2,sizeof(uint32_t),VK_VERTEX_INPUT_RATE_VERTEX}};
-    VkVertexInputAttributeDescription attrs[8] = {
+    VkVertexInputAttributeDescription attrs[9] = {
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, pos)},
         {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, texel)},
         {2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, color)},
@@ -888,11 +923,12 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
         {4, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, clut)},
         {5, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, flags)},
         {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0},
+        {8,0,VK_FORMAT_R32_SFLOAT,offsetof(SceneVertex,coverage)},
         {7,2,VK_FORMAT_R32_UINT,0}};
     VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     vin.vertexBindingDescriptionCount = environmentOnly ? 3 : 2;
     vin.pVertexBindingDescriptions = vbind;
-    vin.vertexAttributeDescriptionCount = environmentOnly ? 8 : 7;
+    vin.vertexAttributeDescriptionCount = environmentOnly ? 9 : 8;
     vin.pVertexAttributeDescriptions = attrs;
 
     VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
@@ -956,6 +992,8 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
     gpi.pColorBlendState = &cb;
     gpi.pDynamicState = &dyn;
     gpi.layout = pipelineLayout_;
+    const bool pipelineStats=std::getenv("GT2_AUDIT_PIPELINE_STATS")!=nullptr;
+    if(pipelineStats)gpi.flags|=VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;
     // PS1 semi-transparency as fixed-function blending: the constant factor (set per draw) carries the 1/2 and
     // 1/4 weights. Blended draws test depth but do not write it, like the original's painter's order.
     struct BlendMode { VkBlendFactor src, dst; VkBlendOp op; };
@@ -963,9 +1001,15 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
                                 {VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD},
                                 {VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_REVERSE_SUBTRACT},
                                 {VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}};
-    for (uint32_t i = 0; i < 12; i++) {
-        stages[1].module=cachedBlendFs && (i<4 || i==6 || i==7 || i==8 || i==9) ? cachedBlendFs : i==6 && glassFs ? glassFs : (i==4 || i==5 || i==11) && diffuseFs ? diffuseFs : fs;
-        ds.depthTestEnable=VK_TRUE;ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;
+    uint32_t passData[]{0,fixedBlur?courseGlareBlurCount_:0xffffffffu,uint32_t(leanCourse)};
+    const VkSpecializationMapEntry passEntries[]{{4,0,4},{5,4,4},{6,8,4}};
+    const VkSpecializationInfo passInfo{3,passEntries,sizeof(passData),passData};
+    for (uint32_t i = 0; i < kPipelineCount; i++) {
+        if(splitCourse || leanCourse){passData[0]=splitCourse?(i==14?3u:i==15?2u:1u):0u;stages[1].pSpecializationInfo=&passInfo;}
+        stages[1].module=cachedBlendFs && (i<4 || i==6 || i==7 || i==8 || i==19) ? cachedBlendFs : i==6 && glassFs ? glassFs : (i==4 || i==5) && diffuseFs ? diffuseFs : fs;
+        ds.depthTestEnable=VK_TRUE;
+        cba.colorWriteMask=VK_COLOR_COMPONENT_R_BIT|VK_COLOR_COMPONENT_G_BIT|VK_COLOR_COMPONENT_B_BIT|VK_COLOR_COMPONENT_A_BIT;
+        ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;
         if (i < 4) {
             cba.blendEnable = VK_TRUE;
             cba.srcColorBlendFactor = modelOnly && i==1?VK_BLEND_FACTOR_DST_ALPHA:modes[i].src;
@@ -1009,7 +1053,26 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
             cba.colorBlendOp=VK_BLEND_OP_ADD;
             cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
         }
-        if(i==9) {
+        if(i>=9 && i<19) {
+            ds.depthCompareOp=VK_COMPARE_OP_GREATER_OR_EQUAL;ds.depthWriteEnable=i==12?VK_TRUE:VK_FALSE;
+            rs.depthBiasEnable=VK_FALSE;cba.blendEnable=i==12?VK_FALSE:VK_TRUE;
+            cba.srcColorBlendFactor=i==10?VK_BLEND_FACTOR_DST_ALPHA:VK_BLEND_FACTOR_SRC_ALPHA;
+            cba.dstColorBlendFactor=i==10?VK_BLEND_FACTOR_ONE:VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+            cba.colorBlendOp=VK_BLEND_OP_ADD;cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ONE;cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
+            if(i==11)cba.colorWriteMask=VK_COLOR_COMPONENT_R_BIT|VK_COLOR_COMPONENT_G_BIT|VK_COLOR_COMPONENT_B_BIT;
+        }
+        if(i==13 || i==15) {
+            ds.depthTestEnable=i==15?VK_FALSE:VK_TRUE;ds.depthWriteEnable=VK_FALSE;
+            cba.blendEnable=VK_FALSE;cba.colorWriteMask=VK_COLOR_COMPONENT_A_BIT;
+        }
+        if(i==14) {
+            ds.depthTestEnable=VK_FALSE;ds.depthWriteEnable=VK_FALSE;cba.blendEnable=VK_TRUE;
+            cba.srcColorBlendFactor=std::getenv("GT2_AUDIT_GLARE_PATTERN")?VK_BLEND_FACTOR_ONE:VK_BLEND_FACTOR_DST_ALPHA;cba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
+            cba.colorWriteMask=VK_COLOR_COMPONENT_R_BIT|VK_COLOR_COMPONENT_G_BIT|VK_COLOR_COMPONENT_B_BIT;
+        }
+        if(i==16 || i==17 || i==18){cba.srcColorBlendFactor=i==17?VK_BLEND_FACTOR_DST_ALPHA:VK_BLEND_FACTOR_SRC_ALPHA;cba.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;}
+        if(i==17 || i==18)cba.colorWriteMask=VK_COLOR_COMPONENT_R_BIT|VK_COLOR_COMPONENT_G_BIT|VK_COLOR_COMPONENT_B_BIT;
+        if(i==19) {
             ds.depthWriteEnable=VK_FALSE;rs.depthBiasEnable=VK_FALSE;
             cba.blendEnable=VK_TRUE;
             cba.srcColorBlendFactor=VK_BLEND_FACTOR_DST_ALPHA;
@@ -1017,7 +1080,7 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
             cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
             cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
         }
-        if(i==10) {
+        if(i==20) {
             // Opaque surfaces behind depth-writing glass still cover the backdrop.
             ds.depthTestEnable=VK_FALSE;ds.depthWriteEnable=VK_FALSE;
             cba.srcColorBlendFactor=VK_BLEND_FACTOR_ZERO;
@@ -1025,12 +1088,28 @@ void VkSceneRenderer::CreatePipelineSet(VkSampleCountFlagBits samples, VkPipelin
             cba.srcAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
             cba.dstAlphaBlendFactor=VK_BLEND_FACTOR_ZERO;
         }
-        if(i==11){cba.blendEnable=VK_FALSE;ds.depthWriteEnable=VK_TRUE;}
+        if(i==21){cba.blendEnable=VK_FALSE;ds.depthWriteEnable=VK_TRUE;}
         // Native GS alpha stores reflectivity; it is not a sample coverage mask.
         ms.alphaToCoverageEnable = !modelOnly && i < 5 && samples != VK_SAMPLE_COUNT_1_BIT;
         Check(vkCreateGraphicsPipelines(device_, pipelineCache_, 1, &gpi, nullptr, &out[i]), "vkCreateGraphicsPipelines");
+        if(pipelineStats && stereo && viewMask && ((courseOnly && (i==12 || i==14)) || (modelOnly && i==4))) {
+            const auto properties=reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(vkGetDeviceProcAddr(device_,"vkGetPipelineExecutablePropertiesKHR"));
+            const auto statistics=reinterpret_cast<PFN_vkGetPipelineExecutableStatisticsKHR>(vkGetDeviceProcAddr(device_,"vkGetPipelineExecutableStatisticsKHR"));
+            if(!properties || !statistics)throw std::runtime_error("pipeline statistic entry points unavailable");
+            VkPipelineInfoKHR info{VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR};info.pipeline=out[i];uint32_t count=0;Check(properties(device_,&info,&count,nullptr),"pipeline properties");
+            std::vector<VkPipelineExecutablePropertiesKHR> executables(count,{VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR});Check(properties(device_,&info,&count,executables.data()),"pipeline properties");
+            for(uint32_t e=0;e<count;++e) {
+                std::printf("PIPELINE course=%d split=%d blur=%d model=%d pass=%u samples=%u executable=%s subgroup=%u\n",int(courseOnly),int(splitCourse),int(fixedBlur),int(modelOnly),i,unsigned(samples),executables[e].name,executables[e].subgroupSize);
+                VkPipelineExecutableInfoKHR ei{VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR};ei.pipeline=out[i];ei.executableIndex=e;uint32_t n=0;Check(statistics(device_,&ei,&n,nullptr),"pipeline stats");
+                std::vector<VkPipelineExecutableStatisticKHR> stats(n,{VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR});Check(statistics(device_,&ei,&n,stats.data()),"pipeline stats");
+                for(const auto& stat:stats) {
+                    double value=stat.format==VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR?stat.value.f64:stat.format==VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR?double(stat.value.i64):stat.format==VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR?double(stat.value.u64):double(stat.value.b32);
+                    std::printf("  %s = %.3f (%s)\n",stat.name,value,stat.description);
+                }
+            }
+        }
     }
-    std::copy_n(out, 12, pipelineVariants_[key].begin());
+    std::copy_n(out, kPipelineCount, pipelineVariants_[key].begin());
     vkDestroyShaderModule(device_, vs, nullptr);
     vkDestroyShaderModule(device_, fs, nullptr);
     if(cachedBlendFs)vkDestroyShaderModule(device_,cachedBlendFs,nullptr);
@@ -1065,6 +1144,7 @@ void VkSceneRenderer::WriteVertices(Buffer& buffer, uint32_t first, uint32_t cou
         WaitFrame();
         const size_t offset = size_t(ResolveVertex(first, count)) * elementSize;
         std::memcpy(static_cast<uint8_t*>(buffer.mapped) + offset, data, bytes);
+        if (&buffer == &vertexBuffer_) MarkVertexWrite(offset, bytes);
     }
 }
 
@@ -1153,6 +1233,7 @@ uint32_t VkSceneRenderer::ResolveVertex(uint32_t first, uint32_t count) {
         if (size_t(run.physical) + vertices > vertexCapacity_ || size_t(target) + vertices > vertexCapacity_)
             throw std::runtime_error("vertex arena: run outside the buffer");
         // The target is a hole or above the high-water, so it never aliases the run being moved (memmove anyway).
+        MarkVertexWrite(size_t(target) * sizeof(SceneVertex), vertices * sizeof(SceneVertex));
         std::memmove(vertexBytes + size_t(target) * sizeof(SceneVertex),
                      vertexBytes + size_t(run.physical) * sizeof(SceneVertex), vertices * sizeof(SceneVertex));
         std::memmove(rectBytes + size_t(target) * 4 * sizeof(float),
@@ -1168,7 +1249,7 @@ uint32_t VkSceneRenderer::ResolveVertex(uint32_t first, uint32_t count) {
 void VkSceneRenderer::GrowVertexArena(uint32_t vertices) {
     if (vertices <= vertexCapacity_) return;
     if (vertices > kMaxVertices) throw std::runtime_error("SetVertices: vertex buffer is full");
-    const uint32_t capacity = std::min(std::max(vertices, 32768u), kMaxVertices); // content, not slack
+    const uint32_t capacity = std::min(std::max({vertices, 32768u, vertexCapacity_ + std::min(vertexCapacity_ / 4, 65536u)}), kMaxVertices);
     vkDeviceWaitIdle(device_);
     Buffer grownVertex = CreateBuffer(size_t(capacity) * sizeof(SceneVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     Buffer grownRect = CreateBuffer(size_t(capacity) * 4 * sizeof(float), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -1180,6 +1261,7 @@ void VkSceneRenderer::GrowVertexArena(uint32_t vertices) {
         std::memcpy(grownRect.mapped, rectBuffer_.mapped, used * 4 * sizeof(float));
         std::memcpy(grownCodes.mapped, environmentCodes_.mapped, used * sizeof(uint32_t));
     }
+    DestroyBuffer(localVertices_);
     DestroyBuffer(vertexBuffer_); vertexBuffer_ = grownVertex;
     DestroyBuffer(rectBuffer_); rectBuffer_ = grownRect;
     DestroyBuffer(environmentCodes_); environmentCodes_ = grownCodes;
@@ -1227,10 +1309,92 @@ void VkSceneRenderer::FlushFrameUploads() {
                                                 : write.offset;
         if(offset>write.buffer->size || write.bytes.size()>write.buffer->size-offset)
             throw std::runtime_error("deferred upload exceeds destination buffer");
+        if (write.buffer == &vertexBuffer_) MarkVertexWrite(offset, write.bytes.size());
         std::memcpy(static_cast<uint8_t*>(write.buffer->mapped) + offset, write.bytes.data(), write.bytes.size());
     }
     pendingWriteCount_ = 0;
     deferUploads_ = false;
+}
+// Consecutive imported-course ranges often have identical state but gaps in
+// their source vertices after visibility rejection. One index stream retains
+// their exact triangle order while avoiding a separate GPU draw for every gap.
+void VkSceneRenderer::MarkVertexWrite(size_t offset, size_t bytes) {
+    if (!localVertices_.buffer || !bytes) return;
+    constexpr size_t pageBytes = kVertexPage * sizeof(SceneVertex);
+    std::fill(dirtyVertexPages_.begin() + offset / pageBytes,
+              dirtyVertexPages_.begin() + (offset + bytes + pageBytes - 1) / pageBytes, 1);
+}
+
+// The main view, mirror and reflection faces all read the same course. Keep the
+// packed arena on discrete GPUs and transfer only pages changed since the fence.
+void VkSceneRenderer::UploadLocalVertices(bool allowAllocation) {
+    constexpr size_t pageBytes = kVertexPage * sizeof(SceneVertex);
+    const auto size = vertexBuffer_.size;
+    if (!localVertices_.buffer && allowAllocation && size >= (8u << 20) && size != attemptedVertexSize_) {
+        attemptedVertexSize_ = size;
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(physical_, &props);
+        uint64_t used = 0, budget = 0;
+        if (props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ||
+            !DeviceMemory(used, budget) || used + size + (256ull << 20) > budget) return;
+        VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        info.size = size;
+        info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        Buffer next;
+        if (vkCreateBuffer(device_, &info, nullptr, &next.buffer) != VK_SUCCESS) return;
+        VkMemoryRequirements req;
+        vkGetBufferMemoryRequirements(device_, next.buffer, &req);
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = req.size;
+        VkPhysicalDeviceMemoryProperties memory;
+        vkGetPhysicalDeviceMemoryProperties(physical_, &memory);
+        for (; alloc.memoryTypeIndex < memory.memoryTypeCount; ++alloc.memoryTypeIndex) {
+            const auto i = alloc.memoryTypeIndex;
+            if ((req.memoryTypeBits & (1u << i)) && (memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) break;
+        }
+        if (alloc.memoryTypeIndex == memory.memoryTypeCount || vkAllocateMemory(device_, &alloc, nullptr, &next.memory) != VK_SUCCESS) {
+            vkDestroyBuffer(device_, next.buffer, nullptr);
+            return;
+        }
+        if (vkBindBufferMemory(device_, next.buffer, next.memory, 0) != VK_SUCCESS) {
+            DestroyBuffer(next);
+            return;
+        }
+        next.size = size;
+        localVertices_ = next;
+        allocatedBytes_ += size;
+        ReportAllocation();
+        dirtyVertexPages_.assign((size + pageBytes - 1) / pageBytes, 1);
+    }
+    if (!localVertices_.buffer) return;
+    bool copied = false;
+    for (size_t i = 0; i < dirtyVertexPages_.size();) {
+        if (!dirtyVertexPages_[i]) { ++i; continue; }
+        const VkDeviceSize begin = i * pageBytes;
+        do { dirtyVertexPages_[i++] = 0; } while (i < dirtyVertexPages_.size() && dirtyVertexPages_[i]);
+        VkBufferCopy copy{begin, begin, std::min<VkDeviceSize>(size, i * pageBytes) - begin};
+        vkCmdCopyBuffer(cmd_, vertexBuffer_.buffer, localVertices_.buffer, 1, &copy);
+        copied = true;
+    }
+    if (!copied) return;
+    VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+    vkCmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
+                         0, 1, &barrier, 0, nullptr, 0, nullptr);
+}
+
+void VkSceneRenderer::PrepareCourseBatchIndices(const std::vector<DrawItem>& items) {
+    courseBatchCursor_=0;courseDrawsMerged_=0;
+    if(std::getenv("GT2_AUDIT_NO_COURSE_BATCHES"))return;
+    uint64_t count=0;
+    for(const auto& item:items)if(item.courseState)count+=uint64_t(item.vertexCount)*2;
+    for(const auto& face:nativeEnvironmentFaces_)for(const auto& item:face)if(item.courseState)count+=item.vertexCount;
+    if(count>UINT32_MAX)throw std::runtime_error("course batch index count");
+    if(courseBatchIndices_.size<count*sizeof(uint32_t)) {
+        DestroyBuffer(courseBatchIndices_);
+        courseBatchIndices_=CreateBuffer(size_t(count)*sizeof(uint32_t),VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    }
 }
 void VkSceneRenderer::SetVertices(uint32_t first, const std::vector<SceneVertex>& vertices) {
     // Promote only complete uploads within the native model-set slots.
@@ -1288,6 +1452,7 @@ void VkSceneRenderer::SetNativeModelMaterials(uint32_t first,const std::vector<N
 void VkSceneRenderer::SetVerticesRaw(uint32_t first, const std::vector<SceneVertex>& vertices) {
     if (uint64_t(first) + vertices.size() > kMaxVertices) throw std::runtime_error("SetVertices: vertex buffer is full");
     boundsCache_.Invalidate(first, uint32_t(vertices.size()));
+    boundsCache_.Uploaded(first, vertices.data(), uint32_t(vertices.size()));
     if(vertexFlags_.size()<size_t(first)+vertices.size())vertexFlags_.resize(size_t(first)+vertices.size());
     for(size_t i=0;i<vertices.size();++i)vertexFlags_[size_t(first)+i]=vertices[i].flags;
     for(auto it=environmentCodedRanges_.begin();it!=environmentCodedRanges_.end();) {
@@ -1298,6 +1463,7 @@ void VkSceneRenderer::SetVerticesRaw(uint32_t first, const std::vector<SceneVert
         const uint32_t start=uint32_t(it->first>>32),count=uint32_t(it->first);
         if(uint64_t(first)<uint64_t(start)+count && uint64_t(start)<uint64_t(first)+vertices.size())it=modelRasterRuns_.erase(it);else ++it;
     }
+
     for(auto it=generatedWorldRanges_.begin();it!=generatedWorldRanges_.end();) {
         const uint32_t start=uint32_t(it->first>>32),count=uint32_t(it->first);
         if(uint64_t(first)<uint64_t(start)+count && uint64_t(start)<uint64_t(first)+vertices.size())it=generatedWorldRanges_.erase(it);
@@ -1382,6 +1548,20 @@ void VkSceneRenderer::UploadExternalTexture(uint32_t firstTexel, uint32_t count,
 }
 
 void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string& screenshotPath, size_t sceneItems) {
+    WaitFrame();EnsureCourseGlare(false);
+    // Win32 can keep presenting successfully while its drawable changes (maximize,
+    // borderless fullscreen or restore). Do not rely solely on OUT_OF_DATE from
+    // acquire/present: rebuild size-dependent targets before rendering the frame.
+    if (!offscreen_) {
+        VkExtent2D drawable{};
+        if (context_.WindowExtent(drawable)) {
+            if (!drawable.width || !drawable.height) return; // minimized: keep pumping window messages
+            if (swapchain_ && (drawable.width != extent_.width || drawable.height != extent_.height)) {
+                Check(vkDeviceWaitIdle(device_), "resize wait");
+                DestroySwapchain();
+            }
+        }
+    }
     if (!screenshotPath.empty())
         if (const char* path = std::getenv("GT2_RENDER_CAPTURE")) SaveCapture(path, items, sceneItems);
     // Wayland's WSI never reports OUT_OF_DATE/SUBOPTIMAL on resize, so compare the window ourselves.
@@ -1400,6 +1580,7 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     WaitFrame();
     FlushFrameUploads();
     PrepareFrameTextures(items,sceneItems);
+    PrepareCourseBatchIndices(items);
     const bool hasMenuCar = std::any_of(items.begin(), items.end(),
         [](const DrawItem& item) { return item.space == kSpaceMenuCar && item.vertexCount != 0; });
     if (hasMenuCar && ClampSamples(options_.msaa) != VK_SAMPLE_COUNT_1_BIT) {
@@ -1409,9 +1590,6 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     } else {
         if (rearViewIsMenuCar_) BindRearView(mirrorColor_.view, false);
         menuCarActive_ = false;
-    }
-    if(gpuQueries_){
-        gpuMs_=-1;
     }
 
     uint32_t imageIndex = 0;
@@ -1443,9 +1621,11 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     UploadHandImage();
     UploadModelImage();UploadGeneratedImage();
     UploadPaintEnvironment();UploadPaintProbe();
+    UploadLocalVertices(std::any_of(items.begin(), items.end(), [](const auto& item) { return item.courseState != 0; }));
     UploadDecodedTextures();
 
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,gpuQueries_,2);
+    RecordCourseGlare(items,sceneItems,false);
     RecordNativeEnvironment();
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,3);
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,4);
@@ -1702,15 +1882,33 @@ void VkSceneRenderer::BeginRenderPassTarget(const RenderTarget& target, const Pa
     vkCmdBeginRenderPass(cmd_, &begin, VK_SUBPASS_CONTENTS_INLINE);
 }
 
-void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[12],
+void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t first, size_t last, VkExtent2D extent, const VkPipeline pipelines[kPipelineCount],
                                   size_t sceneItems) {
+    static const bool auditCabinPipelines = std::getenv("GT2_AUDIT_CABIN_PIPELINES") != nullptr;
+    static const bool auditCoarseCourseCutouts = std::getenv("GT2_AUDIT_COARSE_COURSE_CUTOUTS") != nullptr;
+    static const bool auditEnableAuthoredShader = std::getenv("GT2_AUDIT_ENABLE_AUTHORED_SHADER") != nullptr;
+    static const bool auditEnableCompactSplit = std::getenv("GT2_AUDIT_ENABLE_COMPACT_SPLIT") != nullptr;
+    static const bool auditGeneralAuthoredShader = std::getenv("GT2_AUDIT_GENERAL_AUTHORED_SHADER") != nullptr;
+    static const bool auditGeneralCachedWorld = std::getenv("GT2_AUDIT_GENERAL_CACHED_WORLD") != nullptr;
+    static const bool auditGeneralControls = std::getenv("GT2_AUDIT_GENERAL_CONTROLS") != nullptr;
+    static const bool auditGeneralCourseEnv = std::getenv("GT2_AUDIT_GENERAL_COURSE_ENV") != nullptr;
+    static const bool auditGeneralCourseShader = std::getenv("GT2_AUDIT_GENERAL_COURSE_SHADER") != nullptr;
+    static const bool auditGeneralMirrorModels = std::getenv("GT2_AUDIT_GENERAL_MIRROR_MODELS") != nullptr;
+    static const bool auditGeneralModelShader = std::getenv("GT2_AUDIT_GENERAL_MODEL_SHADER") != nullptr;
+    static const bool auditGeneralUiShader = std::getenv("GT2_AUDIT_GENERAL_UI_SHADER") != nullptr;
+    static const bool auditNoCompactSplit = std::getenv("GT2_AUDIT_NO_COMPACT_SPLIT") != nullptr;
+    static const bool auditNoCourseBatches = std::getenv("GT2_AUDIT_NO_COURSE_BATCHES") != nullptr;
+    static const bool auditNoFrustumCull = std::getenv("GT2_AUDIT_NO_FRUSTUM_CULL") != nullptr;
+    static const bool auditNoNativeCull = std::getenv("GT2_AUDIT_NO_NATIVE_CULL") != nullptr;
+    static const bool auditUnfoveatedGenerated = std::getenv("GT2_AUDIT_UNFOVEATED_GENERATED") != nullptr;
+    VkPipeline monoCoursePipelines[kPipelineCount]{};
     VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, .5f};
     VkRect2D scissor{{0, 0}, extent};
     vkCmdSetViewport(cmd_, 0, 1, &viewport);
     vkCmdSetScissor(cmd_, 0, 1, &scissor);
-    const VkDescriptorSet descriptors = (recordMirror_ || recordMenuCar_) ? mirrorSourceSet_ : descSet_;
+    const VkDescriptorSet descriptors = (recordMirror_ || recordMenuCar_ || recordCourseGlare_) ? mirrorSourceSet_ : descSet_;
     vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout_, 0, 1, &descriptors, 0, nullptr);
-    const VkBuffer vertexBuffers[3] = {vertexBuffer_.buffer, rectBuffer_.buffer,environmentCodes_.buffer};
+    const VkBuffer vertexBuffers[3] = {localVertices_.buffer ? localVertices_.buffer : vertexBuffer_.buffer, rectBuffer_.buffer,environmentCodes_.buffer};
     const VkDeviceSize zero[3] = {0, 0,0};
     vkCmdBindVertexBuffers(cmd_, 0, 3, vertexBuffers, zero);
     const uint32_t sceneOptions = (options_.smoothTextures ? kOptionSmoothTextures : 0u) | (options_.affine ? kOptionAffine : 0u) | (options_.mipmaps ? kOptionMipmaps : 0u);
@@ -1730,6 +1928,8 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         } else if (menuCarItem ? menuCarActive_ : (menuCarTexture && (!menuCarActive_ || compositeDrawn))) continue;
         if (menuCarTexture) compositeDrawn = true;
         if (item.vertexCount == 0) continue;
+        if(bool(item.courseState&0x01000000u)!=recordCourseGlare_)continue;
+        if((recordMirror_ || recordNativeEnvironment_) && (item.courseState&0x02c00000u))continue;
         // The arena stores the uploaded ranges packed; this draw's physical first vertex and the bias back to the
         // virtual index the shader's native-model lookup needs.
         uint32_t physicalFirst = 0;
@@ -1752,48 +1952,65 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
             vkCmdSetViewport(cmd_,0,1,&viewport);
             boundCabinDepth=depthLayer;
         }
+        // Reject whole offscreen ranges before material classification and run splitting.
+        // Only side planes are tested: visibility distance, detail, and near-plane
+        // intersections are unchanged. Stereo retains geometry seen by either eye.
+        // Imported ranges were already culled on CPU in AppendImportedCourse. Their
+        // merged spans change with visibility; re-reading uncached mapped VRAM to
+        // build a second bounds cache causes large frame stalls on long tracks.
+        if (!item.courseState && !item.clearDepth && uint64_t(item.firstVertex) + item.vertexCount <= kMaxVertices &&
+            ((recordStereo_ && item.space == kSpaceWorld) || recordNativeEnvironment_ ||
+             (!recordStereo_ && item.space == kSpaceWorld && item.vertexCount >= 2048 &&
+              !(item.brakeLit & 0x40000000u))) &&
+            !auditNoFrustumCull) {
+            ++culling_.tested;
+            const auto& bounds = boundsCache_.Get(VertexAt(item.firstVertex), item.firstVertex, item.vertexCount);
+            const float identity[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+            const bool visible = recordStereo_ && !recordNativeEnvironment_ ?
+                BoundsInStereo(bounds, stereoViews_.worldVP, item.mvp) : BoundsInView(bounds, identity, item.mvp);
+            if (!visible) { ++culling_.culled; continue; }
+        }
         // GS culling was previously delayed until after texture sampling. Split
         // immutable runs without sorting/removing triangles, and reject their
         // backfaces before rasterization. The hint occupies unused brake bits.
-        if(!recordMirror_ && !(item.brakeLit & 0x40000000u) && item.firstVertex>=kModelSetVertexBase &&
-           uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices && !std::getenv("GT2_AUDIT_NO_NATIVE_CULL")) {
+        if(!item.courseState && !recordMirror_ && !(item.brakeLit & 0x40000000u) && item.firstVertex>=kModelSetVertexBase &&
+           uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices && !auditNoNativeCull) {
             const uint64_t key=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
             auto [found,added]=modelRasterRuns_.try_emplace(key);
             if(added) {
-                bool native=false,supported=true;
+                bool native=false,allCompact=true;
                 for(uint32_t v=0;v<item.vertexCount;v+=3) {
                     const uint32_t flags=vertexFlags_.at(item.firstVertex+v);native|=(flags & kModelNative)!=0;
-                    if((flags & kTextured) && !(flags & kModelAtlasTexture))supported=false;
+                    bool compact=true;
+                    for(uint32_t k=0;k<3 && v+k<item.vertexCount;++k) {
+                        const auto f=vertexFlags_.at(item.firstVertex+v+k);
+                        if(((f&kTextured)||(f&kMirrorTexture)) && !(f&kModelAtlasTexture))compact=false;
+                    }
+                    allCompact=allCompact && compact;
                     const bool cull=(flags & (kModelNative|kCullBack))==(kModelNative|kCullBack);
                     const bool depthWrite=NativeBlendWritesDepth(flags);
-                    if(found->second.empty() || found->second.back().cull!=cull || found->second.back().depthWrite!=depthWrite)
-                        found->second.push_back({item.firstVertex+v,3,cull,depthWrite});
+                    if(found->second.empty() || found->second.back().cull!=cull || found->second.back().depthWrite!=depthWrite || found->second.back().compact!=compact)
+                        found->second.push_back({item.firstVertex+v,3,cull,compact,depthWrite});
                     else found->second.back().count+=3;
                 }
-                if(!native || !supported)found->second.clear();
+                if((!native && found->second.size()==1) || ((!auditEnableCompactSplit || auditNoCompactSplit) && (!native || !allCompact)))found->second.clear();
             }
             if(!found->second.empty()) {
                 std::vector<DrawItem> parts;for(const auto& run:found->second) {
                     auto part=item;part.firstVertex=run.first;part.vertexCount=run.count;
                     part.brakeLit|=0x40000000u|(run.cull?0x80000000u:0u);parts.push_back(part);
                 }
+                // Parts inherit their parent draw's decoded-texture decision,
+                // not unrelated entries at the start of the main draw list.
+                auto originalCached=std::move(cachedDraws_);
+                cachedDraws_.assign(parts.size(),i<originalCached.size()?originalCached[i]:0);
                 RecordItems(parts,0,parts.size(),extent,pipelines,i<sceneItems?parts.size():0);
+                cachedDraws_=std::move(originalCached);
                 // Recursive recording changes bindings, scissor and bias.
                 boundPipeline=~0u;boundDepthBias=-1;boundCabinDepth=-1;boundShadingRate=-1;clipped=true;continue;
             }
         }
 
-        if (recordStereo_ && item.space == kSpaceWorld && !item.clearDepth &&
-            uint64_t(item.firstVertex) + item.vertexCount <= kMaxVertices) {
-            ++culling_.tested;
-            const auto& bounds = boundsCache_.Get(VertexAt(item.firstVertex), item.firstVertex, item.vertexCount);
-            if (!BoundsInStereo(bounds, stereoViews_.worldVP, item.mvp)) { ++culling_.culled; continue; }
-        }
-        if(recordNativeEnvironment_ && !item.clearDepth && uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices) {
-            const auto& bounds=boundsCache_.Get(VertexAt(item.firstVertex),item.firstVertex,item.vertexCount);
-            const float identity[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
-            if(!BoundsInView(bounds,identity,item.mvp))continue;
-        }
         // Menu cars share the HUD projection in stereo. Their clipping must move
         // with that plane rather than use a fixed framebuffer scissor.
         const bool hud = recordStereo_ && (item.space == kSpaceScreen || item.space == kSpaceMenuCar ||
@@ -1835,11 +2052,11 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // pass (the pass cannot sample its own target); that read shows up as
         // pink reflections. The car body already carries the solid coverage.
         if (mirrorCar && item.firstVertex < kMaxVertices && (vertexFlags_.at(size_t(item.firstVertex)) & kMirrorTexture)) continue;
-        uint32_t which = item.blend==kBlendStockSurfaceEnvironment?8u:item.blend==kBlendNativeSurfaceEnvironment?7u:item.blend==kBlendNativeEnvironment?9u:item.blend < 4 ? item.blend : item.blend == kBlendAlpha ? 6u : (i >= sceneItems ? 5u : 4u);
+        uint32_t which = item.blend==kBlendStockSurfaceEnvironment?8u:item.blend==kBlendNativeSurfaceEnvironment?7u:item.blend==kBlendNativeEnvironment?19u:item.blend < 4 ? item.blend : item.blend == kBlendAlpha ? 6u : (i >= sceneItems ? 5u : 4u);
         // Imported car body ranges can be authored in the alpha pass. In the
         // mirror that makes the whole car translucent; keep its coverage solid.
         if (mirrorCar && item.blend == kBlendAlpha) which = 4u;
-        const bool cached = ((recordStereo_ && !recordMirror_) || recordNativeEnvironment_) && i < cachedDraws_.size() && cachedDraws_[i];
+        const bool cached = !(item.brakeLit & 0x40000000u) && !item.courseState && ((recordStereo_ && !recordMirror_) || recordNativeEnvironment_) && i < cachedDraws_.size() && cachedDraws_[i];
         // Menu body/wheel ranges carry kCarPaint on their first vertex. They are
         // single-sample screen draws even when the race scene uses MSAA. Leave
         // 2D UI, shadows/reflections, external textures and cache misses on the
@@ -1847,30 +2064,33 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         const bool cachedMenu = cachedMenuShader_ && !recordStereo_ && !recordMirror_ && i >= sceneItems &&
             i < cachedDraws_.size() && cachedDraws_[i] && item.firstVertex < kMaxVertices &&
             (VertexAt(item.firstVertex)->flags & kCarPaint);
-        bool modelOnly=false;
-        if(!recordStereo2D_ && item.space != kSpaceMenuCarTexture && (recordStereo_ || pipelines==pipelines_ || pipelines==msaaPipelines_) && item.firstVertex>=kModelSetVertexBase &&
-           uint64_t(item.firstVertex)+item.vertexCount<=kPaintProbeVertexBase && !std::getenv("GT2_AUDIT_GENERAL_MODEL_SHADER")) {
+        bool modelOnly=false,authoredOnly=false;
+        if(!item.courseState && !recordStereo2D_ && item.space != kSpaceMenuCarTexture && (!recordMirror_ || (!recordNativeEnvironment_ && !auditGeneralMirrorModels)) && (recordStereo_ || pipelines==pipelines_ || pipelines==msaaPipelines_) && item.firstVertex>=kModelSetVertexBase &&
+           uint64_t(item.firstVertex)+item.vertexCount<=kPaintProbeVertexBase && !auditGeneralModelShader) {
             const uint64_t range=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
-            auto [found,added]=modelRanges_.try_emplace(range,true);
+            auto [found,added]=modelRanges_.try_emplace(range,uint8_t(1));
             if(added)for(uint32_t v=0;v<item.vertexCount;++v){
                 const auto flags=vertexFlags_.at(size_t(item.firstVertex)+v);
+                if(flags & kModelNative)found->second|=2;
                 // The compact shader supports masked atlas mirrors only.
                 // Untextured authored glass uses the general mirror UV path.
                 if(((flags & kMirrorTexture) && !(flags & kModelAtlasTexture)) || ((flags & kTextured) && !(flags & kModelAtlasTexture))){found->second=false;break;}
             }
-            modelOnly=found->second;
+            modelOnly=(found->second&1)!=0;
+            authoredOnly=modelOnly && !(found->second&2) && auditEnableAuthoredShader && !auditGeneralAuthoredShader;
         }
         // Native diffuse alpha stores the GS environment-pass weight, not
         // body coverage. Menu placement must not turn an opaque model into
         // an alpha-composited UI quad. Glass has its own explicit blend pass.
         const bool importedModel=item.firstVertex>=kModelSetVertexBase &&
             uint64_t(item.firstVertex)+item.vertexCount<=kPaintProbeVertexBase && item.space!=kSpaceMenuCarTexture;
-        if(importedModel && item.blend==kBlendOpaque)which=11u;
+        if(importedModel && item.blend==kBlendOpaque)which=21u;
         const bool modelCoverage=item.blend==kBlendModelCoverage;
-        if(modelCoverage)which=10u;
+        if(modelCoverage)which=20u;
         // GS glass/body coats can blend colour while still writing depth.
         // Preserve that coverage before later environment layers are drawn.
         if(!mirrorCar && item.blend==kBlendAlpha && NativeBlendWritesDepth(vertexFlags_.at(item.firstVertex)))which=5u;
+        if(item.courseState&0x80000000u)which=(item.courseState&0x00800000u)?14u:(item.courseState&0x00400000u)?15u:(item.courseState&0x02000000u)?13u:(item.courseState&0x04000000u)?((item.courseState&0x08000000u)?17u:10u):(item.courseState&0x00200000u)?((item.courseState&0x08000000u)?18u:16u):item.blend==kBlendOpaque?12u:(item.courseState&0x08000000u)?11u:9u;
         // Palette-indexed HD UI uses the same equations in a small shader.
         // Mixing its contour path with the general model shader can hang Adreno.
         // Restrict this pipeline to UI ranges and compatible vertex flags.
@@ -1879,7 +2099,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
             uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(TitleView::kVertexBase)+TitleView::kVertexLimit;
         const bool stereoUi=recordStereo_ && recordStereo2D_ && !recordMirror_ && i>=sceneItems &&
             item.space==kSpaceScreen && uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices;
-        bool uiOnly=(monoUi || stereoUi) && !std::getenv("GT2_AUDIT_GENERAL_UI_SHADER");
+        bool uiOnly=(monoUi || stereoUi) && !auditGeneralUiShader;
         if(uiOnly)for(uint32_t v=0;v<item.vertexCount;++v){
             const auto flags=vertexFlags_.at(size_t(item.firstVertex)+v);
             if(!SupportsMenuShader(flags) || (stereoUi && (flags & kNearestUi))){uiOnly=false;break;}
@@ -1888,8 +2108,14 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         // same peripheral shading rate as original track textures. Never apply
         // this to screen UI, mirrors, or mixed model ranges.
         bool generatedWorld=false;
-        if(recordStereo_ && !recordStereo2D_ && !recordMirror_ && i<sceneItems && !hud &&
-           !std::getenv("GT2_AUDIT_UNFOVEATED_GENERATED")) {
+        if(recordStereo_ && !recordStereo2D_ && !recordMirror_ && !recordCourseGlare_ && !recordNativeEnvironment_ && i<sceneItems && !hud &&
+           !auditUnfoveatedGenerated) {
+            // Imported-course storage contains only the course exporter material
+            // contract. Its compact-texture bit is not a model audit flag here.
+            // Merged spans vary with visibility: do not rescan every vertex per frame.
+            if(item.courseState &&
+               uint64_t(item.firstVertex)+item.vertexCount<=kMaxVertices)generatedWorld=true;
+            else {
             const uint64_t range=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
             auto [found,added]=generatedWorldRanges_.try_emplace(range,true);
             if(added)for(uint32_t v=0;v<item.vertexCount;++v) {
@@ -1905,6 +2131,22 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
                 }
             }
             generatedWorld=found->second;
+            }
+        }
+        const bool monoCourse = item.courseState && !recordStereo_ && !recordMirror_ && !recordMenuCar_ &&
+            !recordCourseGlare_ && !recordNativeEnvironment_ && i < sceneItems && !hud;
+        if (monoCourse && !monoCoursePipelines[0])
+            CreatePipelineSet(pipelines == msaaPipelines_ ? msaaSamples_ : VK_SAMPLE_COUNT_1_BIT,
+                              monoCoursePipelines, false, 0, false, false, false, false, false, false, true, true);
+        const bool courseOnly=(monoCourse || generatedWorld || (recordMirror_ && !recordMenuCar_ && (recordNativeEnvironment_ ? (environmentCoursePipelines_[0] && !auditGeneralCourseEnv) : (mirrorCoursePipelines_[0]!=VK_NULL_HANDLE)))) && item.courseState && !auditGeneralCourseShader;
+        if(auditCabinPipelines && item.cabinDepth==1) {
+            static std::set<uint64_t> logged;
+            const uint64_t key=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
+            if(logged.insert(key).second) {
+                size_t fallback=0,mirror=0;uint32_t flags=0;
+                for(uint32_t v=0;v<item.vertexCount;++v){const auto f=vertexFlags_.at(item.firstVertex+v);flags|=f;fallback+=bool((f&kTextured)&&!(f&kModelAtlasTexture));mirror+=bool(f&kMirrorTexture);}
+                std::printf("Cabin pipeline: first=%u vertices=%u blend=%u model=%d cached=%d world=%d flags=%08x fallback=%zu mirror=%zu\n",item.firstVertex,item.vertexCount,item.blend,int(modelOnly),int(cached),int(generatedWorld),flags,fallback,mirror);
+            }
         }
         const bool controlsRange=item.firstVertex>=kVrDrivingVertexBase &&
             uint64_t(item.firstVertex)+item.vertexCount<=uint64_t(kVrDrivingVertexBase)+kVrDrivingVertexLimit;
@@ -1913,7 +2155,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         bool controlsOnly=false;
         if(recordStereo_ && !recordStereo2D_ && !recordMirror_ && !hud &&
            (controlsRange || cabinRange) &&
-           !std::getenv("GT2_AUDIT_GENERAL_CONTROLS")) {
+           !auditGeneralControls) {
             const uint64_t range=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
             auto [found,added]=controlsRanges_.try_emplace(range,true);
             if(added)for(uint32_t v=0;v<item.vertexCount;++v){
@@ -1923,21 +2165,22 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
             }
             controlsOnly=found->second;
         }
-        const bool cachedWorld = generatedWorld && cached && !std::getenv("GT2_AUDIT_GENERAL_CACHED_WORLD");
+        const bool cachedWorld = generatedWorld && cached && !auditGeneralCachedWorld;
         if (cachedWorld) ++cachedWorldDraws_;
         const bool hardwareCull=(item.brakeLit & 0x80000000u)!=0 && !(recordMirror_ && item.firstVertex >= kModelSetVertexBase);
-        const uint32_t pipelineKey = (controlsOnly?1024u:0u)+(cachedWorld?512u:0u)+(modelCoverage?256u:0u)+(hardwareCull?128u:0u)+which + (generatedWorld && !cached ? 96 : uiOnly ? 80 : modelOnly ? 64 : cachedMenu ? 48 : cached ? (hud ? 32 : 16) : 0);
+        const uint32_t pipelineKey = (controlsOnly?8192u:0u)+(cachedWorld?4096u:0u)+(modelCoverage?2048u:0u)+(authoredOnly?1024u:0u)+(hardwareCull?256u:0u)+which + (courseOnly ? 320 : generatedWorld && !cached ? 192 : uiOnly ? 160 : modelOnly ? 128 : cachedMenu ? 96 : cached ? (hud ? 64 : 32) : 0);
         if (pipelineKey != boundPipeline) {
-            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, controlsOnly ? stereoControlsPipelines_[which] : cachedWorld ? stereoCachedWorldPipelines_[which] : generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? (recordStereo_ ? stereoUiPipelines_[which] : uiPipelines_[which]) : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, controlsOnly ? stereoControlsPipelines_[which] : cachedWorld ? stereoCachedWorldPipelines_[which] : courseOnly ? (recordNativeEnvironment_ ? environmentCoursePipelines_[which] : recordMirror_ ? mirrorCoursePipelines_[which] : monoCourse ? monoCoursePipelines[which] : stereoCoursePipelines_[which]) : generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? (recordStereo_?stereoUiPipelines_[which]:uiPipelines_[which]) : authoredOnly ? (recordStereo_ ? stereoAuthoredPipelines_[which] : pipelines==msaaPipelines_ ? msaaAuthoredPipelines_[which] : authoredPipelines_[which]) : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);
             const float k = modelCoverage ? 0.f : which == 0 ? 0.5f : 0.25f;
             const float constants[4] = {k, k, k, 1.0f};
             vkCmdSetBlendConstants(cmd_, constants);
             boundPipeline = pipelineKey;
         }
         if (recordStereo_ && !recordMirror_ && context_.ShadingRate() && cmdSetShadingRate_) {
-            const bool coarse = item.softParticle && which == 1 && item.stpPass == 2 &&
+            const bool coarse = item.softParticle==1 && which == 1 && item.stpPass == 2 &&
                                 (softParticleRateSamples_ & stereoSamples_) != 0;
-            const int rate = coarse ? 2 : ((cached || modelOnly || generatedWorld) && !hud ? 1 : 0);
+            const bool cutout=item.courseState && item.softParticle==2 && !auditCoarseCourseCutouts;
+            const int rate = coarse ? 2 : ((cached || modelOnly || generatedWorld) && !hud && !cutout ? 1 : 0);
             if (rate != boundShadingRate) {
                 const VkExtent2D size{coarse ? 2u : 1u, coarse ? 2u : 1u};
                 const VkFragmentShadingRateCombinerOpKHR ops[2] = {VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR,
@@ -1963,6 +2206,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         params.vertexBias = vertexBias;
         params.paint = item.paint;
         params.brakeLit = item.brakeLit & 0x3fffffffu;
+        if(item.courseState){params.paint=item.courseState;std::memcpy(&params.brakeLit,&item.courseGain,sizeof(float));}
         params.stpPass = (mirrorCar && item.blend == kBlendAlpha) ? 0u : item.stpPass;
         const bool sceneLike = i < sceneItems || item.space == kSpaceMenuCar || importedModel;
         params.options = sceneLike ? sceneOptions : 0u;
@@ -1983,6 +2227,31 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         if (hud) for (int k = 0; k < 4; ++k) params.hudClip[k] = hasClip ? item.scissor[k] * 2 - 1 : (k < 2 ? -1.0f : 1.0f);
         vkCmdPushConstants(cmd_, pipelineLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(FrameParams), &params);
+        if(courseOnly && !item.clearDepth && !(item.vertexCount%3) && !(item.courseState&0x00400000u) &&
+           courseBatchIndices_.buffer && !auditNoCourseBatches) {
+            size_t end=i+1;uint64_t count=item.vertexCount;
+            while(end<last && (end<sceneItems)==(i<sceneItems)) {
+                const auto& next=items[end];
+                if(next.vertexCount%3 || !SameCourseDrawState(item,next,recordStereo_ && foveation_>0 && !auditCoarseCourseCutouts))break;
+                count+=next.vertexCount;++end;
+            }
+            if(end>i+1 && (uint64_t(courseBatchCursor_)+count)*sizeof(uint32_t)<=courseBatchIndices_.size) {
+                const uint32_t begin=courseBatchCursor_;
+                auto* indices=static_cast<uint32_t*>(courseBatchIndices_.mapped);
+                uint32_t cursor=begin;
+                for(size_t draw=i;draw<end;++draw) {
+                    const auto& span=items[draw];
+                    uint32_t physicalSpan=0;int32_t ignoredBias=0;
+                    if(!VertexRange(span.firstVertex,span.vertexCount,physicalSpan,ignoredBias))throw std::runtime_error("course batch contains a missing vertex range");
+                    std::iota(indices+cursor,indices+cursor+span.vertexCount,physicalSpan);
+                    cursor+=span.vertexCount;
+                }
+                courseBatchCursor_=cursor;
+                vkCmdBindIndexBuffer(cmd_,courseBatchIndices_.buffer,0,VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(cmd_,uint32_t(count),1,begin,0,0);
+                courseDrawsMerged_+=uint32_t(end-i-1);i=end-1;continue;
+            }
+        }
         vkCmdDraw(cmd_, item.vertexCount, 1, physicalFirst, 0);
     }
 }
@@ -2003,6 +2272,7 @@ void VkSceneRenderer::RecordMirrorPass(const std::vector<DrawItem>& items, size_
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, mirrorInitialized_ ? VkAccessFlags(VK_ACCESS_SHADER_READ_BIT) : VkAccessFlags(0),
         VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, mirrorInitialized_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    CreatePipelineSet(msaa ? msaaSamples_ : VK_SAMPLE_COUNT_1_BIT,mirrorCoursePipelines_,false,0,false,false,false,false,false,false,true,true);
     const Image& mirrorDepth = msaa ? mirrorMsaaDepth_ : mirrorDepth_;
     Transition(cmd_, mirrorDepth.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
@@ -2141,6 +2411,7 @@ void VkSceneRenderer::BakePaintEnvironment(const std::array<std::vector<DrawItem
     Check(vkResetFences(device_,1,&fence_),"vkResetFences(paint)");
     Check(vkResetCommandBuffer(cmd_,0),"vkResetCommandBuffer(paint)");
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};Check(vkBeginCommandBuffer(cmd_,&begin),"vkBeginCommandBuffer(paint)");
+    UploadLocalVertices(false);
     UploadHandImage();UploadModelImage();UploadGeneratedImage();UploadDecodedTextures();UploadPaintEnvironment();
     auto barrier=[&](VkImageLayout from,VkImageLayout to,VkAccessFlags src,VkAccessFlags dst,uint32_t mip,uint32_t count) {
         VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};b.image=paintCourse_.image;
@@ -2212,6 +2483,49 @@ std::vector<uint8_t> VkSceneRenderer::NativeEnvironmentForAudit() {
     Check(vkQueueSubmit(queue_,1,&submit,fence_),"native environment audit submit");WaitFrame();
     const auto* p=static_cast<const uint8_t*>(readback_.mapped);return {p,p+bytes};
 }
+void VkSceneRenderer::EnsureCourseGlare(bool stereo) {
+    if(stereo && stereoReady_)CreatePipelineSet(stereoSamples_,stereoCoursePipelines_,true,stereoMultiview_?0x3u:0u,false,false,false,false,false,false,true,true);
+    const auto format=stereo?stereoFormat_:colorFormat_;
+    if(courseGlareFormat_!=format || courseGlareExtent_.width!=courseGlareRequested_.width || courseGlareExtent_.height!=courseGlareRequested_.height) {
+        DestroyPipelineSet(courseGlareStereoPipelines_);DestroyImage(courseGlareImage_);DestroyImage(courseGlareDepth_);
+        courseGlareExtent_=courseGlareRequested_;
+        courseGlareDepth_=CreateImage(courseGlareExtent_,kDepthFormat,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_DEPTH_BIT,2);
+        courseGlareImage_=CreateImage(courseGlareExtent_,format,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_SAMPLE_COUNT_1_BIT,VK_IMAGE_ASPECT_COLOR_BIT,2);
+        courseGlareFormat_=format;courseGlareInitialized_=false;
+        VkDescriptorImageInfo info{decodedSampler_,courseGlareImage_.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=descSet_;write.dstBinding=15;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&info;
+        vkUpdateDescriptorSets(device_,1,&write,0,nullptr);
+    }
+    if(stereo && !courseGlareStereoPipelines_[0])CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,courseGlareStereoPipelines_,true,0);
+}
+void VkSceneRenderer::RecordCourseGlare(const std::vector<DrawItem>& items,size_t sceneItems,bool stereo) {
+    const bool active=std::any_of(items.begin(),items.end(),[](const auto& item){return (item.courseState&0x01000000u)!=0;});
+    if(!active && courseGlareInitialized_)return;
+    Transition(cmd_,courseGlareImage_.image,VK_IMAGE_ASPECT_COLOR_BIT,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,2);
+    Transition(cmd_,courseGlareDepth_.image,VK_IMAGE_ASPECT_DEPTH_BIT,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,0,VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,2);
+    for(int eye=0;eye<2;++eye) {
+        RenderTarget target;target.colorView=courseGlareImage_.layer[eye];target.colorFormat=courseGlareFormat_;
+        target.depthView=courseGlareDepth_.layer[eye];target.depthFormat=kDepthFormat;target.extent=courseGlareExtent_;
+        BeginTargetRendering(target,{VK_ATTACHMENT_LOAD_OP_CLEAR,VK_NULL_HANDLE,false,true});recordCourseGlare_=true;recordStereo_=stereo;recordEye_=uint32_t(eye);
+        if(active && (stereo || eye==0))RecordItems(items,0,items.size(),courseGlareExtent_,stereo?courseGlareStereoPipelines_:pipelines_,sceneItems);
+        if(std::getenv("GT2_AUDIT_GLARE_PATTERN"))for(uint32_t y=0;y<8;++y)for(uint32_t x=0;x<8;++x) {
+            VkClearAttachment pattern{};pattern.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT;
+            pattern.clearValue.color={{float((x*3+y*5)%8)/7.f,float((x*7+y*2)%8)/7.f,float((x+y*3+uint32_t(eye))%8)/7.f,1.f}};
+            const uint32_t x0=x*courseGlareExtent_.width/8,x1=(x+1)*courseGlareExtent_.width/8,y0=y*courseGlareExtent_.height/8,y1=(y+1)*courseGlareExtent_.height/8;
+            VkClearRect rect{{{int32_t(x0),int32_t(y0)},{x1-x0,y1-y0}},0,1};vkCmdClearAttachments(cmd_,1,&pattern,1,&rect);
+        }
+        recordCourseGlare_=false;recordStereo_=false;recordEye_=0;EndTargetRendering();
+    }
+    Transition(cmd_,courseGlareImage_.image,VK_IMAGE_ASPECT_COLOR_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,2);
+    courseGlareInitialized_=true;
+}
+void VkSceneRenderer::SetCourseLighting(const std::array<float,4>& direction,const std::array<float,4>& specular,const std::array<float,4>& glare) {
+    const uint32_t packed=uint32_t(glare[3]);
+    courseGlareBlurCount_=(packed>>20)&15u;
+    courseGlareRequested_=packed?VkExtent2D{packed&1023u,(packed>>10)&1023u}:VkExtent2D{64,64};
+    const std::array<std::array<float,4>,3> values{direction,specular,glare};
+    WriteBuffer(nativeEnvironmentViews_,3*64+16+sizeof(NativeSceneLighting),values.data(),sizeof(values));
+}
 std::vector<uint8_t> VkSceneRenderer::MirrorForAudit() {
     WaitFrame();if(!mirrorInitialized_)throw std::runtime_error("mirror not rendered");
     const size_t bytes=size_t(kMirrorExtent.width)*kMirrorExtent.height*4;
@@ -2252,6 +2566,7 @@ void VkSceneRenderer::RecordNativeEnvironment() {
     // This capture belongs to the current frame's command buffer, with no
     // separate submission/wait and no map from a different chunk centre.
     if(!nativeEnvironmentInitialized_ || nativeEnvironmentPending_) {
+        CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,environmentCoursePipelines_,false,0,false,false,false,false,false,false,true,true);
         Transition(cmd_,nativeEnvironment_.image,VK_IMAGE_ASPECT_COLOR_BIT,
             nativeEnvironmentInitialized_?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED,
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,nativeEnvironmentInitialized_?VK_ACCESS_SHADER_READ_BIT:0,
@@ -2294,7 +2609,7 @@ void VkSceneRenderer::RecordNativeEnvironment() {
         Transition(cmd_,nativeEnvironment_.image,VK_IMAGE_ASPECT_COLOR_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,3);
-        nativeEnvironmentInitialized_=true;nativeEnvironmentPending_=false;
+        nativeEnvironmentInitialized_=true;nativeEnvironmentPending_=captureEnvironmentReplay_;
     }
 }
 void VkSceneRenderer::CachePaintProbe(int key,const std::array<std::vector<DrawItem>,6>& faces) {
@@ -2412,7 +2727,7 @@ void VkSceneRenderer::FinishFrame(uint32_t imageIndex, const std::string& screen
     si.commandBufferCount = 1;
     si.pCommandBuffers = &cmd_;
     si.signalSemaphoreCount = offscreen_ ? 0u : 1u;
-    si.pSignalSemaphores = &rendered_;
+    si.pSignalSemaphores = offscreen_ ? nullptr : &rendered_[imageIndex];
     Check(vkQueueSubmit(queue_, 1, &si, fence_), "vkQueueSubmit");
     gpuQueryPending_=gpuQueries_!=VK_NULL_HANDLE;
 
@@ -2424,7 +2739,7 @@ void VkSceneRenderer::FinishFrame(uint32_t imageIndex, const std::string& screen
 
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1;
-    pi.pWaitSemaphores = &rendered_;
+    pi.pWaitSemaphores = &rendered_[imageIndex];
     pi.swapchainCount = 1;
     pi.pSwapchains = &swapchain_;
     pi.pImageIndices = &imageIndex;
@@ -2489,16 +2804,20 @@ void VkSceneRenderer::CreateStereoTarget(VkExtent2D extent, VkFormat format, boo
     CreatePipelineSet(stereoSamples_, stereoPipelines_, true, multiview ? 0x3u : 0u);
     CreatePipelineSet(stereoSamples_, stereoWorldPipelines_, true, multiview ? 0x3u : 0u, false,false,false,false,false,false,true);
     DestroyPipelineSet(stereoControlsPipelines_);
-    CreatePipelineSet(stereoSamples_,stereoControlsPipelines_,true,multiview?0x3u:0u,false,false,false,false,false,false,false,true);
+    CreatePipelineSet(stereoSamples_,stereoControlsPipelines_,true,multiview?0x3u:0u,false,false,false,false,false,false,false,false,false,true);
+    CreatePipelineSet(stereoSamples_,stereoCoursePipelines_,true,multiview?0x3u:0u,false,false,false,false,false,false,true,true);
     DestroyPipelineSet(stereo2dPipelines_);
     DestroyPipelineSet(stereo2dCachedHudPipelines_);
+    DestroyPipelineSet(stereoUiPipelines_);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereo2dPipelines_, true, multiview ? 0x3u : 0u);
+    CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,stereoUiPipelines_,true,multiview?0x3u:0u,false,false,false,true);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereo2dCachedHudPipelines_, true, multiview ? 0x3u : 0u, true, true);
     DestroyPipelineSet(stereoUiPipelines_);
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT, stereoUiPipelines_, true, multiview ? 0x3u : 0u, false, false, false, true);
     DestroyPipelineSet(stereoModelPipelines_);
     DestroyPipelineSet(stereoModelCullPipelines_);
     CreatePipelineSet(stereoSamples_, stereoModelPipelines_, true, multiview ? 0x3u : 0u, false, false, true);
+    CreatePipelineSet(stereoSamples_,stereoAuthoredPipelines_,true,multiview?0x3u:0u,false,false,true,false,false,false,false,false,true);
     CreatePipelineSet(stereoSamples_,stereoModelCullPipelines_,true,multiview?0x3u:0u,false,false,true,false,true);
     CreatePipelineSet(stereoSamples_, cachedPipelines_, true, multiview ? 0x3u : 0u, true);
     DestroyPipelineSet(stereoCachedWorldPipelines_);
@@ -2524,7 +2843,14 @@ void VkSceneRenderer::SetExternalStereoImage(VkImage image) {
     } catch (...) { DestroyImage(target); externalStereoImage_ = VK_NULL_HANDLE; throw; }
 }
 
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+#include "warp_render.inl"
+#endif
+
 void VkSceneRenderer::DestroyStereoTarget() {
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+    DestroyWarp();
+#endif
     DestroyImage(rateImage_); DestroyBuffer(rateUpload_); rateUploaded_ = false;
     externalStereoImage_ = VK_NULL_HANDLE;
     for (auto& [image, views] : externalStereoViews_) { (void)image; DestroyImage(views); }
@@ -2550,14 +2876,14 @@ void VkSceneRenderer::RecordStereoPass(const std::vector<DrawItem>& items, size_
     target.colorView = msaa ? (all ? stereoMsaa_.view : stereoMsaa_.layer[eye]) : (all ? colorTarget.view : colorTarget.layer[eye]);
     target.colorFormat = stereoFormat_;
     target.depthView = hudPass ? (all ? stereoDepth2D_.view : stereoDepth2D_.layer[eye])
-                               : (all ? stereoDepth_.view : stereoDepth_.layer[eye]);
+                               : (all ? SceneDepth().view : SceneDepth().layer[eye]);
     target.depthFormat = kDepthFormat;
     target.extent = stereoExtent_;
     target.samples = msaa ? stereoSamples_ : VK_SAMPLE_COUNT_1_BIT;
     target.viewMask = all ? 0x3u : 0u;
     const VkAttachmentLoadOp colorLoad = (!hudPass || sceneItems == 0) ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
     BeginTargetRendering(target, {colorLoad, msaa ? (all ? colorTarget.view : colorTarget.layer[eye]) : VK_NULL_HANDLE,
-                                  msaa, false, rateImage_.image != VK_NULL_HANDLE, !hudPass && !msaa});
+                                  msaa, false, rateImage_.image != VK_NULL_HANDLE, !hudPass && (!msaa || WarpActive())});
     recordEye_ = uint32_t(eye);
     recordLayers_ = 1;
     recordStereo_ = true;
@@ -2592,6 +2918,7 @@ std::vector<float> VkSceneRenderer::CaptureStereoDepthForAudit(const std::vector
     return {values,values+count};
 }
 void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::string& screenshotPath, size_t sceneItems) {
+    WaitFrame();EnsureCourseGlare(true);
     if (!stereoReady_) throw std::runtime_error("DrawStereo: no stereo target");
     const Image& colorTarget = externalStereoImage_ ? externalStereoViews_.at(externalStereoImage_) : stereoColor_;
     culling_ = {};
@@ -2600,6 +2927,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     if (rearViewIsMenuCar_) BindRearView(mirrorColor_.view, false);
     menuCarActive_ = false;
     PrepareFrameTextures(items,sceneItems);
+    PrepareCourseBatchIndices(items);
     Check(vkResetFences(device_, 1, &fence_), "vkResetFences");
     std::memcpy(viewBuffer_.mapped, &stereoViews_, sizeof(StereoViews)); // the frame in flight has finished above
 
@@ -2616,6 +2944,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     UploadHandImage();
     UploadModelImage();UploadGeneratedImage();
     UploadPaintEnvironment();UploadPaintProbe();
+    UploadLocalVertices(std::any_of(items.begin(), items.end(), [](const auto& item) { return item.courseState != 0; }));
     UploadDecodedTextures();
     UploadRateImage();
     if (gpuQueries_) {
@@ -2623,6 +2952,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
         vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, gpuQueries_, 0);
     }
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,gpuQueries_,2);
+    RecordCourseGlare(items,sceneItems,true);
     RecordNativeEnvironment();
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,3);
     if(gpuQueries_)vkCmdWriteTimestamp(cmd_,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuQueries_,4);
@@ -2633,7 +2963,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     if (stereoMsaa_.image)
         Transition(cmd_, stereoMsaa_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 2);
-    Transition(cmd_, stereoDepth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0,
+    Transition(cmd_, SceneDepth().image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0,
                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 2);
 
     sceneItems = std::min(sceneItems, items.size());
@@ -2660,6 +2990,10 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     if (!externalStereoImage_ || capture) Transition(cmd_, colorTarget.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                VK_PIPELINE_STAGE_TRANSFER_BIT, 2);
+#if defined(__ANDROID__) || defined(GT2_WARP_AUDIT)
+    if (WarpActive()) RecordWarp();
+    else
+#endif
     if (stereoSamples_ == VK_SAMPLE_COUNT_1_BIT) Transition(cmd_, stereoDepth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 2);

@@ -13,6 +13,7 @@ precision highp sampler2DArray;
 #define GT2_VARYING(n) layout(location = n)
 #endif
 
+layout(location = 8) in float inCoverage;
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec2 inTexel;   // texel coordinates inside the texture page
 layout(location = 2) in vec3 inColor;   // polygon colour / 255
@@ -43,6 +44,7 @@ uniform Push pc;
 } pc;
 #endif
 
+GT2_VARYING(19) out float outCoverage;
 GT2_VARYING(0) out vec2 outTexel;
 GT2_VARYING(1) out vec3 outColor;
 GT2_VARYING(2) flat out uint outPage;
@@ -91,7 +93,9 @@ uint cachedPage() {
 #define GT2_MONO_NATIVE
 #include "native_model_vertex.glsl"
 #endif
+GT2_VARYING(20) flat out uint outCourseEye;
 void main() {
+    outCoverage=inCoverage;outCourseEye=0u;
     outCache = cachedPage();
     gl_Position = pc.mvp * vec4(inPos, 1.0);
     // Ordering-table tier (flags bits 12-13, 0 = none): reversed Z, so a larger clip z is nearer. The course's 2e-5
@@ -132,6 +136,9 @@ void main() {
 #endif
         outColor=vec3(dot(right,inColor),-dot(down,inColor),-dot(forward,inColor));
     }
+    #ifndef GT2_WEBGL
+    if((pc.paint&0x10000000u)!=0u)outColor=courseHighlight(inPos,inColor,pc.mvp);
+    #endif
     outPage = inPage;
     outClut = inClut;
     outFlags = inFlags;
@@ -149,4 +156,5 @@ void main() {
     outRect = inRect;
     vec4 screen = pc.mvp * vec4(inPos, 1.0);
     outScreen = vec3(screen.xy, screen.w);
+    if((pc.paint&0x00400000u)!=0u)gl_Position=vec4(inPos,1.);
 }

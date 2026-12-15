@@ -128,6 +128,10 @@ int main(int argc, char** argv) {
             preferred = mode;
             gt2::shell::WritePreferences(saves / "last-disc.txt", mode + "\n");
             auto args = InstalledDiscArguments(argv[0], root, saves, mode);
+            if (std::filesystem::is_regular_file(root / "gt4-tracks/menu/catalog.json")) {
+                args.push_back("--mods");
+                args.push_back((root / "gt4-tracks").string());
+            }
             args.insert(args.end(), forwarded.begin(), forwarded.end());
             std::vector<char*> pointers;
             for (auto& arg : args) pointers.push_back(arg.data());

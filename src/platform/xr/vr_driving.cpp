@@ -1,4 +1,3 @@
-// Adapted from MiamiVR QuestDrivingVR.cpp; see third_party/vrhands/MIAMIVR_LICENSE.txt.
 #include "platform/xr/vr_driving.h"
 #include <algorithm>
 #include <cmath>

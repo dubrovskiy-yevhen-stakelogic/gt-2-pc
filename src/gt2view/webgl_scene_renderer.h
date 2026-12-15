@@ -14,6 +14,8 @@ public:
     ~WebGlSceneRenderer();
     WebGlSceneRenderer(const WebGlSceneRenderer&) = delete;
     WebGlSceneRenderer& operator=(const WebGlSceneRenderer&) = delete;
+    void UploadCourseTexture(uint32_t first,uint32_t count,const uint32_t* rgba) { UploadExternalTexture(first,count,rgba); }
+    void SetCourseVertices(const std::vector<SceneVertex>& vertices) { SetVertices(0,vertices); }
     void SetVertices(uint32_t first, const std::vector<SceneVertex>& vertices);
     void UploadVram(uint32_t firstRow, uint32_t rowCount, const uint16_t* words);
     void UploadExternalTexture(uint32_t first, uint32_t count, const uint32_t* rgba) override;
