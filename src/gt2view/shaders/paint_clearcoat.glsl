@@ -9,7 +9,7 @@ vec3 neutralReflection(vec3 c) {
 layout(set=0,binding=8) uniform samplerCube paintStudio;
 layout(set=0,binding=9) uniform samplerCube paintCourse;
 layout(set=0,binding=12) uniform sampler2DArray nativeEnvironment;
-layout(set=0,binding=13) uniform NativeEnvironmentViews {mat4 camera[3];vec4 enabled;vec4 lightDirection;vec4 lightAmbient;vec4 lightDiffuse;vec4 lightSpecular;vec4 stockSky;} nativeViews;
+layout(set=0,binding=13) uniform NativeEnvironmentViews {mat4 camera[3];vec4 enabled;vec4 lightDirection;vec4 lightAmbient;vec4 lightDiffuse;vec4 lightSpecular;vec4 stockSky;vec4 courseLight;vec4 courseSpecular;vec4 courseGlare;} nativeViews;
 vec3 mirrorSafeEnvironment(vec3 c) {
     if(((pc.options >> 6u) & 3u)<2u)return c;
     // The mirror pass samples the main camera's capture, so its colours are

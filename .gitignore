@@ -2,14 +2,15 @@
 /work/
 /runtime/
 /dist/
+/SOURCE-MANIFEST.json
 /install-location.txt
 /saves/
 *.raw2352
 *.png
-!third_party/vrhands/BigHandsAlbedo.png
 !third_party/vrhands/BigGlovesTechnicalTex_A.png
 !docs/images/cockpit-0.5.0.png
-!docs/images/gt4-cars-0.9.0.png
+!docs/images/gt4-course-selection.png
+!docs/images/gt4-paris-grid.png
 *.prims.txt
 *.gtr
 

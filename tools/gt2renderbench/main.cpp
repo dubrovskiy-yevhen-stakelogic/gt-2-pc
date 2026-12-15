@@ -1,3 +1,4 @@
+#include "gt2export/png_writer.h"
 #include "gt2view/vk_scene_renderer.h"
 #include "gt2view/shading_rate.h"
 #include "gt2view/title_view.h"
@@ -59,10 +60,21 @@ struct Device {
         VkPhysicalDeviceMultiviewFeatures mv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES}; mv.multiview = VK_TRUE; mv.pNext = &v13;
         VkPhysicalDeviceFragmentShadingRateFeaturesKHR shadingRate{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
         e.shadingRate = gt2view::ShadingRateFeatures(e.physical, shadingRate);
-        const char* rateExtension = VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME;
-        if (e.shadingRate) v13.pNext = &shadingRate;
+        std::vector<const char*> deviceExtensions;
+        if(e.shadingRate)deviceExtensions.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
+        VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executable{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
+        if(std::getenv("GT2_AUDIT_PIPELINE_STATS")) {
+            uint32_t count=0;Check(vkEnumerateDeviceExtensionProperties(e.physical,nullptr,&count,nullptr));
+            std::vector<VkExtensionProperties> available(count);Check(vkEnumerateDeviceExtensionProperties(e.physical,nullptr,&count,available.data()));
+            if(std::none_of(available.begin(),available.end(),[](const auto& x){return std::string(x.extensionName)==VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME;}))throw std::runtime_error("pipeline statistics unavailable");
+            VkPhysicalDeviceFeatures2 feature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};feature.pNext=&executable;vkGetPhysicalDeviceFeatures2(e.physical,&feature);
+            if(!executable.pipelineExecutableInfo)throw std::runtime_error("pipeline statistics feature unavailable");
+            deviceExtensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+            shadingRate.pNext=&executable;
+        }
+        v13.pNext=e.shadingRate?static_cast<void*>(&shadingRate):std::getenv("GT2_AUDIT_PIPELINE_STATS")?static_cast<void*>(&executable):nullptr;
         VkDeviceCreateInfo dc{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-        if (e.shadingRate) { dc.enabledExtensionCount = 1; dc.ppEnabledExtensionNames = &rateExtension; } dc.pNext = &mv; dc.queueCreateInfoCount = 1; dc.pQueueCreateInfos = &qi;
+        dc.enabledExtensionCount=uint32_t(deviceExtensions.size());dc.ppEnabledExtensionNames=deviceExtensions.data();dc.pNext = &mv; dc.queueCreateInfoCount = 1; dc.pQueueCreateInfos = &qi;
         Check(vkCreateDevice(e.physical, &dc, nullptr, &e.device)); vkGetDeviceQueue(e.device, e.queueFamily, 0, &e.queue);
         e.dynamicRendering = true; e.multiview = true; // the device above asks for both features
     }
@@ -96,6 +108,15 @@ int main(int argc, char** argv) {
         gt2view::VkSceneRenderer renderer(context, {1280, 960}, VK_FORMAT_R8G8B8A8_UNORM);
         std::vector<gt2view::DrawItem> items; size_t sceneCount = 0;
         renderer.LoadCapture(argv[1], items, sceneCount);
+        if(const char* count=std::getenv("GT2_BENCH_GLARE_COUNT")) {
+            std::ifstream file(argv[1],std::ios::binary);uint32_t h[7]{};file.read(reinterpret_cast<char*>(h),sizeof(h));
+            if(h[1]<6)throw std::runtime_error("glare audit needs capture v6+");
+            file.seekg(40+uint64_t(h[2])*48+uint64_t(h[3]+h[4])*4+uint64_t(h[5])*(h[1]>=10?148u:144u));
+            std::array<std::array<float,4>,3> lighting{};file.read(reinterpret_cast<char*>(lighting.data()),sizeof(lighting));
+            if(!file)throw std::runtime_error("glare audit lighting");
+            uint32_t packed=uint32_t(lighting[2][3]);packed=(packed&~(15u<<20))|(uint32_t(std::clamp(std::atoi(count),0,8))<<20);lighting[2][3]=float(packed);
+            renderer.SetCourseLighting(lighting[0],lighting[1],lighting[2]);
+        }
         if(const char* skip=std::getenv("GT2_BENCH_SKIP")) {
             const std::string category=skip;size_t removed=0;
             for(size_t i=0;i<items.size();++i){auto& item=items[i];
@@ -107,7 +128,7 @@ int main(int argc, char** argv) {
                     if(i<sceneCount)++removed;item.vertexCount=0;
                 }
             }
-            std::erase_if(items,[](const auto& item){return item.vertexCount==0;});sceneCount-=removed;
+            if(category!="hud_content")std::erase_if(items,[](const auto& item){return item.vertexCount==0;});sceneCount-=removed;
             std::printf("Diagnostic omission: %s, %zu scene draws\n",skip,removed);
         }
         if(const char* paint=std::getenv("GT2_BENCH_PAINT");paint && std::atoi(paint)==0) {
@@ -173,6 +194,19 @@ int main(int argc, char** argv) {
             if(!file)throw std::runtime_error("cannot read upload fixture");
         }
         if(std::getenv("GT2_BENCH_SKY_LAST"))gt2view::DeferOpaqueBackdrop(items);
+        if(const char* yaw=std::getenv("GT2_BENCH_YAW")) {
+            float fx=0;
+            for(const auto& item:items)if(item.courseState && item.space==gt2view::kSpaceWorld && !(item.courseState&0x02c00000u)) {
+                float x=0,w=0;for(int col=0;col<3;++col){x+=item.mvp[col*4]*item.mvp[col*4];w+=item.mvp[col*4+3]*item.mvp[col*4+3];}
+                if(w>1e-8f){fx=std::sqrt(x/w);break;}
+            }
+            if(fx<=0)throw std::runtime_error("yaw audit needs a captured perspective course matrix");
+            const float angle=float(std::atof(yaw))*.01745329252f,c=std::cos(angle),s=std::sin(angle);
+            for(auto& item:items)if(item.space==gt2view::kSpaceWorld || item.space==gt2view::kSpaceSky)
+                for(int col=0;col<4;++col){const float x=item.mvp[col*4],w=item.mvp[col*4+3];item.mvp[col*4]=c*x+s*fx*w;item.mvp[col*4+3]=c*w-s*x/fx;}
+            // Captured visibility remains fixed: this probes retained material
+            // geometry only, never certifies full scene visibility after a turn.
+        }
         const auto capturedItems=items; const size_t capturedScene=sceneCount;
         const char* handMode=std::getenv("GT2_BENCH_HANDS");
         const bool combined=handMode && std::atoi(handMode)>=2;
@@ -197,6 +231,8 @@ int main(int argc, char** argv) {
 
             items = combined ? capturedItems : std::vector<gt2view::DrawItem>{}; handCheck->Append(items,tracking,driving,settings,handMatrix);sceneCount=combined ? capturedScene : items.size();
         }
+        if(std::getenv("GT2_BENCH_LEGACY_ALPHA_RATE"))for(auto& item:items)
+            if(item.courseState && item.softParticle==2 && (item.courseState&15u)<3u)item.softParticle=0;
         renderer.EnableDecodedTextures(true);
         renderer.SetFoveation(argc > 8 ? std::atoi(argv[8]) : 0);
         gt2view::RenderOptions options; options.msaa = uint32_t(samples); options.smoothTextures = argc < 7 || std::atoi(argv[6]) != 0;
@@ -212,14 +248,42 @@ int main(int argc, char** argv) {
         // still gets its own warm-up and timed samples; only startup work is
         // shared. ABBA brackets clock/temperature drift without app launches.
         const bool skyPair=std::getenv("GT2_BENCH_SKY_PAIR")!=nullptr;
-        for(int phase=0;phase<(skyPair?4:1);++phase){
+        const char* omission=std::getenv("GT2_BENCH_OMISSION_PAIR");
+        const char* switchPair=std::getenv("GT2_BENCH_SWITCH_PAIR");
+        for(int phase=0;phase<((skyPair || omission || switchPair)?4:1);++phase){
+        if(switchPair){
+            const bool enabled=phase==1 || phase==2;
+#ifdef _WIN32
+            _putenv_s(switchPair,enabled?"1":"");
+#else
+            if(enabled)setenv(switchPair,"1",1);else unsetenv(switchPair);
+#endif
+            std::printf("Switch pair phase %d %s=%d\n",phase,switchPair,int(enabled));
+        }
         if(skyPair){
             items=capturedItems;
             const bool deferred=phase==1 || phase==2;
             if(deferred)gt2view::DeferOpaqueBackdrop(items);
             std::printf("Sky pair phase %d deferred=%d\n",phase,int(deferred));
         }
-        std::vector<double> gpu; double elapsed = 0, handBuild = 0;
+        if(omission) {
+            items=capturedItems;sceneCount=capturedScene;
+            const bool omit=phase==1 || phase==2;const std::string category=omission;
+            if(omit) {
+                size_t removed=0;
+                for(size_t i=0;i<items.size();++i) {
+                    auto& item=items[i];
+                    const bool match=(category=="hud" || category=="hud_content") ? i>=capturedScene : category=="course" ? item.courseState!=0 : category=="glare" ? (item.courseState&0x01800000u)!=0 : category=="cockpit" ? item.cabinDepth!=0 : category=="mirror" ? item.space==gt2view::kSpaceMirrorSource : false;
+                    if(match) {if(i<capturedScene)++removed;item.vertexCount=0;}
+                }
+                if(category!="hud_content")std::erase_if(items,[](const auto& item){return item.vertexCount==0;});sceneCount-=removed;
+            }
+            std::printf("Omission pair phase %d category=%s omitted=%d\n",phase,omission,int(omit));
+        }
+#ifdef __ANDROID__
+        {std::ifstream clock("/sys/class/kgsl/kgsl-3d0/gpuclk");uint64_t hz=0;if(clock>>hz)std::printf("GPU clock before phase: %llu Hz\n",static_cast<unsigned long long>(hz));}
+#endif
+        std::vector<double> gpu; double elapsed = 0, handBuild = 0, environmentGpu = 0;
         for (int f = -60; f < frames; ++f) {
             const auto start = std::chrono::steady_clock::now();
             if (deferUploads) renderer.BeginFrameUploads();
@@ -242,15 +306,19 @@ int main(int argc, char** argv) {
             if (std::getenv("GT2_BENCH_FLAT")) renderer.Draw(items, {}, sceneCount);
             else renderer.DrawStereo(items, {}, sceneCount); renderer.WaitFrame();
             if (f >= 0) {
-                gpu.push_back(renderer.GpuMilliseconds());
+                gpu.push_back(renderer.GpuMilliseconds());environmentGpu+=renderer.EnvironmentGpuMilliseconds();
                 elapsed += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             }
         }
+#ifdef __ANDROID__
+        {std::ifstream clock("/sys/class/kgsl/kgsl-3d0/gpuclk");uint64_t hz=0;if(clock>>hz)std::printf("GPU clock after phase: %llu Hz\n",static_cast<unsigned long long>(hz));}
+#endif
         if (handCheck) std::printf("Hands build/upload: %.3f ms/frame\n",handBuild/frames);
         double sum = 0; for (double t : gpu) sum += t;
         std::sort(gpu.begin(), gpu.end());
         std::printf("%d%% %dxMSAA smooth=%d draws=%zu scene=%zu: GPU avg %.3f ms p95 %.3f p99 %.3f; CPU+GPU %.3f ms\n",
             scale, samples, int(options.smoothTextures), items.size(), sceneCount, sum / frames, gpu[size_t(frames * 95 / 100)], gpu[size_t(frames * 99 / 100)], elapsed / frames);
+        std::printf("Environment/glare GPU: %.3f ms; course draws merged: %u\n",environmentGpu/frames,renderer.CourseDrawsMergedForAudit());
         std::printf("Cached materials: %u / %u\n", renderer.CachedMaterials(), renderer.CachedMaterials() + renderer.UncachedMaterials());
         }
         if (std::getenv("GT2_VK_VALIDATION")) {
@@ -259,7 +327,24 @@ int main(int argc, char** argv) {
             options.msaa = uint32_t(samples); renderer.SetOptions(options);
             renderer.SetFoveation(argc > 8 ? std::atoi(argv[8]) : 0);
         }
+        if (const char* prefix=std::getenv("GT2_BENCH_JITTER_SEQUENCE")) {
+            const auto original=renderer.StereoViewsForAudit();
+            for(int frame=0;frame<12;++frame) {
+                auto jitterViews=original;const float shift=2.f*(float(frame)*.2f)/float(renderer.StereoExtent().width);
+                for(int eye=0;eye<2;++eye)for(int col=0;col<4;++col) {
+                    jitterViews.worldVP[eye][col*4]+=shift*jitterViews.worldVP[eye][col*4+3];
+                    jitterViews.skyVP[eye][col*4]+=shift*jitterViews.skyVP[eye][col*4+3];
+                }
+                renderer.SetStereoViews(jitterViews);
+                renderer.DrawStereo(items,std::string(prefix)+"-"+std::to_string(frame)+".png",sceneCount);renderer.WaitFrame();
+            }
+            renderer.SetStereoViews(original);
+        }
         if (argc > 5 && argv[5][0]) { renderer.DrawStereo(items, argv[5], sceneCount); renderer.WaitFrame(); }
+        if(std::getenv("GT2_BENCH_ENV_CAPTURE") && argc>5 && argv[5][0]) {
+            const auto pixels=renderer.NativeEnvironmentForAudit();
+            gt2::WritePngRgba(std::string(argv[5])+".environment.png",gt2view::kNativeEnvironmentWidth,3*gt2view::kNativeEnvironmentHeight,pixels);
+        }
         return validationErrors ? 2 : 0;
     } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); return 1; }
 }

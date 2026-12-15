@@ -1,6 +1,8 @@
 // The race building blocks of gt2game (see race_common.h), moved out of main.cpp unchanged in behaviour.
 #include "race_common.h"
 #include "race_options.h"
+#include "game/sim/trig.h"
+#include <cmath>
 
 #include <algorithm>
 #include <cmath>
@@ -526,9 +528,11 @@ sim::PadRecord LicenseDriverPad(const sim::RaceSim& race, const LicenseTest& tes
 
 // --headless <seconds>: the race without a window: the shell's events on the console, the standings at the end
 // (every car finished or the race-end wait of the shell over) or after `seconds` of race time.
-int Headless(const RaceData& data, size_t carCount, const RaceOptions& options, double seconds) {
+int Headless(const RaceData& data, size_t carCount, const RaceOptions& options, double seconds,
+             const std::function<void(gt2::sim::RaceSim&)>& attach) {
     sim::RaceSim race;
     SetupRace(race, data, carCount, options);
+    if (attach) attach(race);
     ShellLog log;
     log.Attach(race);
     log.license = options.license;
@@ -540,12 +544,14 @@ int Headless(const RaceData& data, size_t carCount, const RaceOptions& options, 
         pads[0] = options.aiPlayer ? sim::PadRecord{} : options.license ? LicenseDriverPad(race, *options.license, options.licenseDecel) : ScriptedPad(step);
         race.Step(pads.data());
         if (step % 300 == 299) PrintTelemetry(race, 0, step + 1);
+        if (std::getenv("GT2_COURSE_TRACE_ALL") && step % 30 == 29) for (size_t car=0;car<carCount;++car) { std::printf("trace car %zu line %u section %u: ",car,race.CarAt(car).body.aiLine,race.CarAt(car).body.aiSection); PrintTelemetry(race,car,step+1); }
         bool allFinished = true;
         for (size_t car = 0; car < carCount; car++) allFinished &= race.CarAt(car).body.finishFlag != 0;
         if (allFinished || race.RaceTaskOver()) break;
     }
     std::printf("race clock %.2f s after %d steps%s\n", race.RaceClock() / 3000.0, step, race.RaceTaskOver() ? " (race task over)" : "");
     PrintStandings(race, log, data.carIds);
+    if(std::getenv("GT2_COURSE_AUDIT"))for(size_t car=0;car<carCount;++car){std::printf("final car %zu line %u section %u: ",car,race.CarAt(car).body.aiLine,race.CarAt(car).body.aiSection);PrintTelemetry(race,car,step);}
     PrintPlayerResults(race);
     if (options.license) {
         const sim::RaceShellState& s = race.Shell().State();

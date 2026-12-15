@@ -1,5 +1,5 @@
 #include "../scene_vertex_layout.h"
-layout(set=0,binding=13) uniform NativeEnvironmentViews {mat4 camera[3];vec4 enabled;vec4 lightDirection;vec4 lightAmbient;vec4 lightDiffuse;vec4 lightSpecular;vec4 stockSky;} nativeViews;
+layout(set=0,binding=13) uniform NativeEnvironmentViews {mat4 camera[3];vec4 enabled;vec4 lightDirection;vec4 lightAmbient;vec4 lightDiffuse;vec4 lightSpecular;vec4 stockSky;vec4 courseLight;vec4 courseSpecular;vec4 courseGlare;} nativeViews;
 // CAR4 VU routines reconstructed in the gt4-pc renderer. No generic PBR
 // tint or guessed whole-body reflection weight participates in these passes.
 layout(std430,set=0,binding=10) readonly buffer NativeVertices { vec4 entries[]; } nativeVertices;
@@ -91,4 +91,13 @@ void nativeVertex(vec3 normal,vec3 incident,vec3 reflectionIncident,mat3 sphereB
             outNativeTint=nativeMaterials.rows[m*6u+2u].rgb*S*p;
         }
     }
+}
+vec3 courseHighlight(vec3 position,vec3 normal,mat4 clip) {
+    vec4 eye=inverse(clip)*vec4(0,0,1,0);
+    vec3 ray=position-eye.xyz/eye.w;
+    vec3 reflected=reflect(ray,normalize(normal));
+    float d=max(dot(normalize(nativeViews.courseLight.xyz),reflected)*inversesqrt(max(dot(ray,ray),1e-12)),0.);
+    float p=d*d;p*=p;p*=p;if((pc.paint&0x00100000u)!=0u)p*=p;
+    float units=(inFlags&1u)==0u?255./128.:1.;
+    return min(nativeViews.courseSpecular.rgb*p*units,vec3(255./128.))*uintBitsToFloat(pc.brakeLit)/units;
 }

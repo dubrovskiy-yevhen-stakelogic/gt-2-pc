@@ -30,6 +30,7 @@ uint32_t CheckWalls(const Track& track, CarBody& body, int32_t& fraction, uint32
     const uint32_t set = body.footprintSet, previous = 1u - set;
     SweepSegment segments[4]{};
     for (int i = 0; i < 4; i++) {
+        if(track.heightAwareContacts)segments[i].z0=segments[i].z1=int32_t(uint32_t(body.position[2])<<4);
         segments[i].x0 = int32_t(uint32_t(body.footprint[previous][i][0]) << 4);
         segments[i].y0 = int32_t(uint32_t(body.footprint[previous][i][1]) << 4);
         segments[i].x1 = int32_t(uint32_t(body.footprint[set][i][0]) << 4);

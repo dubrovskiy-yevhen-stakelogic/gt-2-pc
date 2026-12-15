@@ -9,14 +9,15 @@ public:
     RaceBridge(const std::filesystem::path& data,const std::string& course,
                gt2::sim::RaceSim& race,std::span<const std::string> labels,bool hostCourse=false,bool preserveMotion=false, std::span<const gt2::sim::CarParams> hostParams = {});
     bool Owns(size_t slot)const override{return owned_.at(slot);}
-    bool UsesHostDriver(size_t slot)const override{return hostCourse_ && owned_.at(slot);}
+    bool HostDriverFallback() const override { return hostDriver_; }
+    bool UsesHostDriver(size_t slot)const override{return hostDriver_ && owned_.at(slot);}
     void HostDriverInput(size_t slot,const gt2::sim::CarBody& body,const gt2::sim::GearRequest& request) override;
     void Advance(std::span<gt2::sim::Car> cars,const gt2::sim::PadRecord* pads,bool held,int32_t (*deltas)[4]) override;
     void AfterMovement(std::span<gt2::sim::Car> cars,bool held) override;
     void AfterContacts(std::span<gt2::sim::Car> cars,bool held) override;
 private:
     VehicleArena arena_;
-    bool hostCourse_=false;
+    bool hostDriver_=false,hostDistances_=false;
     unsigned nativeSteps_=2;
     std::vector<bool> owned_;
     std::vector<VehicleArena::Controls> hostInputs_;

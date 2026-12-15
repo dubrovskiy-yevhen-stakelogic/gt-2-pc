@@ -3,6 +3,7 @@
 // gt2game on the arcade disc: title -> arcade menus -> race -> menus (arcade_mode.h).
 #include "arcade_mode.h"
 #include "gt2formats/model_set_preload.h"
+#include "gt4_track_menu.h"
 #include "cockpit_preview.h"
 #include "gt2view/cockpit_badge.h"
 
@@ -1021,6 +1022,11 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
     uint32_t previousHeld = 0, previousHeld2 = 0;
     int repeatTimer = 0, repeatTimer2 = 0, races = 0;
     const auto fieldTime = std::chrono::nanoseconds(16'683'333);
+    if (std::getenv("GT2_GT4_MENU_TEST") && HasGt4TrackMenu(options.gt4Tracks)) {
+        const char* car = std::getenv("GT2_GT4_MENU_TEST_CAR");
+        RunGt4TrackMenu(window, disc, vol, options, car ? car : "nr32n", 0);
+        return 0;
+    }
     gt2::input::InputSystem::BattlePorts battlePorts(window.Input(), false);
     for (;;) {
         battlePorts.Set(screen == Screen::kMenus && (menus.Current() == arcade::ArcadeView::kGame2P || menus.BattleShown()));
@@ -1193,6 +1199,17 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
                 if(window.Closed())return 0;
                 continue;
             }
+            if(menus.Current()==arcade::ArcadeView::kCourse && menus.SinglePlayerCourses() && HasGt4TrackMenu(options.gt4Tracks) && ((pad.pressed & pad::kSquare) || window.PadPressed(input::ps1::kSquare))) {
+                const std::vector<uint8_t> careerBefore(menus.Career().begin(),menus.Career().end());
+                auto gt4Options=titleScreens.RaceOptions(options);gt4Options.race.manual=menus.Region()[arcade::kSelectionAddress-arcade::kMenuRegionAddress+arcade::Sel::kTransmission]!=0;
+                const auto* selection=menus.Region().data()+arcade::kSelectionAddress-arcade::kMenuRegionAddress;
+                const int level=std::clamp(int(selection[arcade::Sel::kLevel]),0,2);
+                const char carClass="SABC"[std::clamp(int(selection[arcade::Sel::kClass]),0,3)];
+                sfx.reset();RunGt4TrackMenu(window,disc,vol,gt4Options,UnpackCarId(menus.CarId()),menus.CarPaint(),level,carClass);
+                if(!std::equal(careerBefore.begin(),careerBefore.end(),menus.Career().begin(),menus.Career().end()))throw std::logic_error("GT4 catalog changed arcade career");
+                std::printf("GT4 catalog: arcade selection/car/career preserved\n");
+                resetView();carView=std::make_unique<gt2view::MenuCarView>(*renderer,vol);carView->SetFrameSize(TitleAssets::kScreenWidth,TitleAssets::kScreenHeight);carView->LoadMenuReflection();shownCar=0;previousHeld=previousHeld2=0;repeatTimer=repeatTimer2=0;openSound();if(window.Closed())return 0;continue;
+            }
             const arcade::ArcadeMenus::Outcome outcome = menus.Update(pad, &pad2);
             if (outcome == arcade::ArcadeMenus::kMultiplayer) {
                 const auto networkOptions = titleScreens.RaceOptions(options);
@@ -1229,6 +1246,9 @@ int RunArcadeMode(const DiscImage& disc, const GtfsVolume& vol, const ArcadeMode
                 for (int id : menus.sounds) sfx->Sound(id);
             }
             prims = menus.Frame();
+            if(menus.Current()==arcade::ArcadeView::kCourse && menus.SinglePlayerCourses() && HasGt4TrackMenu(options.gt4Tracks)) {
+                MenuOtSlot badge;shell::AddText(badge,menuAssets.fonts[1],(VrMode()?"[X LEFT] GT4 CIRCUITS":"[SQUARE / DELETE] GT4 CIRCUITS"),176,442,1,0x70C0FFu,0,shell::TextAlign::kCentre);badge.Emit(prims,0x200);
+            }
             if (outcome == arcade::ArcadeMenus::kEnding) { // result 5 / 6 -> member 5 0x800114E0(1 / 0) -> the title (member 1)
                 if (sfx) sfx->StopMusic();
                 if (!playMovie(menus.EndingRow() == 0 ? kMovieEndingA : kMovieEndingB)) break;

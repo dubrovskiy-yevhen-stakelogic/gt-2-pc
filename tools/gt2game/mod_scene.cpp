@@ -78,8 +78,17 @@ void ObjectMatrix(const CourseObject& o, float* m) {
 std::vector<CourseObjectDraw> LoadCourseObjects(gt2view::SceneAssets& assets, const ResolvedCourse& course) {
     std::vector<CourseObjectDraw> out;
     std::map<std::pair<std::string, double>, int> slots; // (mesh, scale) -> scene slot
+    bool haveCourseGeometry=false;
     for (size_t i = 0; i < course.objects.size(); i++) {
         const CourseObject& o = course.objects[i];
+        if(o.courseGeometry) {
+            if(haveCourseGeometry)throw std::runtime_error("only one courseGeometry object is supported");
+            if(o.scale!=1.0 || o.position!=std::array<double,3>{} || o.rotation!=std::array<double,3>{})
+                throw std::runtime_error("courseGeometry must use baked world coordinates");
+            haveCourseGeometry=true;
+            assets.UseCourseGeometry(*o.loaded);
+            continue;
+        }
         const auto key = std::make_pair(o.meshPath, o.scale);
         auto it = slots.find(key);
         if (it == slots.end()) {
