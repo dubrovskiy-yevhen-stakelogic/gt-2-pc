@@ -348,7 +348,7 @@ void WebGlSceneRenderer::Draw(const std::vector<DrawItem>& items,const std::stri
             glUniform2f(postTexel_,1.0f/float(size.width),1.0f/float(size.height)); // the scene texel, not the window's
             glUniform1f(postFxaa_,options_.edgeSmoothing ? 1.0f : 0.0f);
             glUniform1f(postSharpen_,options_.edgeSmoothing && (size.width<uint32_t(w) || size.height<uint32_t(h)) ? 0.4f : 0.0f);
-            glUniform1f(postBloomStrength_,options_.bloom ? 0.85f : 0.0f);
+            glUniform1f(postBloomStrength_,options_.bloom ? 0.425f : 0.0f);
             glViewport(0,0,w,h);
             glDrawArrays(GL_TRIANGLES,0,3);
             glUseProgram(program_); glBindVertexArray(vao_);

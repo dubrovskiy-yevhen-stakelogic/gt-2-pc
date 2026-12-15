@@ -19,7 +19,7 @@ namespace gt2view {
 
 // The composite pass's push block (the `Post` of shaders/composite.frag): the window's texel size, the FXAA
 // blend switch, the CAS sharpness (0 when the scene target is not upsampled) and the bloom strength (0 when
-// the bloom option is off, 0.85 when on). Mirrors the GLSL std430 layout exactly.
+// the bloom option is off, 0.425 when on). Mirrors the GLSL std430 layout exactly.
 struct PostParams {
     float texel[2];
     float fxaa;

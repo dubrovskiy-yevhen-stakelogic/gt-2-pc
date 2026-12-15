@@ -1,5 +1,5 @@
 // Bloom (RenderOptions::bloom): the scene -> window composite adds the LDR threshold glow of bloom.frag
-// (bright-pass at luma 0.45 with a 0.10 soft knee, half-res separable Gaussian, strength 0.85). Offscreen
+// (bright-pass at luma 0.45 with a 0.10 soft knee, half-res separable Gaussian, strength 0.425). Offscreen
 // pixel checks pin the untouched option-off path (exact black outside the source quad), the glow spreading
 // within 12 px of a luma-0.85 quad (below the UNORM ceiling, so an overshoot cannot hide under it) within
 // the analytic knee bound, the threshold being real (a luma-0.25 quad spreads nothing), and the
@@ -135,11 +135,11 @@ int main() {
         // the analytic bound of bloom.frag's knee math. The bright-pass writes a uniform region's knee
         // contribution max(luma - (threshold - kKnee), 0.0) -- its rgb * knee / luma premultiply comes out
         // at exactly the knee for a uniform region -- = 0.85 - (0.45 - 0.10) = 0.50; the Gaussian's kWeights
-        // sum to 1, so the blur never exceeds its source; the composite adds strength * glow = 0.85 * 0.50
-        // = 0.425 on top of the scene. Outside the silhouette the scene is black, so the glow bound alone
+        // sum to 1, so the blur never exceeds its source; the composite adds strength * glow = 0.425 * 0.50
+        // = 0.2125 on top of the scene. Outside the silhouette the scene is black, so the glow bound alone
         // caps the spread; a pixel of the frame is capped by the source peak plus the same bound. The
         // UNORM8 stores round each stage to a byte, so the checks add one byte of rounding slack per store.
-        const float glowBound = 0.85f * (0.85f - (0.45f - 0.10f)); // 0.425
+        const float glowBound = 0.425f * (0.85f - (0.45f - 0.10f)); // 0.2125
         const float quantSlack = 2.0f / 255.0f;
         float peak = 0;
         for (int y = 28; y <= 35; ++y)
@@ -158,7 +158,7 @@ int main() {
         std::printf("bloom peak %.4f, spread max %.4f, frame max %.4f (analytic glow bound %.4f)\n", peak, spreadMax, frameMax, glowBound);
         Check(spread > 0, "the bright quad's glow spreads within 12 px outside its silhouette");
         Check(spreadMax <= peak, "the spread never exceeds the quad's own peak luma");
-        Check(spreadMax <= glowBound + quantSlack, "the spread stays within the analytic glow bound (0.425)");
+        Check(spreadMax <= glowBound + quantSlack, "the spread stays within the analytic glow bound (0.2125)");
         Check(frameMax <= peak + glowBound + quantSlack, "no pixel exceeds the source peak plus the glow (no overshoot past the additive bound)");
 
         // bloom on, luma-0.25 quad (below the 0.45 threshold's 0.35 cutoff): outside pixels stay exactly (0,0,0)
