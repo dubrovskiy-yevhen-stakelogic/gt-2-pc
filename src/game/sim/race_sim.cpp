@@ -297,6 +297,7 @@ void RaceSim::Setup(const Track& track, const CourseExtras& extras, const SimCon
     constants_ = constants;
     courseData_ = courseData;
     params_ = std::move(params);
+    ApplyCpuTyreGift(constants_.cpuVariation, params_);
     cars_.assign(slots.size(), Car{});
     BuildCpuVariationField(constants_.cpuVariation, int(cars_.size()), cpuVariation_);
     curves_.assign(slots.size(), CarCurves{});

@@ -2,9 +2,12 @@
 // The layer must be deterministic, keep the field's mean pace at the event's own tune, and never brake earlier
 // than the driver's physical model for the corner it is approaching. The multi-section horizon is the only place
 // it may start braking sooner, and only for a farther corner the single-section original cannot see.
+#include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -531,6 +534,83 @@ static void ModeChecks() {
           "no CPU Variation in Battle, licence, time trial or dirt");
 }
 
+static CarParams TyreGiftParams(int gripFront, int gripRear, uint8_t marker) {
+    CarParams p{};
+    p.tyreGripPercent[0] = uint8_t(gripFront);
+    p.tyreGripPercent[1] = uint8_t(gripRear);
+    auto fill = [marker](auto& array) { std::fill(std::begin(array), std::end(array), marker); };
+    fill(p.loadGripXs); fill(p.loadGripYs); fill(p.slipAngleXs); fill(p.slipAngleYs);
+    fill(p.slipRatioNegXs); fill(p.slipRatioNegYs); fill(p.slipRatioNegYs2);
+    fill(p.slipRatioPosXs); fill(p.slipRatioPosYs); fill(p.slipRatioPosYs2);
+    fill(p.loadGripXsRear); fill(p.loadGripYsRear); fill(p.slipAngleXsRear); fill(p.slipAngleYsRear);
+    fill(p.slipRatioNegXsRear); fill(p.slipRatioNegYsRear); fill(p.slipRatioNegYs2Rear);
+    fill(p.slipRatioPosXsRear); fill(p.slipRatioPosYsRear); fill(p.slipRatioPosYs2Rear);
+    return p;
+}
+
+// Indices whose whole record equals the player's: with TyreGiftParams only the compound bytes differ before the gift.
+static std::vector<size_t> TyreGifted(const std::vector<CarParams>& field) {
+    std::vector<size_t> out;
+    for (size_t car = 1; car < field.size(); ++car)
+        if (std::memcmp(&field[car], &field[0], sizeof(CarParams)) == 0) out.push_back(car);
+    return out;
+}
+
+static void TyreGiftChecks() {
+    const CpuVariationTuning advanced{true, kCpuVariationDefaultSeed};
+
+    std::vector<CarParams> none;
+    ApplyCpuTyreGift(advanced, none); // must not crash or grow the field
+
+    std::vector<CarParams> single{TyreGiftParams(120, 120, 0xA5)};
+    const CarParams singleBefore = single[0];
+    ApplyCpuTyreGift(advanced, single);
+    Check(std::memcmp(&single[0], &singleBefore, sizeof(CarParams)) == 0, "a one-car field is left alone");
+
+    std::vector<CarParams> field{TyreGiftParams(120, 120, 0xA5)};
+    for (int i = 1; i <= 5; ++i) field.push_back(TyreGiftParams(100, 100, uint8_t(i)));
+    const auto original = field;
+    ApplyCpuTyreGift(CpuVariationTuning{}, field);
+    Check(std::memcmp(field.data(), original.data(), field.size() * sizeof(CarParams)) == 0,
+          "the option off is a no-op");
+
+    auto half = field;
+    ApplyCpuTyreGift(advanced, half);
+    Check(std::memcmp(&half[0], &original[0], sizeof(CarParams)) == 0, "the player keeps its tyres");
+    Check(TyreGifted(half).size() == 3, "half of five cars rounds up to three");
+    auto halfAgain = field;
+    ApplyCpuTyreGift(advanced, halfAgain);
+    Check(TyreGifted(halfAgain) == TyreGifted(half), "the draw is deterministic");
+
+    auto mixed = std::vector<CarParams>{TyreGiftParams(120, 110, 9), TyreGiftParams(100, 120, 1)};
+    ApplyCpuTyreGift(advanced, mixed);
+    Check(TyreGifted(mixed).empty(), "a mixed compound pair is not worse");
+
+    auto zero = std::vector<CarParams>{TyreGiftParams(120, 120, 0xA5), TyreGiftParams(0, 0, 1)};
+    ApplyCpuTyreGift(advanced, zero);
+    Check(TyreGifted(zero).size() == 1, "0 means 100 percent and is still worse than 120");
+
+    auto equal = std::vector<CarParams>{TyreGiftParams(100, 100, 0xA5), TyreGiftParams(0, 0, 1)};
+    ApplyCpuTyreGift(advanced, equal);
+    Check(TyreGifted(equal).empty(), "0 normalized to 100 is not worse than 100");
+
+    for (int worse = 1; worse <= 5; ++worse) {
+        std::vector<CarParams> count{TyreGiftParams(120, 120, 0xA5)};
+        for (int i = 0; i < 5; ++i)
+            count.push_back(TyreGiftParams(i < worse ? 100 : 120, i < worse ? 100 : 120, uint8_t(i + 1)));
+        ApplyCpuTyreGift(advanced, count);
+        Check(int(TyreGifted(count).size()) == (worse + 1) / 2, "half the eligible cars, rounded up");
+    }
+
+    std::set<std::vector<size_t>> draws;
+    for (uint32_t seed = 1; seed <= 8; ++seed) {
+        auto bySeed = field;
+        ApplyCpuTyreGift(CpuVariationTuning{true, seed}, bySeed);
+        draws.insert(TyreGifted(bySeed));
+    }
+    Check(draws.size() > 1, "the seed changes the draw");
+}
+
 int main() {
     try {
         RngChecks();
@@ -546,6 +626,7 @@ int main() {
         FeedforwardAssistChecks();
         PersonaSteeringChecks();
         ModeChecks();
+        TyreGiftChecks();
         std::cout << checks << " cpu variation checks passed\n";
         return 0;
     } catch (const std::exception& e) {

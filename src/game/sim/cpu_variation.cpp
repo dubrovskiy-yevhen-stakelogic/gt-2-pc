@@ -1,5 +1,8 @@
 #include "game/sim/cpu_variation.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "game/sim/fixed.h"
 
 namespace gt2::sim {
@@ -83,6 +86,63 @@ int32_t CpuVariationBrakeBias(const AiPersona& persona, uint32_t lap, uint32_t s
 void BuildCpuVariationField(const CpuVariationTuning& tuning, int carCount, std::vector<AiPersona>& field) {
     field.assign(size_t(carCount > 0 ? carCount : 0), AiPersona{});
     for (size_t car = 0; car < field.size(); ++car) field[car] = CpuVariationPersona(tuning.seed, uint32_t(car));
+}
+
+namespace {
+
+int GripPercent(const CarParams& params, int axle) {
+    return params.tyreGripPercent[axle] == 0 ? 100 : params.tyreGripPercent[axle];
+}
+
+void CopyCompoundParams(CarParams& dst, const CarParams& src, int axle) {
+    if (axle == 0) {
+        dst.tyreGripPercent[0] = src.tyreGripPercent[0];
+        std::memcpy(dst.loadGripXs, src.loadGripXs, sizeof(dst.loadGripXs));
+        std::memcpy(dst.loadGripYs, src.loadGripYs, sizeof(dst.loadGripYs));
+        std::memcpy(dst.slipAngleXs, src.slipAngleXs, sizeof(dst.slipAngleXs));
+        std::memcpy(dst.slipAngleYs, src.slipAngleYs, sizeof(dst.slipAngleYs));
+        std::memcpy(dst.slipRatioNegXs, src.slipRatioNegXs, sizeof(dst.slipRatioNegXs));
+        std::memcpy(dst.slipRatioNegYs, src.slipRatioNegYs, sizeof(dst.slipRatioNegYs));
+        std::memcpy(dst.slipRatioNegYs2, src.slipRatioNegYs2, sizeof(dst.slipRatioNegYs2));
+        std::memcpy(dst.slipRatioPosXs, src.slipRatioPosXs, sizeof(dst.slipRatioPosXs));
+        std::memcpy(dst.slipRatioPosYs, src.slipRatioPosYs, sizeof(dst.slipRatioPosYs));
+        std::memcpy(dst.slipRatioPosYs2, src.slipRatioPosYs2, sizeof(dst.slipRatioPosYs2));
+    } else {
+        dst.tyreGripPercent[1] = src.tyreGripPercent[1];
+        std::memcpy(dst.loadGripXsRear, src.loadGripXsRear, sizeof(dst.loadGripXsRear));
+        std::memcpy(dst.loadGripYsRear, src.loadGripYsRear, sizeof(dst.loadGripYsRear));
+        std::memcpy(dst.slipAngleXsRear, src.slipAngleXsRear, sizeof(dst.slipAngleXsRear));
+        std::memcpy(dst.slipAngleYsRear, src.slipAngleYsRear, sizeof(dst.slipAngleYsRear));
+        std::memcpy(dst.slipRatioNegXsRear, src.slipRatioNegXsRear, sizeof(dst.slipRatioNegXsRear));
+        std::memcpy(dst.slipRatioNegYsRear, src.slipRatioNegYsRear, sizeof(dst.slipRatioNegYsRear));
+        std::memcpy(dst.slipRatioNegYs2Rear, src.slipRatioNegYs2Rear, sizeof(dst.slipRatioNegYs2Rear));
+        std::memcpy(dst.slipRatioPosXsRear, src.slipRatioPosXsRear, sizeof(dst.slipRatioPosXsRear));
+        std::memcpy(dst.slipRatioPosYsRear, src.slipRatioPosYsRear, sizeof(dst.slipRatioPosYsRear));
+        std::memcpy(dst.slipRatioPosYs2Rear, src.slipRatioPosYs2Rear, sizeof(dst.slipRatioPosYs2Rear));
+    }
+}
+
+} // namespace
+
+void ApplyCpuTyreGift(const CpuVariationTuning& tuning, std::vector<CarParams>& params) {
+    if (!tuning.enabled || params.size() < 2) return;
+    const CarParams& player = params[0];
+    std::vector<size_t> worse;
+    for (size_t car = 1; car < params.size(); ++car)
+        if (GripPercent(player, 0) > GripPercent(params[car], 0) && GripPercent(player, 1) > GripPercent(params[car], 1))
+            worse.push_back(car);
+    if (worse.empty()) return;
+    // The same seed and field pick the same cars on every peer and replay; the index breaks hash ties.
+    std::sort(worse.begin(), worse.end(), [&](size_t a, size_t b) {
+        const uint32_t rankA = CpuVariationRng(tuning.seed, uint32_t(a), 0, CpuVariationPurpose::kTyre, 0);
+        const uint32_t rankB = CpuVariationRng(tuning.seed, uint32_t(b), 0, CpuVariationPurpose::kTyre, 0);
+        return rankA != rankB ? rankA < rankB : a < b;
+    });
+    const size_t count = (worse.size() + 1) / 2;
+    for (size_t i = 0; i < count; ++i) {
+        CopyCompoundParams(params[worse[i]], player, 0);
+        CopyCompoundParams(params[worse[i]], player, 1);
+    }
 }
 
 } // namespace gt2::sim

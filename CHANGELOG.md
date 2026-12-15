@@ -13,6 +13,7 @@
 - Add a Hood camera to the race camera cycle (cockpit -> hood -> chase near -> chase far -> hidden car): the eye rides the car body above the windshield header, pitched over the hood, and stays rigid over curbs. Keep the selected camera when loading older settings. ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
 - Add an optional CPU Skill layer to the offline AI: each car gets a deterministic persona (pace, brake-point scatter, one-sided cornering feedforward) and a replay re-simulates the recorded setting. Off by default; the port menu's Race settings switches it between Original and Advanced.
+- In CPU Skill: Advanced, half of the CPU cars whose tyre compound is worse than the player's take the player's compound; the draw is deterministic and replays re-simulate it.
 - Build cleanly with recent Clang versions that warn about memcpy into the career state block. ([#225](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/225))
 
 ## 1.1.1 - 2026-12-03
