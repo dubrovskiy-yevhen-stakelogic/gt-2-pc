@@ -29,6 +29,6 @@ void AdlnRelocate(const GuestRam& g, uint32_t adln);
 
 bool AiLineBuildAccepts(const GuestRam& g, uint32_t lineSet, uint32_t course);
 // 0x0046b0a8(lineSet, course)
-bool AiLineBuild(const GuestRam& g, uint32_t lineSet, uint32_t course);
+bool AiLineBuild(const GuestRam& g, uint32_t lineSet, uint32_t course, bool prepared = false);
 
 } // namespace gt4::game::physics

@@ -27,14 +27,22 @@ public:
             // Keep compression blocks private to one mip; fill the entire
             // rounded rectangle with edge texels, including its padding.
             const uint32_t paddedW=(w+5)&~3u,paddedH=(h+5)&~3u;
-            if(x_+paddedW>kSide){x_=0;y_+=row_;row_=0;}
-            if(y_+paddedH>kSide)throw std::runtime_error("generated mip atlas exhausted");
+            // Reuse a suitably sized shelf instead of letting every tiny mip
+            // consume the row height of the preceding full-size texture.
+            Shelf* shelf=nullptr;
+            for(auto& candidate:shelves_)if(candidate.height>=paddedH && candidate.height<=paddedH+std::max(4u,paddedH/4) && candidate.x+paddedW<=kSide &&
+                (!shelf || candidate.height<shelf->height))shelf=&candidate;
+            if(!shelf) {
+                if(bottom_+paddedH>kSide)throw std::runtime_error("generated mip atlas exhausted");
+                shelves_.push_back({0,bottom_,paddedH});bottom_+=paddedH;shelf=&shelves_.back();
+            }
+            const uint32_t x_=shelf->x,y_=shelf->y;
             if(pixels.empty())pixels.resize(size_t(kSide)*kSide);
             for(uint32_t y=0;y<paddedH;++y)for(uint32_t x=0;x<paddedW;++x) {
                 const auto sx=std::clamp(int(x)-1,0,int(w)-1),sy=std::clamp(int(y)-1,0,int(h)-1);
                 pixels[size_t(y_+y)*kSide+x_+x]=level[size_t(sy)*w+sx];
             }
-            origins[mip]=(x_+1)|((y_+1)<<16);x_+=paddedW;row_=std::max(row_,paddedH);
+            origins[mip]=(x_+1)|((y_+1)<<16);shelf->x+=paddedW;
             if(w==1 && h==1){std::fill(origins.begin()+mip+1,origins.end(),origins[mip]);break;}
             const uint32_t nw=std::max(1u,w/2),nh=std::max(1u,h/2);
             std::vector<uint32_t> next(size_t(nw)*nh);
@@ -51,6 +59,8 @@ public:
         dirty=true;return origins;
     }
 private:
-    uint32_t x_=0,y_=0,row_=0;
+    struct Shelf {uint32_t x,y,height;};
+    std::vector<Shelf> shelves_;
+    uint32_t bottom_=0;
 };
 }

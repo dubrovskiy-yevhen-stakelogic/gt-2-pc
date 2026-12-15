@@ -43,7 +43,18 @@ struct SurfaceGrid {
 struct CourseSurface {
     const Track* track = nullptr;
     std::vector<SurfaceGrid> grids;     // one per chunk
+    struct FineCell {
+        uint32_t begin[65];
+    };
+    std::vector<std::array<uint32_t,16>> fineLookup;
+    std::vector<FineCell> fineCells;
+    std::vector<uint16_t> finePolygons;
+    std::vector<std::array<int64_t,4>> surfaceBounds; // exact imported surface grid bounds
+    std::vector<std::array<double,4>> routeBounds; // expanded X/Z bounds of imported strips
+    std::vector<std::array<uint16_t,65>> routeCandidates; // same ordered local search
 };
+
+void PrepareCourseSurface(CourseSurface& course);
 
 // One wheel's contact query record in the scratchpad (0x1F800004 + car * 0x60 + wheel * 0x18).
 #pragma pack(push, 1)
@@ -75,7 +86,8 @@ bool PointPastChunkOrigin(const TrackChunk& chunk, const int32_t point[3]);
 
 // The chunk whose span along the course contains `point`, starting from `hint`: walks backwards while the
 // point is before the chunk's start plane, then forwards while it is past the next chunk's plane (0x80028394).
-uint32_t FindChunkAlongCourse(const Track& track, uint32_t hint, const int32_t point[3]);
+bool ImportedRouteParam(const TrackChunk& a, const TrackChunk& b, const int32_t point[3], double& along);
+uint32_t FindChunkAlongCourse(const Track& track, uint32_t hint, const int32_t point[3], bool useHeight = true);
 
 // Drivable polygon of `chunk` under the chunk-local point (1/64 m), or -1. Point-in-polygon by four GTE NCLIP
 // orientation tests against the ring v0 v1 v2 (v3), edges inclusive; the point is truncated to 16 bits like the

@@ -1,6 +1,8 @@
 #include "game/sim/disc_data.h"
 
 #include <cstring>
+#include <cstdlib>
+#include <cstdio>
 #include <stdexcept>
 
 #include "game/sim/fixed.h"
@@ -201,7 +203,7 @@ struct RaceListBuilder {
     // 0x800386B4 -> 0x800287DC -> 0x80028394: the chunk of the simulation-plane point (x, y) from `chunk`.
     int32_t Walk(int32_t x, int32_t y, int32_t chunk) const {
         const int32_t point[3] = {int32_t(uint32_t(x) << 4), 0, Neg(int32_t(uint32_t(y) << 4))};
-        return int32_t(FindChunkAlongCourse(track, uint32_t(chunk), point));
+        return int32_t(FindChunkAlongCourse(track, uint32_t(chunk), point, false));
     }
 
     // 0x800386F4: walks from record i - 1 to record i (a straight or the arc of the previous corner) and
@@ -237,6 +239,10 @@ struct RaceListBuilder {
             span = a1 - a0;
         }
         int32_t steps = span / 0xAA;
+        if(track.heightAwareContacts) {
+            const int32_t distanceSteps=int32_t((double(r)/4096.0)*(double(span)*6.283185307179586/4096.0)/20.0)+1;
+            if(distanceSteps>steps)steps=distanceSteps;
+        }
         if (steps == 0) steps = 1;
         if (listIndex == 5) prev.type = 1;
         for (int32_t k = 1; k <= steps; k++) {
@@ -253,7 +259,7 @@ struct RaceListBuilder {
         ContactQuery query{};
         query.chunkIndex = uint16_t(uint32_t(chunk));
         query.x = int32_t(uint32_t(rec.x) << 4);
-        query.height = 0x640000;
+        query.height = track.heightAwareContacts ? track.chunks.at(size_t(chunk)).origin[1] : 0x640000;
         query.y = int32_t(uint32_t(rec.y) << 4);
         course.Contact(query);
         int32_t centre, surface, attribute;
@@ -338,6 +344,12 @@ RaceCourseData BuildRaceCourseData(const Track& track, const CourseExtras& extra
     std::array<std::vector<TrackRaceRecord>, 7> lists = file.lists;
     RaceListBuilder builder{track, NativeCourse(track, extras), lists, file.present, raceStates};
     builder.Build(order, extras.courseLength);
+    if(track.heightAwareContacts && std::getenv("GT2_COURSE_AI_DUMP")) {
+        for(size_t li=1;li<7;++li)for(size_t i=0;i<lists[li].size();++i) {
+            const auto& r=lists[li][i];
+            std::printf("AIROW %zu %zu dist %.4f chunk %u xy %.4f %.4f radius %.4f heading %d type %u\n",li,i,r.distance/65536.,unsigned(r.chunk),r.x/4096.,r.y/4096.,r.radius/4096.,r.heading,unsigned(r.type));
+        }
+    }
 
     RaceCourseData data;
     data.dirtCourse = dirtCourse;

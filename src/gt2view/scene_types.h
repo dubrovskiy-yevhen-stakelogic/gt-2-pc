@@ -1,4 +1,6 @@
 #pragma once
+#include <cstring>
+#include <cstddef>
 #include "scene_vertex_layout.h"
 #include <span>
 #include <cstddef>
@@ -18,6 +20,7 @@ struct SceneVertex {
     uint32_t page;    // pageX | pageY << 16, in VRAM words
     uint32_t clut;    // clutX | clutY << 16
     uint32_t flags;   // kTextured | kRawTexture | kCarPaint | depth << 8
+    float coverage=1;
 };
 
 constexpr uint32_t kTextured = 1, kRawTexture = 2, kCarPaint = 4, kOverlay = 8;
@@ -94,6 +97,7 @@ constexpr uint32_t kCourseSoft = 1u << 30;
 constexpr uint32_t kIntegerModulate = 1u << 14;
 // Only together with kExternalTexture: generated world image with independent hardware-filtered mip tiles.
 constexpr uint32_t kGeneratedMipTexture = 1u << 14;
+constexpr uint32_t kCompactCourseTexture = 1u << 7; // external generated course only; model path uses this for audit tint
 constexpr uint32_t kHandTexture = 1u << 16; // Dedicated hardware-filtered hand albedo.
 constexpr uint32_t kClampTextureRect = 1u << 15; // Sprite atlas edges must not sample the neighbouring image.
 
@@ -135,14 +139,25 @@ struct DrawItem {
     uint32_t clearDepth = 0;
     // Occupied interior has its own depth band. Track triangles can intersect
     // the physical body during suspension/collision, but never the cabin trim.
-    // 1 = cabin, 2 = tracked controls (may overlap a baked native steering wheel).
+    // 1 = cabin, 2 = tracked controls (may overlap a baked native steering wheel), 3 = screen HUD.
     uint32_t cabinDepth = 0;
-    // Soft additive particles may share one shader invocation across 2x2 pixels.
+    // Shading policy: 1 = soft additive particles may shade 2x2 pixels;
+    // 2 = imported alpha-tested cutouts require full-rate shading.
     uint32_t softParticle = 0;
     std::array<float,4> nativeModelRotation{0,0,0,1};
+    uint32_t courseState=0; float courseGain=1;
     // A rear-view mirror item drawn inside the main pass: uses RenderOptions::mirrorFarClip instead of farClip.
     uint32_t mirrorView = 0;
 };
+
+// First/count may differ across visibility gaps. All shader/raster state must
+// match before concatenating their triangles. Mono reflection passes never
+// consume the peripheral shading policy, so that field need not split them.
+inline bool SameCourseDrawState(const DrawItem& a,const DrawItem& b,bool shadingRateMatters) {
+    return (!shadingRateMatters || a.softParticle==b.softParticle) &&
+        std::memcmp(&a.mvp,&b.mvp,offsetof(DrawItem,softParticle)-offsetof(DrawItem,mvp))==0 &&
+        std::memcmp(&a.nativeModelRotation,&b.nativeModelRotation,sizeof(DrawItem)-offsetof(DrawItem,nativeModelRotation))==0;
+}
 
 // Reversed-Z band of a draw. The top band belongs to the 2D layers (HUD,
 // menus, panels); without it the cockpit's band hides them on the direct
@@ -150,7 +165,7 @@ struct DrawItem {
 inline int DepthBand(const DrawItem& item, bool stereo) {
     const bool screen = (item.space == kSpaceScreen || item.space == kSpaceMenuCar || item.space == kSpaceMenuCarTexture) &&
                         (stereo || item.cabinDepth == 0);
-    return screen ? 3 : int(std::min(item.cabinDepth, 2u));
+    return screen ? 3 : int(std::min(item.cabinDepth, 3u));
 }
 
 // Submit depth-writing world surfaces before the distant backdrop. The sky
@@ -177,7 +192,7 @@ inline size_t OpaqueDrawsAfterBackdrop(std::span<const DrawItem> items) {
 // No blended model writes depth or disables the opaque cabin's early rejection.
 inline void SortModelTransparency(std::vector<DrawItem>& items) {
     if(std::none_of(items.begin(),items.end(),[](const auto& d){return d.blend==kBlendAlpha || NativeEnvironmentBlend(d.blend);} ))return;
-    const auto first=std::stable_partition(items.begin(),items.end(),[](const auto& d){return d.blend!=kBlendAlpha && !NativeEnvironmentBlend(d.blend);});
+    const auto first=std::stable_partition(items.begin(),items.end(),[](const auto& d){return d.courseState || (d.blend!=kBlendAlpha && !NativeEnvironmentBlend(d.blend));});
     std::stable_sort(first,items.end(),[](const auto& a,const auto& b) {
         const auto distance=[](const auto& d){return d.mvp[12]*d.mvp[12]+d.mvp[13]*d.mvp[13]+d.mvp[14]*d.mvp[14];};
         const float da=distance(a),db=distance(b);
@@ -260,7 +275,9 @@ public:
     static constexpr uint32_t kMenuCarCompositeVertexBase = kPaintProbeVertexBase + 6 * 40000;
     static constexpr uint32_t kNameTagVertexBase = kMenuCarCompositeVertexBase + 6;
     static constexpr uint32_t kEmoteWheelVertexBase = kNameTagVertexBase + 6 * 1536;
-    static constexpr uint32_t kMaxVertices = kEmoteWheelVertexBase + 16384;
+    static constexpr uint32_t kImportedCourseVertexBase = kEmoteWheelVertexBase + 16384;
+    static constexpr uint32_t kImportedCourseVertexLimit = 2100000;
+    static constexpr uint32_t kMaxVertices = kImportedCourseVertexBase + kImportedCourseVertexLimit;
     static constexpr uint32_t kNativeFontRow = 2048, kNativeFontRows = 144;
     static constexpr uint32_t kMenuReflectionRow = kNativeFontRow + kNativeFontRows;
     static constexpr uint32_t kVramWidth = 1024, kVramRows = kMenuReflectionRow + 512;
@@ -300,6 +317,7 @@ public:
     virtual void SetNativeModelVertices(uint32_t,const std::vector<NativeModelVertex>&) {}
     virtual void SetNativeModelMaterials(uint32_t,const std::vector<NativeModelMaterial>&) {}
     virtual void SetNativeSceneLighting(const NativeSceneLighting&) {}
+    virtual void SetCourseLighting(const std::array<float,4>&,const std::array<float,4>&,const std::array<float,4>&) {}
 protected:
     uint64_t hdPictureRevision_ = 0;
     RenderOptions options_;

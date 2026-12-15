@@ -11,7 +11,7 @@ inline int32_t Dot2(int32_t ax, int32_t ay, int32_t bx, int32_t by) { return int
 
 } // namespace
 
-void TestSegmentsAgainstChunk(const TrackChunk& chunk, SweepSegment segments[4]) {
+void TestSegmentsAgainstChunk(const TrackChunk& chunk, SweepSegment segments[4], bool heightAware) {
     if (chunk.boundaries.empty()) return;
     const uint32_t cellX = uint32_t(chunk.centre[0]) & 0xFFC00000u, cellZ = uint32_t(chunk.centre[2]) & 0xFFC00000u;
 
@@ -38,6 +38,15 @@ void TestSegmentsAgainstChunk(const TrackChunk& chunk, SweepSegment segments[4])
         const int32_t wallSide = Dot2(a.x, a.y, wx, wy);
         for (int i = 0; i < 4; i++) {
             SweepSegment& s = segments[i];
+            if(heightAware) {
+                const double dx=double(b.x)-a.x,dy=double(b.y)-a.y;
+                double t=((double(s.localX1)-a.x)*dx+(double(s.localY1)-a.y)*dy)/(dx*dx+dy*dy+1.0);
+                if(t<0)t=0;if(t>1)t=1;
+                const double wallHeight=(a.z+t*(b.z-a.z))*1024.0;
+                // RNW4 wall endpoints carry the road elevation. GT2's infinite
+                // vertical walls would otherwise block the other deck of a bridge.
+                if(double(s.z1)<wallHeight-2*65536.0 || double(s.z1)>wallHeight+2*65536.0)continue;
+            }
             // First MVMVA: which side of the wall line are the sweep's end points on?
             const int32_t startSide = int32_t(uint32_t(Dot2(s.localX0, s.localY0, wx, wy)) - uint32_t(wallSide));
             const int32_t endSide = int32_t(uint32_t(Dot2(s.localX1, s.localY1, wx, wy)) - uint32_t(wallSide));
@@ -83,21 +92,21 @@ void SweepAgainstCourse(const Track& track, uint32_t chunkIndex, SweepSegment se
         segments[i].y1 = int32_t(0u - uint32_t(segments[i].y1));
     }
     const TrackChunk* start = &track.chunks.at(chunkIndex);
-    TestSegmentsAgainstChunk(*start, segments);
+    TestSegmentsAgainstChunk(*start, segments,track.heightAwareContacts);
     const TrackChunk* back = &track.chunks[start->prev];
     const TrackChunk* forward = &track.chunks[start->next];
     uint32_t backDistance = 0, forwardDistance = 0;
     for (int step = 0; step < 8; step++) {
         bool idle = true;
         if (backDistance < 0x100000) {
-            TestSegmentsAgainstChunk(*back, segments);
+            TestSegmentsAgainstChunk(*back, segments,track.heightAwareContacts);
             const TrackChunk* next = &track.chunks[back->prev];
             backDistance += ChunkDistance(*back, *next);
             back = next;
             idle = false;
         }
         if (forwardDistance < 0x100000) {
-            TestSegmentsAgainstChunk(*forward, segments);
+            TestSegmentsAgainstChunk(*forward, segments,track.heightAwareContacts);
             const TrackChunk* next = &track.chunks[forward->next];
             forwardDistance += ChunkDistance(*forward, *next);
             forward = next;

@@ -15,6 +15,27 @@ spec.loader.exec_module(bundle)
 
 
 class BundleChecks(unittest.TestCase):
+    def test_audio_requires_the_matching_exhaust(self):
+        root = 'modelsets/gt4/audio/'
+        files = {root+'index.json': json.dumps({'nr32n': {'number': 47408, 'variant': 4}}).encode(),
+                 root+'engine/47408': b'ENGN', root+'turbo0/47408': b'ENGN'}
+        bundle.validate_audio(set(), files.__getitem__)
+        bundle.validate_audio(set(files), files.__getitem__)
+        files[root+'normal0/47408'] = files.pop(root+'turbo0/47408')
+        with self.assertRaisesRegex(ValueError, 'engine banks'):
+            bundle.validate_audio(set(files), files.__getitem__)
+
+
+    def test_native_ai_requires_tracks_and_driving_data(self):
+        files = {bundle.PHYSICS+'COMPONENTS.json': json.dumps(dict(
+            format='gt4-native-source-data', version=3, components=['physics','ai'])).encode(),
+            bundle.PHYSICS+'CORE.GT4': b''}
+        with self.assertRaisesRegex(ValueError, 'Missing GT4 circuit file'):
+            bundle.validate_physics(set(files), files.__getitem__, {'physics': True})
+        with self.assertRaisesRegex(ValueError, 'Missing GT4 physics files'):
+            bundle.validate_physics({'modelsets/gt4/gt4-tracks/menu/catalog.json'}, files.__getitem__, {})
+
+
     def test_selected_interior_metadata_is_packaged_and_bound(self):
         with tempfile.TemporaryDirectory() as root:
             root=Path(root);full_fixture(root/'fixture.tar')

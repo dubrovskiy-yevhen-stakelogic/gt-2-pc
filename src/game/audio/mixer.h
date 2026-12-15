@@ -21,7 +21,7 @@ constexpr uint32_t kSampleRamSize = 512 * 1024;
 constexpr int kSampleRate = 44100;
 constexpr int kVoices = 48;
 
-// The 16-byte voice descriptor the driver's Play (0x8007A59C) takes.
+// The first 16 bytes match the voice descriptor the driver's Play (0x8007A59C) takes.
 struct VoiceRequest {
     uint16_t volumeLeft = 0, volumeRight = 0; // +0, +2   0..0x3FFF
     uint16_t pitch = 0x1000;                  // +4       SPU pitch
@@ -30,6 +30,7 @@ struct VoiceRequest {
     uint16_t duration = 0;                    // +C       0 = until released
     uint8_t priority = 0;                     // +E       lower = more important (voice stealing)
     uint8_t flags = 0;                        // +F       bit 0: reverb (the voice feeds the reverb unit, SPU EON)
+    uint32_t extendedAddress = 0;             // byte address for imported engine samples
 };
 
 // The SPU reverb unit's settings: the 32 registers 0x1F801DC0..0x1F801DFE (dAPF1, dAPF2, vIIR, vCOMB1..4, vWALL,
@@ -61,6 +62,7 @@ public:
 
     // Voice API in the driver's semantics (car_sound.h VoiceDriver). `handle` (may be null) receives the voice
     // index or -1; a voice that ends by itself or is stolen writes -1 into its handle at the next Poll.
+    bool UploadExtended(uint32_t address, std::span<const uint8_t> data);
     void Play(int8_t* handle, const VoiceRequest& request);
     void SetPriority(int8_t* handle, uint8_t priority);
     void SetPitch(int8_t* handle, uint16_t pitch);
@@ -130,6 +132,7 @@ private:
     void ReverbTick(int32_t inLeft, int32_t inRight);
 
     std::array<uint8_t, kSampleRamSize> ram_{};
+    std::vector<uint8_t> extended_;
     std::array<Voice, kVoices> voices_;
     Reverb reverb_;
     std::vector<float> wet_; // the EON voices' sum of one Mix call

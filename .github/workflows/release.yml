@@ -104,9 +104,7 @@ jobs:
           if [ -n "${MACOS_NOTARY_APPLE_ID:-}" ]; then
             args+=(--notary-profile gt2-notary)
           fi
-          # The checkout's SOURCE-MANIFEST.json describes the previous source
-          # release. Export a fresh kit so the packager verifies current files
-          # and records this commit's provenance.
+          # Generate the source manifest from this commit before packaging.
           pwsh -NoProfile -File scripts/package-source.ps1 -Output "$RUNNER_TEMP/gt2-source"
           cd "$RUNNER_TEMP/gt2-source"
           bash INSTALL-MACOS.command "${args[@]}"

@@ -33,6 +33,16 @@ bool Mixer::Upload(uint32_t address, std::span<const uint8_t> data) {
     return true;
 }
 
+bool Mixer::UploadExtended(uint32_t address, std::span<const uint8_t> data) {
+    constexpr size_t limit = 4 * 1024 * 1024;
+    const uint32_t offset = address - kSampleRamSize;
+    if ((offset & 15) || offset >= limit || data.size() > limit - offset) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    extended_.resize(offset + data.size());
+    std::memcpy(extended_.data() + offset, data.data(), data.size());
+    return true;
+}
+
 Mixer::Voice* Mixer::Bound(int8_t* handle) {
     if (!handle || *handle < 0 || *handle >= kVoices) return nullptr;
     Voice& v = voices_[size_t(*handle)];
@@ -81,7 +91,7 @@ void Mixer::Play(int8_t* handle, const VoiceRequest& request) {
     v.pitch = request.pitch;
     v.adsr1 = request.adsr1;
     v.adsr2 = request.adsr2;
-    v.startAddress = uint32_t(request.address) * 8;
+    v.startAddress = request.extendedAddress ? request.extendedAddress : uint32_t(request.address) * 8;
     v.durationLimit = uint32_t(request.duration) * 0x100; // 0x8007AA94: duration * the tick rate (0x100 at 60 Hz)
     v.reverb = (request.flags & 1) != 0;                  // the driver's voice + 0x24 -> SPU EON (0x1F801D98)
     KeyOn(v);
@@ -132,8 +142,14 @@ int Mixer::ActiveVoices() const {
 }
 
 void Mixer::DecodeBlock(Voice& v) {
-    const uint32_t address = v.currentAddress & (kSampleRamSize - 1) & ~15u;
-    const uint8_t* block = &ram_[address];
+    const bool imported = v.startAddress >= kSampleRamSize;
+    const uint32_t address = v.currentAddress & (imported ? ~15u : (kSampleRamSize - 1) & ~15u);
+    if (imported && size_t(address - kSampleRamSize) + 16 > extended_.size()) {
+        std::fill_n(v.block, 28, int16_t(0));
+        v.reachedEnd = true;
+        return;
+    }
+    const uint8_t* block = imported ? &extended_[address - kSampleRamSize] : &ram_[address];
     const int shift = block[0] & 0xF, filter = std::min((block[0] >> 4) & 0xF, 4);
     const uint8_t flags = block[1];
     for (int i = 0; i < 28; i++) v.block[i] = int16_t(DecodeNibble((block[2 + i / 2] >> ((i & 1) * 4)) & 0xF, shift, filter, v.old, v.older));

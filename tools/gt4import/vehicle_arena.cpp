@@ -146,10 +146,50 @@ void VehicleArena::LoadHostCourse(std::span<const uint8_t> bytes,bool dirt){
     // Surface-effect defaults are filled from CORE by SetupSurfaceTables. No GT4
     // track geometry, AI line or environment is needed for a host-controlled car.
     g.SetU32(Pack+128,Environment);
-    courseLoaded_=true;hostCourse_=true;
+    courseLoaded_=true;requiresHostDriver_=true;hostDistances_=true;
+}
+bool VehicleArena::BuildHostLines(const HostLines& lines){
+    if(!requiresHostDriver_ || !vehicles_.empty())throw std::logic_error("Build lines before placing cars");
+    const auto& main=lines[6];
+    if(main.size()<2)return false;
+    for(size_t i=1;i<main.size();++i)if(main[i].distance<=main[i-1].distance)return false;
+    for(const auto& line:lines)if(line.size()>254)return false;
+    constexpr uint32_t table=AiBlock+32;
+    static_assert(64+7*255*64<=Surface-AiBlock);
+    const auto g=Guest();
+    g.SetU32(Course+156,AiBlock);
+    g.SetU32(AiBlock,0x4e4c4441u);
+    g.SetU32(AiBlock+4,AiBlock);
+    g.SetU32(AiBlock+20,8);
+    g.SetU32(AiBlock+24,table);
+    uint32_t cursor=AiBlock+64;
+    for(size_t lane=0;lane<lines.size();++lane){
+        const auto& line=lines[lane];
+        if(line.size()<2)continue;
+        g.SetU32(table+4*uint32_t(lane),cursor);
+        g.SetU32(cursor,uint32_t(line.size()));
+        cursor+=64;
+        for(const auto& s:line){
+            const auto put=[&](unsigned offset,float value){g.SetU32(cursor+offset,std::bit_cast<uint32_t>(value));};
+            g.SetU8(cursor,uint8_t(s.type && lane!=5 ? (s.radius>0?1:2) : s.type));
+            put(4,s.x);
+            put(8,s.y);
+            put(12,s.height);
+            g.SetU8(cursor+18,s.surface);
+            g.SetU8(cursor+19,s.attribute);
+            put(20,s.distance);
+            put(28,s.bank);
+            put(32,s.gradient);
+            put(24,s.radius);
+            put(36,s.heading);
+            cursor+=64;
+        }
+    }
+    requiresHostDriver_=!game::physics::AiLineBuild(g,LineSet,Course,true);
+    return !requiresHostDriver_;
 }
 const VehicleArena::Vehicle& VehicleArena::Add(const std::string& label,bool ai,const std::function<void(uint8_t*)>& parameters){
-    if(hostCourse_ && ai)throw std::runtime_error("Host courses require host driver controls");
+    if(requiresHostDriver_ && ai)throw std::runtime_error("Host courses require host driver controls");
     if(vehicles_.size()>=Capacity)throw std::runtime_error("Native vehicle capacity exceeded");
     const auto it=labels_.find(label);if(it==labels_.end())throw std::runtime_error("Unknown native car: "+label);
     const auto slot=uint32_t(vehicles_.size());
@@ -204,7 +244,7 @@ const VehicleArena::Vehicle& VehicleArena::Add(const std::string& label,bool ai,
     vehicles_.push_back(std::move(vehicle));
     return vehicles_.back();
 }
-void VehicleArena::Place(size_t slot,float x,float height,float z,float yaw){
+void VehicleArena::Place(size_t slot,float x,float height,float z,float yaw,int rollingKmh){
     if(!courseLoaded_ || slot>=vehicles_.size())throw std::runtime_error("Course and vehicle required before placement");
     const auto g=Guest();const auto car=vehicles_[slot].car;
     const uint32_t pose[]={std::bit_cast<uint32_t>(x),std::bit_cast<uint32_t>(-z),std::bit_cast<uint32_t>(height),std::bit_cast<uint32_t>(yaw)};
@@ -216,6 +256,7 @@ void VehicleArena::Place(size_t slot,float x,float height,float z,float yaw){
     args.mode=vehicle.ai?2:0;args.sp=Frame+0x800;
     std::memcpy(args.pose,pose,sizeof pose);
     std::memset(g.At(args.sp),0,24);
+    if(rollingKmh>0)g.SetU32(args.sp+8,uint32_t(rollingKmh));
     std::string why;
     if(!game::setup::NativeCarSetupAccepts(g,args,&why))throw std::runtime_error("Native setup refused: "+why);
     game::carparams::RaceCarSetup({ram_.data()},args,host);
@@ -275,7 +316,7 @@ void VehicleArena::Step(size_t slot,const Controls& controls){
     g.SetU16(input+12,reverse?4096:0);g.SetU8(input+2,uint8_t(std::clamp(int(shift),-1,1)));
     g.SetU16(input+14,uint16_t(std::lround(std::clamp(handbrake,0.f,1.f)*4096.f)));
     const bool ai=vehicles_[slot].ai || autopilot;
-    if(hostCourse_ && ai)throw std::runtime_error("Native AI has no line for this host course");
+    if(requiresHostDriver_ && ai)throw std::runtime_error("Native AI has no line for this host course");
     g.SetU8(car+0x546,ai?0:manual?1:0);
     if(!game::physics::PhysSpecType1Absent(g,car))throw std::runtime_error("Native vehicle layout is not supported by the original port");
     if(ai){
@@ -311,8 +352,10 @@ void VehicleArena::Step(size_t slot,const Controls& controls){
     if(mem.missing())throw std::runtime_error("Native vehicle accessed missing memory");
     for(uint32_t at: {0x104u,0x108u,0x10cu,0x640u,0x648u,0x64cu,0x650u})
         if(!std::isfinite(std::bit_cast<float>(g.U32(car+at))))throw std::runtime_error("Nonfinite native vehicle state");
-    uint32_t point[4]={g.U32(car+0x104),g.U32(car+0x10c),g.U32(car+0x108)^0x80000000u,g.U32(car+0x5ac)};
-    g.SetU32(car+0x5a8,CoursePointDistance(g,Course,point));g.SetU32(car+0x5ac,point[3]);
+    if(!hostDistances_){
+        uint32_t point[4]={g.U32(car+0x104),g.U32(car+0x10c),g.U32(car+0x108)^0x80000000u,g.U32(car+0x5ac)};
+        g.SetU32(car+0x5a8,CoursePointDistance(g,Course,point));g.SetU32(car+0x5ac,point[3]);
+    }
     g.SetU32(cond+0xf898,g.U32(cond+0xf898)+50);g.SetU32(cond+0xf89c,g.U32(cond+0xf89c)+50);
     healthy_=true;
 }

@@ -23,6 +23,9 @@
 #include <vulkan/vulkan.h>
 
 #include "platform/xr/vr_rig.h"
+#ifdef __ANDROID__
+#include "gt2view/warp_frame.h"
+#endif
 #include "platform/xr/vr_driving.h"
 #include "platform/input/ps1_pad.h"
 
@@ -48,6 +51,9 @@ struct SessionOptions {
 
 // What the runtime reports about itself, for the log.
 struct SessionInfo {
+#ifdef __ANDROID__
+    VkExtent2D warpSize{};
+#endif
     std::string runtimeName, systemName;
     uint32_t viewWidth = 0, viewHeight = 0; // recommended per-eye image size
     double refreshHz = 0;
@@ -109,6 +115,9 @@ public:
     // and, when the runtime offers XR_KHR_composition_layer_depth, a depth swapchain of the same shape.
     void CreateStereoSwapchains(uint32_t width, uint32_t height, bool direct = false);
     VkImage AcquireStereoRenderImage();
+#ifdef __ANDROID__
+    bool AcquireWarp(gt2view::warp::Target& out,const gt2view::warp::PoseD& delta,bool skip,float nearMetres);
+#endif
     bool DirectStereo() const { return directStereo_; }
     bool StereoReady() const { return stereoReady_; }
     uint32_t StereoWidth() const { return stereoWidth_; }

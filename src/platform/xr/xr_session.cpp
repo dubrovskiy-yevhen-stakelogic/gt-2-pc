@@ -134,6 +134,17 @@ struct Session::Impl {
     std::vector<VkImage> stereoImages, stereoDepthImages;
     uint32_t stereoIndex = 0, stereoDepthIndex = 0;
     bool stereoAcquired = false;
+#ifdef __ANDROID__
+    struct WarpChain {
+        XrSwapchain handle=XR_NULL_HANDLE;
+        std::vector<XrSwapchainImageVulkan2KHR> images;
+        std::vector<std::array<VkImageView,2>> views;
+    } warp[2];
+    bool warpReady=false, warpSkip=true, warpFailed=false;
+    XrPosef warpPose{};
+    float warpNear=0;
+    unsigned warpFrames=0;
+#endif
     VkImage lastDirectImage = VK_NULL_HANDLE;
 
     VkCommandPool pool = VK_NULL_HANDLE;
@@ -323,6 +334,10 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
     info_.depthLayer = has(XR_KHR_COMPOSITION_LAYER_DEPTH_EXTENSION_NAME); // the stereo layer's depth image
     if (info_.depthLayer) extensions.push_back(XR_KHR_COMPOSITION_LAYER_DEPTH_EXTENSION_NAME);
 
+#ifdef __ANDROID__
+    bool warpExtension=has(XR_FB_SPACE_WARP_EXTENSION_NAME);
+    if(warpExtension) extensions.push_back(XR_FB_SPACE_WARP_EXTENSION_NAME);
+#endif
     XrInstanceCreateInfo ici{XR_TYPE_INSTANCE_CREATE_INFO};
 #ifdef __ANDROID__
     XrInstanceCreateInfoAndroidKHR androidInfo{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
@@ -338,6 +353,14 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
     ici.enabledExtensionCount = uint32_t(extensions.size());
     ici.enabledExtensionNames = extensions.data();
     r = s.api.xrCreateInstance(&ici, &s.instance);
+#ifdef __ANDROID__
+    if(XR_FAILED(r) && warpExtension) {
+        extensions.pop_back();
+        ici.enabledExtensionCount=uint32_t(extensions.size());
+        warpExtension=false;
+        r=s.api.xrCreateInstance(&ici,&s.instance);
+    }
+#endif
     if (XR_FAILED(r)) throw std::runtime_error("OpenXR: xrCreateInstance failed (" + std::to_string(int(r)) + ")");
 
 #define GT2XR_LOAD(n) s.api.gipa(s.instance, #n, reinterpret_cast<PFN_xrVoidFunction*>(&s.api.n));
@@ -361,7 +384,14 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
     if (XR_FAILED(r)) throw std::runtime_error("OpenXR [" + info_.runtimeName + "]: headset unavailable (xrGetSystem -> " +
         ResultText(s.api, s.instance, r) + "). Connect and wake the headset in this runtime before launching the game.");
     XrSystemProperties sp{XR_TYPE_SYSTEM_PROPERTIES};
+#ifdef __ANDROID__
+    XrSystemSpaceWarpPropertiesFB warpProps{XR_TYPE_SYSTEM_SPACE_WARP_PROPERTIES_FB};
+    if(warpExtension) sp.next=&warpProps;
+#endif
     if (s.api.xrGetSystemProperties(s.instance, s.system, &sp) == XR_SUCCESS) info_.systemName = sp.systemName;
+#ifdef __ANDROID__
+    info_.warpSize={warpProps.recommendedMotionVectorImageRectWidth,warpProps.recommendedMotionVectorImageRectHeight};
+#endif
 
     uint32_t viewCount = 0;
     XrViewConfigurationView views[2] = {{XR_TYPE_VIEW_CONFIGURATION_VIEW}, {XR_TYPE_VIEW_CONFIGURATION_VIEW}};
@@ -621,6 +651,12 @@ Session::Session(const SessionOptions& options) : impl_(std::make_unique<Impl>()
 Session::~Session() {
     Impl& s = *impl_;
     if (vkDevice_) vkDeviceWaitIdle(vkDevice_);
+#ifdef __ANDROID__
+    for(auto& chain:s.warp) {
+        for(auto& views:chain.views) for(auto v:views) if(v) vkDestroyImageView(vkDevice_,v,nullptr);
+        if(chain.handle) s.api.xrDestroySwapchain(chain.handle);
+    }
+#endif
     if (s.quad && s.api.xrDestroySwapchain) s.api.xrDestroySwapchain(s.quad);
     if (s.stereo && s.api.xrDestroySwapchain) s.api.xrDestroySwapchain(s.stereo);
     if (s.stereoDepth && s.api.xrDestroySwapchain) s.api.xrDestroySwapchain(s.stereoDepth);
@@ -999,6 +1035,63 @@ bool Session::LocateViews(vr::Pose& head, vr::EyeView eyes[2]) {
     return true;
 }
 
+#ifdef __ANDROID__
+bool Session::AcquireWarp(gt2view::warp::Target& out,const gt2view::warp::PoseD& delta,bool skip,float nearMetres) {
+    auto& s=*impl_;
+    auto size=info_.warpSize;
+    if(!s.stereoAcquired || s.warpReady || s.warpFailed || !size.width || !size.height) return false;
+    int waited=0;
+    auto fail=[&] {
+        XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+        for(int i=0;i<waited;++i) s.api.xrReleaseSwapchainImage(s.warp[i].handle,&ri);
+        s.warpFailed=true;
+        std::printf("AppSW: swapchain unavailable, continuing native stereo\n");
+        return false;
+    };
+    out.extent=size;
+    for(int i=0;i<2;++i) {
+        auto& chain=s.warp[i];
+        if(!chain.handle) {
+            XrSwapchainCreateInfo ci{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+            ci.width=size.width; ci.height=size.height; ci.arraySize=2; ci.mipCount=ci.faceCount=ci.sampleCount=1;
+            ci.format=i?VK_FORMAT_D32_SFLOAT:VK_FORMAT_R16G16B16A16_SFLOAT;
+            ci.usageFlags=i?XR_SWAPCHAIN_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT:XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
+            if(XR_FAILED(s.api.xrCreateSwapchain(s.session,&ci,&chain.handle))) return fail();
+            uint32_t n=0;
+            if(XR_FAILED(s.api.xrEnumerateSwapchainImages(chain.handle,0,&n,nullptr)) || !n) return fail();
+            chain.images.resize(n,{XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR});
+            if(XR_FAILED(s.api.xrEnumerateSwapchainImages(chain.handle,n,&n,
+                reinterpret_cast<XrSwapchainImageBaseHeader*>(chain.images.data())))) return fail();
+            chain.views.resize(n);
+            for(uint32_t j=0;j<n;++j) for(uint32_t v=0;v<2;++v) {
+                VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+                view.image=chain.images[j].image; view.viewType=VK_IMAGE_VIEW_TYPE_2D; view.format=VkFormat(ci.format);
+                view.subresourceRange={i?VK_IMAGE_ASPECT_DEPTH_BIT:VK_IMAGE_ASPECT_COLOR_BIT,0,1,v,1};
+                if(vkCreateImageView(vkDevice_,&view,nullptr,&chain.views[j][v])!=VK_SUCCESS) return fail();
+            }
+        }
+        uint32_t index=0;
+        XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+        XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wait.timeout=XR_INFINITE_DURATION;
+        if(XR_FAILED(s.api.xrAcquireSwapchainImage(chain.handle,&acquire,&index)) ||
+           s.api.xrWaitSwapchainImage(chain.handle,&wait)!=XR_SUCCESS) return fail();
+        ++waited;
+        out.image[i]=chain.images[index].image;
+        for(int v=0;v<2;++v) out.view[i][v]=chain.views[index][v];
+    }
+    if(s.warpFrames++%180==0)
+        std::printf("AppSW: %.1f Hz display, predicted period %.3f ms, skip=%d\n",info_.refreshHz,
+                    double(s.frameState.predictedDisplayPeriod)/1e6,int(skip));
+    s.warpSkip=skip;
+    s.warpNear=nearMetres;
+    s.warpPose=skip?XrPosef{{0,0,0,1},{0,0,0}}:XrPosef{
+        {float(delta.q[0]),float(delta.q[1]),float(delta.q[2]),float(delta.q[3])},
+        {float(delta.p[0]),float(delta.p[1]),float(delta.p[2])}};
+    s.warpReady=true;
+    return true;
+}
+#endif
+
 void Session::SubmitStereoFrame(VkImage color, VkImage depth, const vr::EyeView eyes[2], float nearZ) {
     Impl& s = *impl_;
     if (!frameOpen_) return;
@@ -1037,6 +1130,17 @@ void Session::SubmitStereoFrame(VkImage color, VkImage depth, const vr::EyeView 
         if (color == s.lastDirectImage && !withDepth) ready = true;
         else { ready = CopyToStereo(color, withDepth ? depth : VK_NULL_HANDLE); s.lastDirectImage = VK_NULL_HANDLE; }
     }
+#ifdef __ANDROID__
+    XrCompositionLayerSpaceWarpInfoFB warpInfo[2]{};
+    bool warp=s.warpReady;
+    s.warpReady=false;
+    if(warp) {
+        XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+        for(auto& chain:s.warp) if(XR_FAILED(s.api.xrReleaseSwapchainImage(chain.handle,&ri))) {
+            s.warpFailed=true; warp=false;
+        }
+    }
+#endif
     if (shouldRender_ && ready) {
         for (int v = 0; v < 2; v++) {
             projectionViews[v].pose.position = {eyes[v].pose.position[0], eyes[v].pose.position[1], eyes[v].pose.position[2]};
@@ -1058,6 +1162,21 @@ void Session::SubmitStereoFrame(VkImage color, VkImage depth, const vr::EyeView 
                 depthInfo[v].farZ = nearZ;
                 projectionViews[v].next = &depthInfo[v];
             }
+#ifdef __ANDROID__
+            if(warp) {
+                auto& w=warpInfo[v];
+                w.type=XR_TYPE_COMPOSITION_LAYER_SPACE_WARP_INFO_FB;
+                w.layerFlags=s.warpSkip?XR_COMPOSITION_LAYER_SPACE_WARP_INFO_FRAME_SKIP_BIT_FB:0;
+                w.appSpaceDeltaPose=s.warpPose;
+                w.motionVectorSubImage.swapchain=s.warp[0].handle;
+                w.motionVectorSubImage.imageArrayIndex=uint32_t(v);
+                w.motionVectorSubImage.imageRect={{0,0},{int32_t(info_.warpSize.width),int32_t(info_.warpSize.height)}};
+                w.depthSubImage=w.motionVectorSubImage;
+                w.depthSubImage.swapchain=s.warp[1].handle;
+                w.minDepth=0; w.maxDepth=1; w.nearZ=s.warpNear; w.farZ=std::numeric_limits<float>::infinity();
+                projectionViews[v].next=&w;
+            }
+#endif
         }
         projection.layerFlags = 0;
         projection.space = s.localSpace;
@@ -1070,7 +1189,15 @@ void Session::SubmitStereoFrame(VkImage color, VkImage depth, const vr::EyeView 
     fei.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     fei.layerCount = uint32_t(layers.size());
     fei.layers = layers.data();
-    s.Check(s.api.xrEndFrame(s.session, &fei), "xrEndFrame");
+    const auto result=s.api.xrEndFrame(s.session,&fei);
+#ifdef __ANDROID__
+    if(warp && (result==XR_ERROR_LAYER_INVALID || result==XR_ERROR_VALIDATION_FAILURE ||
+                result==XR_ERROR_SWAPCHAIN_RECT_INVALID)) {
+        std::printf("AppSW: projection rejected (%d), reverting to native stereo\n",int(result));
+        s.warpFailed=true;
+    } else
+#endif
+    s.Check(result,"xrEndFrame");
     frameOpen_ = false;
     frameIndex_++;
 }

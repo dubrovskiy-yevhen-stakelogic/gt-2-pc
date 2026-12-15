@@ -56,7 +56,9 @@ public:
     ~RaceAudio();
 
     // Loads the banks and tables for these cars. Throws std::runtime_error when a file is missing / malformed.
-    void Load(const GtfsVolume& vol, const GuestImage& exe, const GuestImage& overlay, std::span<const CarSoundSetup> cars);
+    void Load(const GtfsVolume& vol, const GuestImage& exe, const GuestImage& overlay, std::span<const CarSoundSetup> cars,
+              std::span<const std::string> ids = {});
+    void SetEngineMode(int mode);
     // Opens the sound device (false with `error`: the game keeps running silently).
     bool OpenDevice(std::string& error);
     // Dev aid (gt2game --record-audio): the device output is also written to a WAV (call before OpenDevice).
@@ -121,6 +123,12 @@ private:
     InstBank effects_;
     uint32_t nextAddress_ = 0x1000;
     std::vector<CarSound> cars_;
+    struct EnginePair {
+        EngineSound engine, exhaust;
+        bool replacement;
+    };
+    std::vector<EnginePair> alternatives_;
+    int engineMode_ = 0;
     std::vector<int32_t> controlClass_;
     std::vector<std::array<int32_t, 3>> previousPosition_; // car + 0x85C: 16.16 m, for the car velocity (car + 0x868)
     std::vector<uint8_t> primed_;

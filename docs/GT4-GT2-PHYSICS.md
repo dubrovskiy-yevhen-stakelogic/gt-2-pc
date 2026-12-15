@@ -9,7 +9,7 @@ collision surface. The conversion uses collision-grid polygons, including the
 integer-centroid triangle fan used for non-planar GT2 quads. It does not use the
 render mesh or substitute a similar GT4 course.
 
-GT2 retains the race shell, route-following driver, laps, results and shared
+GT2 retains the race shell, laps, results and shared
 car/wall contacts. Hybrid assigns native GT4 dynamics to imported catalogue cars
 and active GT4 replacements. Replacements resolve the old GT2 ID through the
 model-pack manifest and GT4 catalogue model code. Other cars keep GT2 dynamics.
@@ -23,7 +23,7 @@ pass, then the native pose and wheel suspension are restored for rendering.
 
 The solver is compiled into the game. Its C++ routines read initialization tables
 from the US v1.01 `CORE.GT4` image and vehicle and tyre parameters from SpecDB.
-The [car importer](GT4-CARS.md) installs these files under
+The [GT4 data exporter](GT4-CARS.md) installs these files under
 `runtime/modelsets/gt4/physics/` when converting GT4 USA v1.01. Older bundles
 and Spec II imports lack this data. Run a fresh USA v1.01 ISO conversion to
 enable GT4 and Hybrid on GT2 tracks.
@@ -36,7 +36,16 @@ Both use the following layout.
 - `vol/specdb/GT4_US2560/` with the database and label files from that disc
 - `COMPONENTS.json` containing `{"format":"gt4-native-source-data","version":3,"components":["physics"]}`
 
-Open **F10 > Race settings > Physics** during an offline race. Use left, right or Enter
+The full export also includes `ai` in the components list and installs the original
+`vol/crs/*.ad`, `surfaces/*.rnw4` and `environments/*.env0` files. On both GT2 and GT4 tracks,
+**Physics & AI** assigns the same engine to driving decisions and dynamics for each
+opponent. On original GT2 courses the adapter converts the racing lines, corner
+radii, elevations and grip classes at race setup. Both the driver and its targets
+use GT2 lap distances. The driver can use alternate lines where the course has
+them. Single-line rally courses keep their original route. A missing or invalid
+main line leaves driving decisions with GT2 and the menu shows **AI: GT2**.
+
+Open **F10 > Race settings > Physics & AI** during an offline race. Use left, right or Enter
 to switch modes without restarting. The player label shows the active physics engine.
 
 - **GT2** uses GT2 physics for every car, including imported cars.
@@ -77,6 +86,7 @@ and native data directory:
   time/position, career statistics/prize accounting and stable cooldown results.
 - `gt4gt2catalogchecks`: every distinct model in the installed GT4 catalogue,
   including a longer acceleration window for the earliest low-power vehicles.
+- `gt4_gt2_driver_checks.py <gt2game> <GT2 Arcade disc> <GT4 physics directory>` checks lap completion on Seattle, Tahiti Dirt in both directions, Laguna Seca Reverse and Super Speedway Reverse. It also checks braking off the oval and position changes on Seattle.
 - `gt4_gt2_live_switch_checks.py`: hidden production menu switching through all three
   values, actual player solver labels, and replay exclusion after returning
   to GT2. Takes executable, disc, native data and a fresh output directory.

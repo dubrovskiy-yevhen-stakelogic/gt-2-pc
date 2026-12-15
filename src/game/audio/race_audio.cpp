@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <map>
+#include "gt2formats/model_set.h"
 #include <cstring>
 #include <stdexcept>
 
@@ -87,7 +90,10 @@ const InstSample* RaceAudio::EffectOf(void* user, uint32_t index) {
     return index < self.effects_.samples.size() ? &self.effects_.samples[index] : nullptr;
 }
 
-void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestImage& overlay, std::span<const CarSoundSetup> cars) {
+void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestImage& overlay, std::span<const CarSoundSetup> cars,
+                     std::span<const std::string> ids) {
+    engineMode_ = 0;
+    alternatives_.assign(cars.size(), EnginePair{});
     banks_.clear();
     cars_.clear();
     controlClass_.clear();
@@ -138,6 +144,81 @@ void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestIm
         view_.push_back(CarView{});
     }
     loaded_ = true;
+    if (ids.empty() || gt4ModelSetRoot.empty()) return;
+    const auto root = gt4ModelSetRoot / "audio";
+    try {
+        if (!std::filesystem::is_regular_file(root / "index.json")) return;
+        const auto index = json::ReadFile((root / "index.json").string());
+        std::map<std::filesystem::path, uint32_t> cache;
+        uint32_t next = kSampleRamSize;
+        auto load = [&](EngineSound& dst, const std::filesystem::path& path) {
+            auto found = cache.find(path);
+            if (found == cache.end()) {
+                const auto bytes = std::filesystem::file_size(path);
+                if (bytes < 48 || bytes > 262144) throw std::runtime_error("invalid ENGN size");
+                std::vector<uint8_t> raw(static_cast<size_t>(bytes));
+                std::ifstream file(path, std::ios::binary);
+                if (!file.read(reinterpret_cast<char*>(raw.data()), std::streamsize(bytes)))
+                    throw std::runtime_error("short ENGN read");
+                Bank b;
+                b.bank = ParseEngineBank(raw);
+                if (b.bank.layers.empty() || b.bank.data.empty() || b.bank.data.size() % 16 ||
+                    !(b.bank.data[b.bank.data.size() - 15] & 1)) throw std::runtime_error("invalid ENGN data");
+                for (auto& layer : b.bank.layers) {
+                    if (layer.rpmPitch <= 0 || !layer.pitch || layer.pitch > 16384)
+                        throw std::runtime_error("invalid ENGN pitch");
+                    layer.pitch = (layer.pitch * 48000 + kSampleRate / 2) / kSampleRate;
+                    layer.sampleAddress += next;
+                }
+                b.address = next;
+                if (!mixer_.UploadExtended(next, b.bank.data)) throw std::runtime_error("GT4 audio capacity exceeded");
+                next += uint32_t(b.bank.data.size());
+                banks_.push_back(std::move(b));
+                found = cache.emplace(path, uint32_t(banks_.size() - 1)).first;
+            }
+            InitEngineSound(dst, found->second, uint8_t(banks_[found->second].bank.layers.size()), 0);
+        };
+        const bool replacements = gt4ModelSetEnabled && Gt4ModelSetInstalled();
+        for (size_t i = 0; i < std::min(ids.size(), cars.size()); ++i) {
+            const auto* row = index.Get(ids[i]);
+            if (!row) continue;
+            try {
+                const auto number = row->IntAt("number"), variant = row->IntAt("variant");
+                if (number < 0 || number > 65535 || variant < 0 || variant > 7) continue;
+                const auto name = std::to_string(100000 + number).substr(1);
+                auto folder = std::string(variant >= 4 ? "turbo" : "normal") + std::to_string(variant % 4);
+                EnginePair pair{};
+                pair.replacement = replacements || vol.IsExpansionAsset("carobj/" + ids[i] + ".cdo");
+                if (cars[i].controlClass >= 2) load(pair.engine, root / "engine" / name);
+                load(pair.exhaust, root / folder / name);
+                alternatives_[i] = pair;
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "GT4 audio %s: %s, using GT2\n", ids[i].c_str(), e.what());
+            }
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "GT4 audio: %s\n", e.what());
+    }
+}
+
+void RaceAudio::SetEngineMode(int mode) {
+    if (mode == engineMode_) return;
+    for (size_t i = 0; i < alternatives_.size(); ++i) {
+        auto& other = alternatives_[i];
+        auto enabled = [&](int m) { return m == 1 || (m == 2 && other.replacement); };
+        if (!other.exhaust.layerCount || enabled(mode) == enabled(engineMode_)) continue;
+        auto change = [&](EngineSound& active, EngineSound& spare) {
+            for (auto& slot : active.slots) {
+                driver_.Release(&slot.handle);
+                driver_.Detach(&slot.handle);
+            }
+            InitEngineSound(active, active.layerTable, active.layerCount, 0);
+            std::swap(active, spare);
+        };
+        if (other.engine.layerCount) change(cars_[i].engine, other.engine);
+        change(cars_[i].exhaust, other.exhaust);
+    }
+    engineMode_ = mode;
 }
 
 bool RaceAudio::OpenDevice(std::string& error) { return device_.Open(mixer_, error); }

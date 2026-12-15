@@ -1,5 +1,7 @@
 #include "ee/fpu.h"
 #include <bit>
+#include <cmath>
+#include <utility>
 
 namespace gt4::ee {
 
@@ -56,26 +58,35 @@ uint32_t Pack(uint32_t sign, uint64_t mant, int lsbExp, Round mode, bool* over, 
     return (sign << 31) | (static_cast<uint32_t>(biased) << 23) | static_cast<uint32_t>(mant & 0x7fffffu);
 }
 
+constexpr uint32_t kHidden = 1u << 23;
+constexpr uint32_t kSign = 1u << 31;
+
+uint32_t PackTruncated(uint32_t sign, int exp, uint32_t mant, FpuFlags* flags) {
+    if (flags) { flags->o = exp > 255; flags->u = exp < 1; }
+    if (exp > 255) return sign | kMax;
+    if (exp < 1) return sign;
+    return sign | (uint32_t(exp) << 23) | (mant & (kHidden - 1));
+}
+
 uint32_t AddImpl(uint32_t a, uint32_t b, bool subtract, FpuFlags* flags) {
-    bool over = false, under = false;
-    Unpacked x = Unpack(a), y = Unpack(b);
-    if (subtract) y.sign ^= 1;
-    uint32_t result;
-    if (x.mant == 0 && y.mant == 0) {
-        result = (x.sign & y.sign) << 31;
-    } else if (x.mant == 0) {
-        result = (y.sign << 31) | (b & kMax);
-    } else if (y.mant == 0) {
-        result = a;
-    } else {
-        if (x.exp < y.exp || (x.exp == y.exp && x.mant < y.mant)) { const Unpacked t = x; x = y; y = t; }
-        const int d = x.exp - y.exp;
-        const uint64_t aligned = d > 24 ? 0 : (y.mant >> d);   // truncating alignment, no guard bits
-        const uint64_t total = x.sign == y.sign ? x.mant + aligned : x.mant - aligned;
-        result = total == 0 ? 0 : Pack(x.sign, total, x.exp - 150, Round::Zero, &over, &under);
+    if (flags) { flags->o = false; flags->u = false; }
+    if (subtract) b ^= kSign;
+    if ((a & kMax) < (b & kMax)) std::swap(a, b);
+    const int exp = int((a & kMax) >> 23);
+    const int small = int((b & kMax) >> 23);
+    if (!exp) return a & b & kSign;
+    if (!small || exp - small >= 24) return a;
+    const uint32_t x = kHidden | (a & (kHidden - 1));
+    const uint32_t y = (kHidden | (b & (kHidden - 1))) >> (exp - small);
+    if ((a ^ b) & kSign) {
+        const uint32_t diff = x - y;
+        if (!diff) return 0;
+        const int shift = std::countl_zero(diff) - 8;
+        return PackTruncated(a & kSign, exp - shift, diff << shift, flags);
     }
-    if (flags) { flags->o = over; flags->u = under; }
-    return result;
+    const uint32_t sum = x + y;
+    const int carry = int(sum >> 24);
+    return PackTruncated(a & kSign, exp + carry, sum >> carry, flags);
 }
 
 // Exponent the exact product would have (biased), used for the MADD overflow rule.
@@ -83,15 +94,12 @@ int ProductExponent(const Unpacked& x, const Unpacked& y) {
     return x.exp + y.exp - 127 + (((x.mant * y.mant) >> 47) ? 1 : 0);
 }
 
+// The radicand fits in 53 bits. Correct rounding at integer boundaries
+// before computing the sticky bit for the EE result.
 uint64_t Isqrt(uint64_t v) {
-    uint64_t r = 0, bit = uint64_t{1} << 62;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
-        else r >>= 1;
-        bit >>= 2;
-    }
-    return r;
+    const auto root = static_cast<uint64_t>(std::sqrt(static_cast<double>(v)));
+    if (root * root > v) return root - 1;
+    return root + ((root + 1) * (root + 1) <= v);
 }
 
 int64_t OrderKey(uint32_t x) {
@@ -109,14 +117,15 @@ uint32_t FpuAdd(uint32_t a, uint32_t b, FpuFlags* flags) { return AddImpl(a, b, 
 uint32_t FpuSub(uint32_t a, uint32_t b, FpuFlags* flags) { return AddImpl(a, b, true, flags); }
 
 uint32_t FpuMul(uint32_t a, uint32_t b, FpuFlags* flags) {
-    bool over = false, under = false;
-    const Unpacked x = Unpack(a), y = Unpack(b);
-    const uint32_t sign = x.sign ^ y.sign;
-    const uint32_t result = (x.mant == 0 || y.mant == 0)
-        ? sign << 31
-        : Pack(sign, x.mant * y.mant, x.exp + y.exp - 300, Round::Zero, &over, &under);
-    if (flags) { flags->o = over; flags->u = under; }
-    return result;
+    const uint32_t sign = (a ^ b) & kSign;
+    const int x = int((a & kMax) >> 23), y = int((b & kMax) >> 23);
+    if (!x || !y) {
+        if (flags) { flags->o = false; flags->u = false; }
+        return sign;
+    }
+    const uint64_t product = uint64_t(kHidden | (a & (kHidden - 1))) * (kHidden | (b & (kHidden - 1)));
+    const int carry = int(product >> 47);
+    return PackTruncated(sign, x + y - 127 + carry, uint32_t(product >> (23 + carry)), flags);
 }
 
 static uint32_t MaddImpl(uint32_t acc, uint32_t a, uint32_t b, bool subtract, FpuFlags* flags) {

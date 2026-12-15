@@ -121,12 +121,13 @@ int main() {
         fs::remove(dir/"hd/startup-hd.gtm"); Require(fs::path(gt2::hd::StartupMovie()).filename()=="startup.gtm");
         const auto saves=dir/"saves";
         gt2::shell::WritePreferences(saves/"arcade/settings.txt","vr_world_scale=110\nunits=kmh\nmusic_volume=10\n");
-        gt2::shell::WritePreferences(saves/"arcade/settings.txt.overlay","vr_render_scale=120\nhd_assets=0\nunlock_cars=1\n");
+        gt2::shell::WritePreferences(saves/"arcade/settings.txt.overlay","vr_render_scale=120\nhd_assets=0\nrace_opponents=15\nrace_opponent_source=2\nrace_simulation_mode=2\nunlock_cars=1\n");
         gt2::shell::WritePreferences(saves/"simulation/settings.txt.overlay","vr_render_scale=175\nunlock_courses=1\n");
         fs::last_write_time(saves/"simulation/settings.txt.overlay",fs::last_write_time(saves/"arcade/settings.txt.overlay")-std::chrono::hours(1));
         gt2::shell::InitializeSharedVrSettings(saves,"vr_stereo=1\n", "vr_render_scale=150\n");
         const auto shared=gt2::shell::ReadPreferences(gt2::shell::sharedVrSettingsPath);
         Require(shared.find("vr_render_scale=120")!=std::string::npos && shared.find("hd_assets=0")!=std::string::npos);
+        Require(shared.find("race_opponents=15")!=std::string::npos && shared.find("race_opponent_source=2")!=std::string::npos && shared.find("race_simulation_mode=2")!=std::string::npos);
         Require(shared.find("unlock")==std::string::npos && shared.find("music_volume")==std::string::npos);
         gt2::shell::WritePreferences(saves/"arcade/settings.txt.overlay","vr_render_scale=50\n");
         gt2::shell::InitializeSharedVrSettings(saves,"vr_stereo=0\n", "vr_render_scale=50\n");

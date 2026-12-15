@@ -1,4 +1,4 @@
-# GT4 cars
+# GT4 data export
 
 The optional pack adds 722 cars from retail GT4 or 744 from Spec II to the GT2
 catalogue and provides 388 replacement models for existing GT2 entries. GT2 and
@@ -31,7 +31,7 @@ with `--model-tool`, `--catalog-tool` and `--offline`.
 
 ## Prepare the complete pack
 
-On Windows, double-click **IMPORT-GT4-MODELS.bat** in the extracted complete
+On Windows, double-click **EXPORT-GT4-DATA.bat** in the extracted complete
 release and choose **Quest** (the default) or **PC / PCVR**. For Quest, connect
 one headset with GT2 already installed and allow USB debugging. Select the
 **GT4 ISO** in the first file picker. **Simulation means
@@ -44,14 +44,14 @@ creates the verified `gt4-models.tar` bundle when conversion finishes. The first
 run requires internet access for tools and their dependencies; later runs reuse
 the cache. All downloaded tool archives are checked against pinned hashes.
 
-Importing **GT4 USA v1.01** also prepares [experimental physics](GT4-GT2-PHYSICS.md#switching-physics)
-for GT2 tracks. The game starts each event with GT2 physics. To try GT4 or
-Hybrid, open **F10 > Race settings > Physics** during an offline race.
-Older bundles and Spec II imports still work with GT2 physics. To add the
-physics files, choose a fresh USA v1.01 ISO conversion when prompted to
-reuse a bundle. Keep the generated bundle private.
+A fresh **GT4 USA v1.01** export includes cars, engine sounds, 81 circuit layouts, physics and AI.
+The installer keeps the circuits under `modelsets/gt4/gt4-tracks` and their native
+driving data under `modelsets/gt4/physics`. Select **F10 > Race settings > Physics & AI**
+on a GT2 or GT4 circuit to try [GT4 or Hybrid](GT4-GT2-PHYSICS.md#switching-physics).
+Spec II exports contain cars only. Older bundles still work.
+Choose a fresh conversion to add the new data. Keep your bundle private.
 
-After conversion, the importer installs the cars on the selected destination.
+After conversion, the importer installs the data on the selected destination.
 For Quest it automatically transfers and extracts the bundle, then verifies
 every installed file and application read access. No manual copying or terminal
 commands are needed. This car update retains the installed APK, discs, saves
@@ -66,10 +66,10 @@ Choose **keep bundle for later** only when installation is not wanted yet.
 For explicit paths, run:
 
 ```powershell
-./IMPORT-GT4-MODELS.bat -Iso "D:/Games/GT4-USA-1.01.iso" -Simulation "runtime/simulation" -Arcade "runtime/arcade" -Output "work/gt4-090"
+./EXPORT-GT4-DATA.bat -Iso "D:/Games/GT4-USA-1.01.iso" -Simulation "runtime/simulation" -Arcade "runtime/arcade" -Output "work/gt4-090"
 ```
 
-Use your actual image and runtime paths. `IMPORT-GT4-MODELS.bat` wraps the same
+Use your actual image and runtime paths. `EXPORT-GT4-DATA.bat` wraps the same
 pipeline with PowerShell parameters `-Iso`, `-Simulation`, `-Arcade`, `-Output`
 and `-Build`. Use `-Target Quest` or `-Target PC` to select installation explicitly;
 `-Target BundleOnly` only prepares the bundle. `-Bundle` installs an existing
@@ -134,10 +134,10 @@ see [save transfer](SAVE-TRANSFER.md).
 
 ## Limits
 
-Cars use adapted specifications within GT2's simulation. This release uses GT2 physics
-for all cars, including imported GT4 cars. The GT4/Hybrid physics selector is
-not available; old saved selections are ignored. GT4 handling, sounds and
-every source-car feature are not reproduced. Generated cabins can have fitting
+GT2 physics is the default for every car. **F10 > Race settings > Engine sound** switches independently between GT2 (default), GT4 and Hybrid.
+The export stores stock intake and exhaust banks in `modelsets/gt4/audio`. GT4 uses all available matches.
+Hybrid uses them for imported cars and active replacements. Missing banks fall back to GT2.
+Generated cabins can have fitting
 or clipping errors; the full catalogue has not been checked manually. Saved cars
 from the expansion require its catalogue and mandatory models to remain installed.
 The browser version does not load the native GT4 pack.

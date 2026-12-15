@@ -3,6 +3,7 @@
 // race (moved out of main.cpp): the disc-derived race data, the race options, the shell's console log, the headless
 // drivers and the self-test. See main.cpp for the command line.
 #include <array>
+#include <functional>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -193,7 +194,8 @@ gt2::sim::PadRecord ScriptedPad(int step);
 gt2::sim::PadRecord LicenseDriverPad(const gt2::sim::RaceSim& race, const gt2::LicenseTest& test, double decel);
 
 // --headless <seconds>: the race without a window.
-int Headless(const RaceData& data, size_t carCount, const RaceOptions& options, double seconds);
+int Headless(const RaceData& data, size_t carCount, const RaceOptions& options, double seconds,
+             const std::function<void(gt2::sim::RaceSim&)>& attach = {});
 // --selftest.
 int SelfTest(const RaceData& data, size_t carCount);
 

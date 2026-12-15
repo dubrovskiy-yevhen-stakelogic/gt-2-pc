@@ -100,7 +100,7 @@ bool LeafHit(const Runway& r, HitRecord* out, const uint32_t p0[3], const uint32
     int bestTri = -1;
     uint32_t n[3] = {}, s24 = 0, s22neg = 0, s21 = 0;  // $f27/$f28/$f26, $f29, $f30, $f31 of the best hit
     const uint32_t verts = r.P(kPtrVerts), tris = r.P(kPtrTris), list = r.P(cell + 8);
-    const bool vertical = HostRoad(r) && p0[0] == p1[0] && p0[2] == p1[2] && FpuLt(p1[1], p0[1]);
+    const bool vertical = p0[0] == p1[0] && p0[2] == p1[2] && FpuLt(p1[1], p0[1]);
     for (int i = 0; i < count; ++i) {
         const uint32_t tri = r.U16(list + 2 * i);
         const uint32_t t = tris + tri * 12;

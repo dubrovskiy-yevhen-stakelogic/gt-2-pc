@@ -1,6 +1,14 @@
 # Files needed to convert owned GT4 images in the player package.
 @(
-    'IMPORT-GT4-MODELS.bat',
+    'EXPORT-GT4-DATA.bat',
+    'scripts/import_gt4_tracks.py',
+    'scripts/gt4_course_source.py',
+    'scripts/gt4_track_mesh.py',
+    'scripts/gt4_course_catalog.json',
+    'scripts/build_gt4_track_menu.py',
+    'scripts/gt4_mdls.py',
+    'scripts/gt4_tex1.py',
+    'scripts/gt4_gpb.py',
     'scripts/import-gt4-models.ps1',
     'scripts/prepare-gt4-release.py',
     'scripts/authored_cockpit_pack.py',

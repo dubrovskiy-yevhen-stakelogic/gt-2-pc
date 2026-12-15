@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(os.name == 'nt', 'Windows importer launcher')
 class ImportCompletionChecks(unittest.TestCase):
-    def run_import(self, prepare_code=0, package_code=0, create_bundle=True, install_failure=False, existing_bundle=False, interactive=False, target='Quest'):
+    def run_import(self, prepare_code=0, package_code=0, create_bundle=True, install_failure=False, existing_bundle=False, interactive=False, target='Quest', detect_disc=False):
         temp = tempfile.TemporaryDirectory(prefix="gt2 player's import ")
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         scripts = root/'scripts'
         scripts.mkdir()
-        shutil.copy2(ROOT/'IMPORT-GT4-MODELS.bat', root/'IMPORT-GT4-MODELS.bat')
+        shutil.copy2(ROOT/'EXPORT-GT4-DATA.bat', root/'EXPORT-GT4-DATA.bat')
         shutil.copy2(ROOT/'scripts/import-gt4-models.ps1', scripts/'import-gt4-models.ps1')
         executable = "'"+sys.executable.replace("'", "''")+"'"
         # Keep the real wrapper and subprocess exit codes; isolate expensive
@@ -28,6 +28,7 @@ class ImportCompletionChecks(unittest.TestCase):
             'function Get-Gt2DotNet { return '+executable+' }\n')
         (scripts/'prepare-gt4-release.py').write_text(
             'from pathlib import Path\nimport sys\n'
+            'assert "--with-tracks" in sys.argv\n'
             'print("PREPARE_STAGE", flush=True)\n'
             'print("PREPARE_STDERR", file=sys.stderr, flush=True)\n'
             f'if {prepare_code}: sys.exit({prepare_code})\n'
@@ -61,13 +62,20 @@ class ImportCompletionChecks(unittest.TestCase):
         env['PSModulePath'] = str(Path(os.environ['WINDIR'])/'System32/WindowsPowerShell/v1.0/Modules')
         env['PATH'] = r'C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'
         env['GT2_IMPORT_NO_PAUSE'] = '1'
-        args = [r'C:\Windows\System32\cmd.exe', '/d', '/c', 'call', str(root/'IMPORT-GT4-MODELS.bat')]
+        args = [r'C:\Windows\System32\cmd.exe', '/d', '/c', 'call', str(root/'EXPORT-GT4-DATA.bat')]
         if existing_bundle:
             prepared = root/('work/gt4-import-existing/gt4-models.tar' if existing_bundle == 'discover' else 'work/completed/gt4-models.tar')
             prepared.parent.mkdir(parents=True)
             prepared.write_bytes(b'fixture')
             if existing_bundle != 'discover':
                 args += ['-Bundle', str(prepared)]
+        elif detect_disc:
+            (root/'runtime/arcade').mkdir()
+            (root/'runtime/arcade/disc.raw2352').touch()
+            destination = root/'custom destination'
+            (destination/'simulation').mkdir(parents=True)
+            (destination/'simulation/disc.raw2352').touch()
+            args += ['-Iso', str(iso), '-Runtime', str(destination), '-Build', str(root), '-Output', 'work/completed']
         else:
             args += ['-Iso', str(iso), '-Simulation', str(simulation), '-Build', str(root), '-Output', 'work/completed']
         if not interactive:
@@ -78,6 +86,12 @@ class ImportCompletionChecks(unittest.TestCase):
         self.assertEqual(len(logs), 1, run.stdout+run.stderr)
         log = logs[0].read_text(encoding='utf-8-sig')
         return root, run, log
+
+    def test_disc_detection_preserves_custom_install_directory(self):
+        root, run, _ = self.run_import(target='PC', detect_disc=True)
+        self.assertEqual(run.returncode, 0, run.stdout+run.stderr)
+        self.assertTrue((root/'custom destination/PC-INSTALL-CALLED').exists())
+        self.assertFalse((root/'runtime/PC-INSTALL-CALLED').exists())
 
     def test_success_transfers_to_quest_and_keeps_result(self):
         root, run, log = self.run_import()

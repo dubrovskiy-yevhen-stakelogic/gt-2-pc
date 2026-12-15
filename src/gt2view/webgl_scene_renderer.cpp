@@ -55,6 +55,7 @@ WebGlSceneRenderer::WebGlSceneRenderer() {
     glGenVertexArrays(1, &vao_); glBindVertexArray(vao_);
     glGenBuffers(1, &vertices_); glBindBuffer(GL_ARRAY_BUFFER, vertices_);
     glBufferData(GL_ARRAY_BUFFER, size_t(kMaxVertices) * sizeof(SceneVertex), nullptr, GL_DYNAMIC_DRAW);
+    glEnableVertexAttribArray(8);glVertexAttribPointer(8,1,GL_FLOAT,GL_FALSE,sizeof(SceneVertex),reinterpret_cast<void*>(offsetof(SceneVertex,coverage)));
     const size_t offsets[] = {offsetof(SceneVertex,pos), offsetof(SceneVertex,texel), offsetof(SceneVertex,color),
         offsetof(SceneVertex,page), offsetof(SceneVertex,clut), offsetof(SceneVertex,flags)};
     for (int i = 0; i < 6; ++i) {
@@ -197,7 +198,7 @@ void WebGlSceneRenderer::DrawItems(const std::vector<DrawItem>& items,size_t fir
     glViewport(0,0,size.width,size.height); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_GEQUAL); glEnable(GL_SCISSOR_TEST);
     for (size_t i=first;i<last;++i) {
         const auto& d=items[i]; if (!d.vertexCount || ((d.space==kSpaceMirrorSource)!=mirror)) continue;
-        glDepthRangef(d.cabinDepth==2?.75f:d.cabinDepth?.5f:0.f,d.cabinDepth==2?.875f:d.cabinDepth?.75f:.5f);
+        glDepthRangef(d.cabinDepth==3?.875f:d.cabinDepth==2?.75f:d.cabinDepth?.5f:0.f,d.cabinDepth==3?1.f:d.cabinDepth==2?.875f:d.cabinDepth?.75f:.5f);
         int x0=0,y0=0,x1=int(size.width),y1=int(size.height);
         if(d.scissor[2]>d.scissor[0]) {
             x0=std::clamp(int(d.scissor[0]*size.width),0,x1); x1=std::clamp(int(d.scissor[2]*size.width),x0,x1);

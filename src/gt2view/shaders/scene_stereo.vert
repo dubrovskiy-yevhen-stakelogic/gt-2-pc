@@ -12,12 +12,16 @@
 #extension GL_EXT_multiview : require
 #endif
 
+layout(location = 8) in float inCoverage;
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec2 inTexel;   // texel coordinates inside the texture page
 layout(location = 2) in vec3 inColor;   // polygon colour / 255
 layout(location = 3) in uint inPage;    // pageX | pageY << 16   (VRAM words)
 layout(location = 4) in uint inClut;    // clutX | clutY << 16
-layout(location = 5) in uint inFlags;   // 1 textured, 2 raw texture, 4 car (paint/brake aware), bits 8-9 colour depth
+layout(location = 5) in uint inFlagsRaw;
+layout(constant_id = 2) const bool courseOnly = false;
+#define inFlags (courseOnly ? (inFlagsRaw & 0x038048b1u) : inFlagsRaw)
+// 1 textured, 2 raw texture, 4 car (paint/brake aware), bits 8-9 colour depth
 layout(location = 6) in vec4 inRect;    // UV rectangle of the vertex's triangle (min u, min v, max u, max v)
 
 layout(push_constant) uniform Push {
@@ -39,6 +43,7 @@ layout(set = 0, binding = 2) uniform Views {
     mat4 skyVP[2];
 } views;
 
+layout(location = 19) out float outCoverage;
 layout(location = 0) out vec2 outTexel;
 layout(location = 1) out vec3 outColor;
 layout(location = 2) flat out uint outPage;
@@ -79,13 +84,16 @@ uint cachedPage() {
 #ifndef GT2_CACHED
 #include "native_model_vertex.glsl"
 #endif
+layout(location = 20) flat out uint outCourseEye;
 void main() {
+    outCoverage=inCoverage;
     outCache = cachedPage();
 #ifdef GT2_MULTIVIEW
     int v = gl_ViewIndex;
 #else
     int v = int(pc.eye);
 #endif
+    outCourseEye=uint(v);
     vec4 p = pc.mvp * vec4(inPos, 1.0);
     if (pc.space == 0u) gl_Position = views.worldVP[v] * p;
     else if (pc.space == 1u) gl_Position = views.skyVP[v] * p;
@@ -139,6 +147,9 @@ void main() {
             outColor=basis*inColor;outPaintView=p.xyz;
         } else outColor=vec3(dot(right,inColor),-dot(down,inColor),-dot(forward,inColor));
     }
+    #ifndef GT2_CACHED
+    if((pc.paint&0x10000000u)!=0u)outColor=courseHighlight(inPos,inColor,(pc.space==0u ? views.worldVP[v]*pc.mvp : pc.mvp));
+    #endif
     outPage = inPage;
     outClut = inClut;
     outFlags = inFlags;
@@ -149,4 +160,5 @@ void main() {
     // World/sky items: the clip w of the eye's view-projection (the Draw Distance far clip). Screen items keep the
     // HUD plane's own w, which the fragment shader's hudClip uses.
     outScreen = vec3(screen.xy, pc.space < 2u ? gl_Position.w : screen.w);
+    if((pc.paint&0x00400000u)!=0u)gl_Position=vec4(inPos,1.);
 }
