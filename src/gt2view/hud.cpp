@@ -184,7 +184,14 @@ void Hud::UploadBlock() {
         const gt2::HudSheet::Dial& dial = sheet_.dials[size_t(uploadedDial_)];
         for (int y = 0; y < gt2::HudSheet::kDialRows; y++)
             for (int x = 0; x < gt2::HudSheet::kDialWords; x++) block_[size_t(y) * 1024 + size_t(kSheetX + x)] = dial.words[size_t(y) * gt2::HudSheet::kDialWords + size_t(x)];
-        for (size_t i = 0; i < 16; i++) block_[size_t(kDialClutRow) * 1024 + kSheetX + i] = dial.clut[i];
+        auto* palette = block_.data() + size_t(kDialClutRow) * 1024 + kSheetX;
+        std::copy_n(dial.clut.begin(), 16, palette);
+        // The 14k and 16k faces use transparent outlines and additive digits.
+        // Use the other faces' opaque digit colours so smoothing preserves the gaps.
+        if (palette[1] == 0 && palette[2] == 0xDEF7) {
+            palette[1] = 0x0421;
+            palette[2] = 0x5EF7;
+        }
     }
     if (uploadedDial2_ >= 0) { // the 2 player Battle: car 1's face over face slot 1 (0x8002E390: slot = the entry, image only)
         const gt2::HudSheet::Dial& dial = sheet_.dials[size_t(uploadedDial2_)];

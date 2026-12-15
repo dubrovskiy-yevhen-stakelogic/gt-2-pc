@@ -161,7 +161,7 @@ int main(int argc,char** argv){try{
                 timing<<id<<','<<section<<','<<phase<<','<<us<<'\n';
             }
             if(!std::getenv("GT2_AUDIT_NO_ROAD_FIT"))
-                FitRaceCarRoadContact(assets,slot,course,uint16_t(body.chunkIndex),model.data(),wheels);
+                FitRaceCarRoadContact(assets,slot,course,uint16_t(body.chunkIndex),model.data(),wheels,&body);
             auto clearance=[&](const std::array<float,3>& p){
                 sim::ContactQuery query{};query.chunkIndex=uint16_t(body.chunkIndex);query.x=int32_t(std::lround(p[0]*65536));query.height=int32_t(std::lround(p[1]*65536));query.y=-int32_t(std::lround(p[2]*65536));
                 sim::QueryContact(course.Surface(),query);
@@ -192,12 +192,17 @@ int main(int argc,char** argv){try{
             for(size_t w=0;w<4;++w){
                 float bottom=1e9f,top=-1e9f;for(const auto& v:renderer.VerticesForAudit(items[w])){const float h=clearance(Transform(items[w].mvp,v.pos));bottom=std::min(bottom,h);top=std::max(top,h);}
                 const float radius=assets.SlotCockpitFit(slot).wheelWells[w][3];
+                if(!stockModels && !driving && phase==3 && !assets.HasAuthoredCar(slot)){
+                    float axle[16];assets.CarWheelMatrix(slot,w,&wheels,axle);
+                    const auto well=assets.SlotCockpitFit(slot).wheelWells[w];
+                    if(axle[13]>well[1]+.10f){
+                        std::cout<<"Excessive compression "<<id<<" wheel "<<w<<" above rest "<<axle[13]-well[1]<<'\n';
+                        fail=true;
+                    }
+                }
                 const bool airborne=(!driving && phase==4) || (body.wheels[w].contactFlags&1)!=0;
                 csv<<id<<','<<section<<','<<phase<<','<<w<<','<<bottom<<','<<top<<','<<bodyMin<<','<<body.rideHeight[w>>1]/4096.f<<','<<body.wheelRadius[w>>1]/4096.f<<','<<radius<<','<<airborne<<','<<rawBottom[w]<<'\n';
-                // Dynamic contact flags describe the simulation tyre, while
-                // the visible pose may still be rebounding. Retain existing
-                // positive clearance; reject any newly introduced floating.
-                const float gapLimit=std::max(.06f,rawBottom[w]+.006f);
+                const float gapLimit=body.airborne || rawBottom[w]>.06f ? std::max(.004f,rawBottom[w]+.001f) : .004f;
                 fail|=bottom<-.025f || (!airborne && bottom>gapLimit);
                 if(!driving && phase==4)fail|=bottom<.8f;
                 // A missing regional GT4 pose must retain the real GT2 tyre,

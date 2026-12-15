@@ -6,6 +6,7 @@
 
 #include "game/sim/trig.h"
 #include "gt2formats/car_info.h"
+#include "gt2formats/gtmode_tables.h"
 #include "gt2vfs/gtfs.h"
 
 namespace gt2::menu {
@@ -109,7 +110,7 @@ MenuCarLogo ParseMenuCarLogo(std::span<const uint8_t> tim) {
 std::optional<MenuCarLogo> LoadMenuCarLogo(const GtfsVolume& vol, uint32_t carId) {
     auto exists = [&](const std::string& p) { return vol.Find(p) || vol.Find(p + ".gz"); };
     const std::string id = UnpackCarId(carId);
-    for (const char region : {'n', 'l'}) {
+    for (char region : EuropeanData(vol) ? std::string_view("pl") : std::string_view("nl")) {
         const std::string path = "carlogo/" + id + region + "--.tim";
         if (exists(path)) return ParseMenuCarLogo(vol.Read(path));
     }

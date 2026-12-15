@@ -5,6 +5,22 @@
 #include <cmath>
 #include <array>
 namespace gt2::vr {
+class TouchMenuShoulder {
+    uint16_t held_ = 0;
+public:
+    void Apply(input::Ps1PadFrame& pad, float leftGrip, bool inMenu) {
+        using namespace input::ps1;
+        if (!inMenu || !(pad.buttons & kR1)) {
+            held_ = 0;
+            return;
+        }
+        // Latch the choice until Y is released, even if the grip is released first.
+        if (!held_) held_ = leftGrip > 0.7f ? kL1 : kR1;
+        pad.buttons = uint16_t((pad.buttons & ~kR1) | held_);
+    }
+};
+
+
 // Menu/system buttons and grips remain reserved; these bindings affect driving only.
 inline constexpr const char* controlSources[] = {"Off", "Right trigger", "Left trigger", "A", "B", "X", "Y", "Left stick click", "Right stick click"};
 inline constexpr const char* controlNames[] = {"Accelerator", "Brake", "Handbrake", "Reverse", "Shift up", "Shift down", "Camera", "Look back",

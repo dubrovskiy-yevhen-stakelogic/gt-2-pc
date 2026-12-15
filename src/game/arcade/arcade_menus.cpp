@@ -271,6 +271,7 @@ ArcadeMenuAssets ArcadeMenuAssets::Load(const DiscImage& disc, const GtfsVolume&
             a.carNames.try_emplace(car.carId,car.name);
         }
     }
+    a.europeanLogos = ProfileOf(disc).build == ExeBuild::kArcadeEu || ProfileOf(disc).build == ExeBuild::kSimEu;
     a.vol = &vol;
     a.courses = ParseCourseInfo(vol.Read(".crsinfo"));
     for (const std::vector<ArcadeCourse>& list : a.data.courses)

@@ -142,6 +142,23 @@ int NetworkRaceCheck(const RaceData& data, size_t carCount) {
     Roster roster{};
     for (size_t i = 0; i < carCount; ++i) roster[i].player = PlayerId(101 + i);
     {
+        auto gridRace = std::make_unique<sim::RaceSim>();
+        SetupNetwork(*gridRace, data, carCount, roster);
+        RaceSession launch(*gridRace, roster);
+        InputInbox delayed(roster, carCount);
+        sim::PadRecord gas{};
+        gas.flags = 7;
+        gas.throttle = 4096;
+        const Tick finish = gridRace->HoldFrames() / 2 + 45;
+        for (Tick tick = 0; tick < finish; ++tick) {
+            if (tick >= 3) for (size_t i = 0; i < carCount; ++i)
+                Require(delayed.Submit(roster[i].player, tick - 3, gas), "delayed launch input lost");
+            launch.Step(delayed.Consume());
+        }
+        for (size_t i = 0; i < carCount; ++i)
+            Require(gridRace->CarAt(i).body.forwardSpeed > 4096, "network driver stuck on grid");
+    }
+    {
         sim::RaceSim digitalRace;
         SetupNetwork(digitalRace, data, carCount, roster, false);
         RaceSession digital(digitalRace, roster);

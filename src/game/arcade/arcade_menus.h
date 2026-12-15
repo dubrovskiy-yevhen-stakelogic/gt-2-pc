@@ -59,6 +59,7 @@ struct ArcadeMenuAssets {
     std::string CarName(uint32_t id) const;
     CourseInfoTable courses; // .crsinfo (the course records' index, 0x80060DC4)
     const DiscImage* disc = nullptr;
+    bool europeanLogos = false;
     const GtfsVolume* vol = nullptr; // the car name logos of the garages' cars (carlogo/, 0x80016FB4) are read when a car is chosen
     std::map<std::string, CoursePicture> coursePictures; // arcade/course_map of every course of the lists (gt2formats/course_map.h)
     static ArcadeMenuAssets Load(const DiscImage& disc, const GtfsVolume& vol, uint8_t language = 1);

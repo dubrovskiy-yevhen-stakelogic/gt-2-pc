@@ -1,5 +1,7 @@
 #include "game/course/runway.h"
 
+#include <bit>
+#include <cmath>
 #include <cstring>
 
 #include "ee/fpu.h"
@@ -48,6 +50,26 @@ void Load3(uint32_t out[3], const Runway& r, uint32_t offset) {
     out[2] = r.U32(offset + 8);
 }
 
+// Only reject points well outside an edge. Near cancellation the EE
+// arithmetic below decides the sign, including shared edges and vertices.
+struct XZ {
+    float x, z;
+    explicit XZ(const uint32_t* p) : x(std::bit_cast<float>(p[0])), z(std::bit_cast<float>(p[2])) {}
+    bool Outside(XZ a, XZ b) const {
+        const float u = (a.x - x) * (b.z - z);
+        const float v = (a.z - z) * (b.x - x);
+        return u - v > 0.00001f * (1.0f + std::abs(u) + std::abs(v));
+    }
+};
+
+bool OutsideQuad(XZ p, XZ a, XZ b, XZ c, XZ d) {
+    return a.Outside(c, p) || a.Outside(p, b) || d.Outside(b, p) || d.Outside(p, c);
+}
+
+bool HostRoad(const Runway& r) {
+    return r.U32(0x0c) == 0x52325447u; // GT2R
+}
+
 } // namespace
 
 bool Runway::Attach(const uint8_t* rnw4, size_t size) {
@@ -78,6 +100,7 @@ bool LeafHit(const Runway& r, HitRecord* out, const uint32_t p0[3], const uint32
     int bestTri = -1;
     uint32_t n[3] = {}, s24 = 0, s22neg = 0, s21 = 0;  // $f27/$f28/$f26, $f29, $f30, $f31 of the best hit
     const uint32_t verts = r.P(kPtrVerts), tris = r.P(kPtrTris), list = r.P(cell + 8);
+    const bool vertical = HostRoad(r) && p0[0] == p1[0] && p0[2] == p1[2] && FpuLt(p1[1], p0[1]);
     for (int i = 0; i < count; ++i) {
         const uint32_t tri = r.U16(list + 2 * i);
         const uint32_t t = tris + tri * 12;
@@ -85,6 +108,10 @@ bool LeafHit(const Runway& r, HitRecord* out, const uint32_t p0[3], const uint32
         Load3(v0, r, verts + r.U16(t) * 16u);
         Load3(v1, r, verts + r.U16(t + 2) * 16u);
         Load3(v2, r, verts + r.U16(t + 4) * 16u);
+        if (vertical) {
+            const XZ p(p0), a(v0), b(v1), c(v2);
+            if (p.Outside(a, b) || p.Outside(c, a) || p.Outside(b, c)) continue;
+        }
         const uint32_t a[3] = {Sub(v0[0], p0[0]), Sub(v0[1], p0[1]), Sub(v0[2], p0[2])};
         uint32_t b[3] = {Sub(v1[0], p0[0]), Sub(v1[1], p0[1]), Sub(v1[2], p0[2])};
         uint32_t c[3];
@@ -278,6 +305,7 @@ uint32_t CourseDistance(const Runway& r, const uint32_t point[3], uint16_t state
     uint32_t best = kFloatMax, result = kZero;
     const uint32_t centers = r.P(kPtrCenter), segIndex = r.P(kPtrSegIndex);
     const uint32_t count = r.U16(kCenterCount);
+    const bool host = HostRoad(r);
     for (int s = start; s < end; ++s) {
         const int seg = static_cast<int16_t>(r.U16(segIndex + 2u * static_cast<uint32_t>(s)));
         const uint32_t o3 = centers + static_cast<uint32_t>(seg * 40);
@@ -288,10 +316,12 @@ uint32_t CourseDistance(const Runway& r, const uint32_t point[3], uint16_t state
         Load3(nextLeft, r, o0);
         Load3(mid, r, o3 + 12);
         Load3(nextMid, r, o0 + 12);
-        bool hit = QuadParam(q, point, left, nextLeft, mid, nextMid);
+        bool hit = (!host || !OutsideQuad(XZ(point), XZ(left), XZ(nextLeft), XZ(mid), XZ(nextMid))) &&
+                   QuadParam(q, point, left, nextLeft, mid, nextMid);
         if (!hit) {
             Load3(right, r, o3 + 24);
             Load3(nextRight, r, o0 + 24);
+            if (host && OutsideQuad(XZ(point), XZ(mid), XZ(nextMid), XZ(right), XZ(nextRight))) continue;
             hit = QuadParam(q, point, mid, nextMid, right, nextRight);
         }
         if (!hit) continue;

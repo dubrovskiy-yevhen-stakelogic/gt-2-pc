@@ -76,6 +76,7 @@ struct EventPlan {
     bool dirt = false;
     // A dirt event's ghost opponent (game mode 11): the recorded opponent lap of the disc's dirt ghost file; empty = none.
     std::vector<uint8_t> ghostStream;
+    std::optional<sim::CarParams> ghostParams;
     uint8_t ghostGridSlot = 1;
     uint8_t ghostTransmission = 0;
     uint32_t seed = 0;
@@ -102,30 +103,24 @@ int32_t CheckEntry(const career::CareerData& data, const career::EventMenuData& 
 // event code's last digit: DO30003 -> ac_). The file also holds the recorded car's slot; the event row supplies the car
 // and its dirt tyres, which is what the event card shows and what the recording was set up with.
 struct RallyGhost {
+    std::optional<sim::CarParams> params;
     uint32_t carId = 0;
     uint8_t gridSlot = 1;
     uint8_t transmission = 0;
     std::vector<uint8_t> stream;
 };
 
-std::optional<RallyGhost> RallyGhostOf(const GtfsVolume& vol, const career::CareerData& data, const RaceEvent& event, uint32_t opponentCarId) {
+std::optional<RallyGhost> RallyGhostOf(const GtfsVolume& vol, const RaceEvent& event, uint32_t opponentCarId) {
     if (event.course.empty() || event.course == "none" || event.name.empty()) return std::nullopt;
-    // The European dirt recordings are 25 fps (PAL); every build of the port steps at 30 Hz, so the ghost would be
-    // played 20% fast with the wrong start hold and leave its recorded line. European rally events stay solo.
-    if (data.exe.profile && (data.exe.profile->build == ExeBuild::kSimEu || data.exe.profile->build == ExeBuild::kArcadeEu)) {
-        std::printf("rally ghost: European build (25 Hz recording on a 30 Hz simulation); racing alone\n");
-        return std::nullopt;
-    }
-    const char region = 'a'; // the NTSC recordings the 30 Hz simulation plays
     auto read = [&](char letter) -> std::optional<RallyGhost> {
         try {
-            const std::optional<ReplayFile> replay = ReadDirtGhostFile(vol, region, letter, event.course);
+            RallyGhost ghost;
+            const auto replay = ReadDirtGhostFile(vol, letter, event.course, event.name, ghost.params);
             if (!replay) return std::nullopt;
             if (replay->GameMode() != 11 || replay->cars.empty()) {
                 std::printf("rally ghost: %c_%s is game mode %u with %zu car(s), not a dirt event\n", letter, event.course.c_str(), replay->GameMode(), replay->cars.size());
                 return std::nullopt;
             }
-            RallyGhost ghost;
             ghost.carId = replay->cars[0].carId;
             ghost.gridSlot = replay->cars[0].gridSlot();
             ghost.transmission = replay->cars[0].transmission();
@@ -196,14 +191,18 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     }
     plan->dirt = event.DirtTyresRequired() != 0; // 0x80019538: the rules' dirt bit -> a rally against a ghost (mode 11)
     uint32_t pick = seed;
-    plan->grid = PickEventOpponents(data, event, s.language, pick, plan->dirt && !demo ? 1 : size_t(RaceOpponentCount() + 1));
-    if (plan->dirt && !demo) {
+    // The 30 Hz dirt recordings use the US slot even in events with a separate European model.
+    const bool recorded = plan->dirt && !demo;
+    const uint8_t language = recorded && EuropeanData(vol) ? uint8_t(1) : s.language;
+    plan->grid = PickEventOpponents(data, event, language, pick, recorded ? 1 : size_t(RaceOpponentCount() + 1));
+    if (recorded) {
         // Slot 0 becomes the player below; the picked opponent moves to slot 1 and its recorded lap drives it. Without a
         // ghost file the race is solo (as GT2 is without one).
         const career::GridCar opponent = plan->grid.empty() ? career::GridCar{} : plan->grid[0];
         plan->grid.assign(1, career::GridCar{});
-        if (const std::optional<RallyGhost> ghost = RallyGhostOf(vol, data, event, opponent.carId)) {
+        if (const std::optional<RallyGhost> ghost = RallyGhostOf(vol, event, opponent.carId)) {
             plan->grid.push_back(opponent);
+            plan->ghostParams = ghost->params;
             plan->ghostStream = ghost->stream;
             plan->ghostGridSlot = ghost->gridSlot;
             plan->ghostTransmission = ghost->transmission;
@@ -287,6 +286,7 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
         out.gridSlots = {0, p.ghostGridSlot}; // the player's slot and the recorded opponent's: they must not share a grid box
         out.entryKinds = {sim::kEntryPlayer1, sim::kEntryGhost};
         out.transmissions = {0, p.ghostTransmission};
+        if (p.ghostParams) out.params[1] = *p.ghostParams;
         out.ghostStream = p.ghostStream;
         out.shell.pedalTable = PedalTable(disc); // the recorded frames' pedals (gt2formats/replay.h PadOfFrame)
     }
@@ -467,7 +467,7 @@ public:
         static const std::pair<int, uint32_t> kKeys[] = {
             {gt2::keys::kUp, pb::kUp}, {gt2::keys::kDown, pb::kDown}, {gt2::keys::kLeft, pb::kLeft}, {gt2::keys::kRight, pb::kRight}, {gt2::keys::kReturn, pb::kCross}, {gt2::keys::kSpace, pb::kCircle},
             {gt2::keys::kBack, pb::kTriangle}, {gt2::keys::kDelete, pb::kSquare}, {'Q', pb::kL1}, {gt2::keys::kPageUp, pb::kL1}, {'W', pb::kR1}, {gt2::keys::kPageDown, pb::kR1},
-            {gt2::keys::kHome, pb::kStart}, {'S', pb::kStart}};
+            {gt2::keys::kHome, pb::kStart}, {gt2::keys::kTab, pb::kSelect}, {'S', pb::kStart}};
         MenuListPad pad;
         for (const auto& [key, bit] : kKeys) {
             if (window.Held(key)) pad.held |= bit;
@@ -1731,7 +1731,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             // The race's replay (the race view's recorded stream): the menu's Replay (state 11 -> 12 -> 13 -> 6) and Save Replay.
             std::optional<ReplayFile> replay;
             if (!r.recordedStream.empty()) replay = eventReplay(BuildReplayFile(vol, rd, plan->grid.size(), ro, ReplayStream::FromBytes(r.recordedStream)));
-            show.replay = replay.has_value();
+            show.replay = replay.has_value() || !r.sessionReplay.stream.empty();
             const sim::PlayerResults raceResults = r.playerResults;
             if (replay)
                 show.saveReplay = [&](const LentMenu& lent) {
@@ -1739,14 +1739,16 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
                                         &eventTail, lent);
                 };
             PostRaceChoice choice = RunPostRaceViews(*ctx.window, *ctx.panels, show, ctx.view.autoAdvance, playPostMusic);
-            while (choice == PostRaceChoice::kReplay && replay) { // the replay, then the menu again (without RESULTS / BONUS)
+            while (choice == PostRaceChoice::kReplay && show.replay) { // the replay, then the menu again (without RESULTS / BONUS)
                 postMusic.reset(); // the replay race opens its own output
                 RaceData replayData;
                 BuildEventRace(disc, vol, data, *plan, race, replayData);
                 RaceViewConfig replayView = ctx.view;
                 replayView.hudMode = 2;
-                replayView.sponsorCategory = SponsorCategoryOf(*replay);
-                replayView.replay = &*replay;
+                if (replay) {
+                    replayView.sponsorCategory = SponsorCategoryOf(*replay);
+                    replayView.replay = &*replay;
+                } else replayView.sessionReplay = &r.sessionReplay;
                 replayView.replayEndLeaves = true;
                 replayView.replayOut.clear();
                 const RaceViewResult rr = RunRaceView(*ctx.window, ctx.panels, disc, vol, replayData, plan->grid.size(), ro, replayView, nullptr);

@@ -1,3 +1,14 @@
+- address: 0x8009241E
+  name: gear_auto_table
+  sim_address: 0x800923E2
+  size: 0x30
+  kind: data
+  status: verified
+  evidence: >
+    The gear-count lookup uses rows 5 through 7 at base + 30.
+    These 18 bytes match the US Simulation rows at 0x80092400.
+    The preceding aligned range maps the base four bytes too far forward.
+
 # ---- address profile ranges (the block below is GENERATED; replace it wholesale, never edit by hand):
 #   build\gt2tool.exe exe-map "<Sim v1.2 disc>" "<this build's disc>" --ranges-yaml <file>
 # kind data-range = a run of lui-built data references of aligned code of both builds (SCUS_944.88 -> SCES_023.80) with one delta,

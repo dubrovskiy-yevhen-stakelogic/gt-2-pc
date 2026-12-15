@@ -1151,6 +1151,7 @@ CarDrawMode CarDrawRule(const CarDrawInputs& in) { // 0x800140A4
 }
 
 void GhostRaceLoad(GhostSession& g, bool demo) { // 0x80012410
+    g.legacyCompatible = true;
     ClearPlayback(Playback(g));
     if (g.initialised != 0) return;
     g.initialised = 1;
@@ -1215,6 +1216,7 @@ bool GhostStartCar(GhostSession& g, CarBody& body, bool hasGridList, bool demo) 
 
 uint8_t GhostHold(const ShellContext& ctx) { // 0x8003FAEC
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { return 2; }
     const uint8_t* snapshot = GhostSnapshot(g);
     if (snapshot[1] == 0) return 2;
     if (GetAt<int16_t>(snapshot, 0) == 0x203) return 1;
@@ -1224,6 +1226,7 @@ uint8_t GhostHold(const ShellContext& ctx) { // 0x8003FAEC
 
 void GhostPlayerInput(ShellContext& ctx, const ReplayFrame& frame) { // 0x80013EF0 (live) -> 0x80013C90 (record)
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { return; }
     const uint16_t limit = ctx.globals->gameMode == 3 ? 60 : 300;
     const bool recording = ctx.state->sinceFinish < limit;
     WithStream(PlayerStream(g), [&](ReplayStream& s) {
@@ -1236,6 +1239,7 @@ void GhostPlayerInput(ShellContext& ctx, const ReplayFrame& frame) { // 0x80013E
 
 bool GhostCarInput(ShellContext& ctx, ReplayFrame& frame) { // 0x8003C250, pad slot 1
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { frame = ReplayFrame{}; return false; }
     uint8_t* snapshot = GhostSnapshot(g);
     if (snapshot[1] == 1 || (snapshot[0] != 3 && !GhostStreamDone(g, ctx.globals->demoFlag != 0))) {
         PutAt<uint16_t>(snapshot, 2, uint16_t(GetAt<uint16_t>(snapshot, 2) + 1));
@@ -1248,6 +1252,7 @@ bool GhostCarInput(ShellContext& ctx, ReplayFrame& frame) { // 0x8003C250, pad s
 
 void GhostLapLine(ShellContext& ctx, CarBody& body, uint32_t clockAtLine, int32_t fraction12, int32_t frameRest, uint8_t invalid, bool arm) { // 0x8001286C
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { return; }
     if (body.carIndex != 0 || ctx.globals->demoFlag != 0) return;
     if (ctx.globals->carCount < 2) throw std::runtime_error("race shell: game mode 6 without the ghost car");
     CarBody& ghost = BodyOf(ctx, 1);
@@ -1332,6 +1337,7 @@ void GhostLapStart(ShellContext& ctx, CarBody& ghost, int16_t lap, int16_t fract
 
 void GhostCarCheck(ShellContext& ctx, CarBody& body) { // 0x8003FB70
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { return; }
     uint8_t* player = PlayerSnapshot(g);
     uint8_t* ghostSnapshot = GhostSnapshot(g);
     uint8_t* playback = Playback(g);
@@ -1458,6 +1464,7 @@ bool GhostReplayInput(ShellContext& ctx, ReplayFrame& frame) { // 0x80013EF0 (0x
 
 void GhostRaceEnd(ShellContext& ctx) { // 0x800153B8 (live mode 6): 0x800131AC, 0x80012570, 0x800125BC
     GhostSession& g = *ctx.ghost;
+    if (!g.legacyCompatible) { return; }
     if (ctx.globals->demoFlag != 0) return;
     WithStream(PlayerStream(g), [](ReplayStream& s) { s.End(false); }); // 0x800131AC for pad slot 2
     AdvanceRing(g);
