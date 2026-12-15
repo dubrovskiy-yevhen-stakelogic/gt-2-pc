@@ -64,8 +64,9 @@ public:
     bool RecordTo(const std::string& path) { return device_.Record(path); }
     void SetMasterVolume(uint8_t volume) { context_.masterVolume = volume; } // 0x801C9994 (0..255, 0xC0 in the dump)
     // The player's car volume gains (engine / exhaust + 30%, turbo / blow-off + 20%, tyres + 10%; game feel over the
-    // original mix). Off by default: the live race turns them on, replays and the sound captures keep them off.
-    void SetPlayerGainEnabled(bool enabled) { driver_.SetEnabled(enabled); }
+    // original mix). Off by default: the live race turns them on; replays and the sound captures never bind them, so
+    // the volumes the ported routines compute are what they play.
+    void SetPlayerGainEnabled(bool enabled);
     // The SPU reverb of the EON voices (on after Load; --no-reverb turns it off).
     void SetReverbEnabled(bool enabled) { mixer_.SetReverbEnabled(enabled); }
     // The CD input of the mix: the race music (music_player.h); null detaches.
@@ -108,6 +109,7 @@ private:
     void ViewCar(const sim::RaceSim& race, size_t car, const Listener& camera, bool attract);
     void MixCar(const sim::RaceSim& race, size_t car, const CarView& view, const Listener& listener, int32_t rank, bool attract);
     void CarVelocity(const sim::RaceSim& race, size_t car, int32_t out[3]);
+    void BindPlayerGains(); // the player's voices / blow-off sample of the loaded cars (SetPlayerGainEnabled)
     struct Bank { EngineBank bank; uint32_t address = 0; }; // address = where the data sits in the mixer's sample RAM
     uint32_t Upload(std::span<const uint8_t> data);
     int LoadEngineBank(const GtfsVolume& vol, const std::string& path);
@@ -131,6 +133,7 @@ private:
     std::vector<uint8_t> primed_;
     std::vector<CarView> view_;          // StepTwoPlayer: the previous frame's draw
     bool lastSplit_ = false, twoPlayerPrimed_ = false;
+    bool gainEnabled_ = false;
     bool loaded_ = false;
 };
 

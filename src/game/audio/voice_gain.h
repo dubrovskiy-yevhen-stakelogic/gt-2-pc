@@ -9,8 +9,8 @@ namespace gt2::audio {
 // A voice driver that scales the volumes of chosen voices and one-shot samples by a percentage (100 = unchanged)
 // before they reach the wrapped driver. A persistent voice is chosen by its handle (the caller's int8_t voice slot),
 // a fire-and-forget one-shot (null handle) by its sample address; everything unbound passes through untouched.
-// Off by default: only a caller that wants the gains (the live race, RaceAudio::SetPlayerGainEnabled) turns them on,
-// so replays and the sound captures keep the volumes the ported routines compute.
+// The bound set is the switch: RaceAudio binds the player's car for a live race and drops it (Reset) for replays and
+// the sound captures, so a replay never carries the scale, not even a stale one.
 class VoiceGainDriver final : public VoiceDriver {
 public:
     explicit VoiceGainDriver(VoiceDriver& inner) : inner_(inner) {}
@@ -18,10 +18,9 @@ public:
     void BindVoice(const int8_t* handle, unsigned gainPercent) { voiceGains_[handle] = uint16_t(gainPercent); }
     void BindSample(uint16_t address, unsigned gainPercent) { sampleGains_[address] = uint16_t(gainPercent); }
     void Reset() { voiceGains_.clear(); sampleGains_.clear(); }
-    void SetEnabled(bool enabled) { enabled_ = enabled; }
 
     void Play(int8_t* handle, const VoiceRequest& request) override {
-        const unsigned gain = !enabled_ ? 100 : handle ? GainOfVoice(handle) : GainOfSample(request.address);
+        const unsigned gain = handle ? GainOfVoice(handle) : GainOfSample(request.address);
         if (gain == 100) {
             inner_.Play(handle, request);
             return;
@@ -34,7 +33,7 @@ public:
     void SetPriority(int8_t* handle, uint8_t priority) override { inner_.SetPriority(handle, priority); }
     void SetPitch(int8_t* handle, uint16_t pitch) override { inner_.SetPitch(handle, pitch); }
     void SetVolume(int8_t* handle, uint16_t left, uint16_t right) override {
-        const unsigned gain = enabled_ ? GainOfVoice(handle) : 100;
+        const unsigned gain = GainOfVoice(handle);
         if (gain == 100) {
             inner_.SetVolume(handle, left, right);
             return;
@@ -61,7 +60,6 @@ private:
     VoiceDriver& inner_;
     std::unordered_map<const int8_t*, uint16_t> voiceGains_;
     std::unordered_map<uint16_t, uint16_t> sampleGains_;
-    bool enabled_ = false;
 };
 
 } // namespace gt2::audio

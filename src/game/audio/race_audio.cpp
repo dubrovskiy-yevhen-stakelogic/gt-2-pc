@@ -17,8 +17,8 @@ constexpr uint32_t kEffectSamplesAddress = 0x8002F528u; // overlay: 6 sample ind
 constexpr uint32_t kLightSamplesAddress = 0x8002F530u;  // overlay: 4 sample indices (0x800189C4)
 constexpr uint32_t kAiBankToken = 0x80000000u;
 // The player's car volume gains (game feel over the original mix): engine and exhaust + 30%, turbo and blow-off
-// + 20%, tyres + 10%. They ride the voice driver (the ported routines in car_sound.cpp stay bit exact) and are only
-// enabled for live races (RaceAudio::SetPlayerGainEnabled).
+// + 20%, tyres + 10%. They ride the voice driver (the ported routines in car_sound.cpp stay bit exact) and only the
+// live race binds them (RaceAudio::SetPlayerGainEnabled): replays and the sound captures play the original mix.
 constexpr unsigned kPlayerBankGainPercent = 130;
 constexpr unsigned kPlayerTurboGainPercent = 120;
 constexpr unsigned kPlayerTyreGainPercent = 110;
@@ -145,18 +145,31 @@ void RaceAudio::Load(const GtfsVolume& vol, const GuestImage& exe, const GuestIm
         view_.push_back(CarView{});
     }
     // The player's car (control class >= 2) voices take the gains; the blow-off one-shot only fires for the player's
-    // cars (CarSound mode 0), so its sample is bound outright. Registered after the loop: the handles are fields of
-    // the final cars_ storage.
-    for (size_t i = 0; i < cars.size(); i++) {
-        if (cars[i].controlClass < 2) continue;
+    // cars (CarSound mode 0), so its sample is bound outright. Only a live race asks for them (SetPlayerGainEnabled):
+    // replays and the sound captures leave the driver with no bindings, so they hear the original mix.
+    if (gainEnabled_) BindPlayerGains();
+    loaded_ = true;
+}
+
+void RaceAudio::BindPlayerGains() {
+    for (size_t i = 0; i < cars_.size(); i++) {
+        if (controlClass_[i] < 2) continue;
         CarSound& sound = cars_[i];
         for (EngineSlot& slot : sound.engine.slots) driver_.BindVoice(&slot.handle, kPlayerBankGainPercent);
         for (EngineSlot& slot : sound.exhaust.slots) driver_.BindVoice(&slot.handle, kPlayerBankGainPercent);
-        driver_.BindVoice(&sound.voices[0].handle, kPlayerTurboGainPercent);                          // turbo whine
+        driver_.BindVoice(&sound.voices[0].handle, kPlayerTurboGainPercent);                              // turbo whine
         for (size_t v = 1; v < 4; v++) driver_.BindVoice(&sound.voices[v].handle, kPlayerTyreGainPercent); // squeal, slip 1, slip 5
     }
     driver_.BindSample(EffectOf(context_.user, context_.effectSamples[4])->address, kPlayerTurboGainPercent); // blow-off
-    loaded_ = true;
+}
+
+// The live race calls this every simulation frame (race_view.cpp / split_race.cpp); only a change rebuilds the bindings,
+// so replay frames do not touch the driver and the volumes car_sound.cpp computes are the ones that play.
+void RaceAudio::SetPlayerGainEnabled(bool enabled) {
+    if (enabled == gainEnabled_) return;
+    gainEnabled_ = enabled;
+    driver_.Reset();
+    if (enabled && loaded_) BindPlayerGains();
 }
 
 bool RaceAudio::OpenDevice(std::string& error) { return device_.Open(mixer_, error); }

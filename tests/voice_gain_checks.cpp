@@ -1,5 +1,5 @@
 // The player's car volume gains (game/audio/voice_gain.h): bound voices and one-shots scale at the wrapped driver,
-// unbound voices (the AI cars) and the disabled pass (replays, the sound captures) keep the original volumes.
+// unbound voices (the AI cars) and a dropped binding set (replays, the sound captures) keep the original volumes.
 #include "game/audio/voice_gain.h"
 
 #include <cstdio>
@@ -56,7 +56,6 @@ int main() {
         VoiceGainDriver gain(inner);
         gain.BindVoice(&engineHandle, 130);
         gain.BindSample(kBlowOffAddress, 120);
-        gain.SetEnabled(true);
 
         // A bound voice takes its gain on both channels (engine / exhaust at 130%).
         gain.Play(&engineHandle, Request(4096, 1000, 0x100));
@@ -80,21 +79,27 @@ int main() {
               "bound voice SetVolume must scale by the bound gain");
         gain.SetVolume(&aiHandle, 2000, 1000);
         Check(inner.calls.back().left == 2000 && inner.calls.back().right == 1000, "unbound voice SetVolume must pass through");
-        // Disabled (replays and the captures): everything keeps the original volumes.
-        gain.SetEnabled(false);
+        // A replay (RaceAudio::SetPlayerGainEnabled(false)) drops the bindings: the live race's boosted voices go back to
+        // the volumes the ported routines compute, and nothing is left that could scale a replay frame.
+        gain.Reset();
         gain.Play(&engineHandle, Request(4096, 1000, 0x100));
-        Check(inner.calls.back().left == 4096 && inner.calls.back().right == 1000, "disabled Play must pass through");
+        Check(inner.calls.back().left == 4096 && inner.calls.back().right == 1000, "replay Play must pass through");
         gain.SetVolume(&engineHandle, 2000, 1000);
-        Check(inner.calls.back().left == 2000 && inner.calls.back().right == 1000, "disabled SetVolume must pass through");
-        // Reset drops the bindings (a reload rebinds; stale handles keep the original volumes).
-        gain.SetEnabled(true);
+        Check(inner.calls.back().left == 2000 && inner.calls.back().right == 1000, "replay SetVolume must pass through");
+        gain.Play(nullptr, Request(1000, 500, kBlowOffAddress));
+        Check(inner.calls.back().left == 1000 && inner.calls.back().right == 500, "replay one-shot Play must pass through");
+        // The next live race binds them again.
+        gain.BindVoice(&engineHandle, 130);
+        gain.BindSample(kBlowOffAddress, 120);
+        gain.Play(&engineHandle, Request(4096, 1000, 0x100));
+        Check(inner.calls.back().left == 5324 && inner.calls.back().right == 1300, "a live race re-binds the gains");
+        // A reload drops the bindings too (RaceAudio::Load): stale handles keep the original volumes.
         gain.Reset();
         gain.Play(&engineHandle, Request(4096, 1000, 0x100));
         Check(inner.calls.back().left == 4096 && inner.calls.back().right == 1000, "Play after Reset must pass through");
         gain.Play(nullptr, Request(1000, 500, kBlowOffAddress));
         Check(inner.calls.back().left == 1000 && inner.calls.back().right == 500, "one-shot Play after Reset must pass through");
         // The non-volume calls reach the wrapped driver untouched.
-        gain.SetEnabled(true);
         gain.BindVoice(&engineHandle, 130);
         gain.SetPriority(&engineHandle, 6);
         gain.SetPitch(&engineHandle, 0x1000);
