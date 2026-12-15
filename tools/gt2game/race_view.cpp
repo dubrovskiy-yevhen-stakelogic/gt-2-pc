@@ -1614,7 +1614,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             stepsSinceListener++;
             if (raceAudio && listenerValid) {
                 // The player's car volume gains: live races only, replays and the attract demo keep the original mix.
-                raceAudio->SetPlayerGainEnabled(!replaying && !config.attractShell && data.constants.flag800A951C == 0);
+                raceAudio->SetPlayerGainEnabled(gt2::pc::carSoundGain && !replaying && !config.attractShell && data.constants.flag800A951C == 0);
                 raceAudio->Step(race, listener, config.attractShell);
             }
             stepMusic();

@@ -8,6 +8,10 @@ inline bool expandedGarage = false;
 inline bool unlockSimulationEvents = false;
 inline bool simulationDamage = false; // Latched when loading a GT event; changing preferences must not change its replay.
 inline bool skipRaceReplays = false; // no automatic replay after a race finish or a pause-menu exit
+// Car sound: Gain / Original (the port menu's Race settings). The player's car volumes (intake / exhaust + 30%, turbo /
+// blow-off + 20%, tyres + 10%) ride RaceAudio::SetPlayerGainEnabled, which only the live race turns on: replays and the
+// attract demo always keep the original mix.
+inline bool carSoundGain = true;
 // GT2+'s stock-turbo Turbo section (Change Parts, 0x8005F7C8). Auto applies the mod's fix only on a GT2+ disc;
 // On applies it everywhere (A-Spec and retail included); Off keeps the retail menu on every disc.
 enum class TurboSectionFix : uint8_t { kAuto, kOn, kOff };

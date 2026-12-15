@@ -211,6 +211,7 @@ void Save() {
         out << "vr_foveation=" << foveation << "\n";
         out << "vr_refresh=" << vrRefresh << "\nunlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
+            << "\ncar_sound_gain=" << int(gt2::pc::carSoundGain)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
             << "\nskip_race_replays=" << int(gt2::pc::skipRaceReplays)
             << "\nturbo_section=" << int(gt2::pc::turboSectionFix) << "\n";
@@ -260,6 +261,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::pc::unlockSimulationEvents = false;
     gt2::pc::simulationDamage = false;
     gt2::pc::skipRaceReplays = false;
+    gt2::pc::carSoundGain = true;
     gt2::pc::expandedGarage = false;
     gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix::kAuto;
     settingsPath = basePath + ".overlay";
@@ -332,6 +334,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "vr_render_scale") vrScale = std::clamp(std::atoi(value.c_str()), 50, 200);
         else if (key == "unlock_sim_events") gt2::pc::unlockSimulationEvents = value == "1";
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
+        else if (key == "car_sound_gain") gt2::pc::carSoundGain = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
         else if (key == "skip_race_replays") gt2::pc::skipRaceReplays = value == "1";
         else if (key == "turbo_section") gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix(std::clamp(std::atoi(value.c_str()), 0, 2));
@@ -1121,7 +1124,7 @@ std::string MainHint(int selected) {
     case kMainContent: return "The current game - packs and intro.";
     case kMainControls: return "Bindings - steering and vibration.";
     case kMainCockpit: return "Seat - wheel and mirror.";
-    case kMainRace: return "Offline Arcade / GT Mode grid size; Arcade opponent catalogue.";
+    case kMainRace: return "Offline Arcade / GT Mode grid size; Arcade opponent catalogue; player car sound.";
     case kMainCampaign: return "Campaign saves and backups.";
     case kMainResume: return "Back to the game - Start opens the PS1 pause.";
     case kMainQuit: return "Close the game completely.";
@@ -1259,6 +1262,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
+            rows.push_back(std::string("Car sound: ")+(gt2::pc::carSoundGain ? "Gain" : "Original"));
             rows.push_back("Back");
         }
         if (page == 3) {
@@ -1520,12 +1524,19 @@ void ShowSettingsMenu(GameWindow& window) {
                     }
                     if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
+                    const int carSoundRow = int(rows.size()) - 2; // the row above Back
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
                     if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
                     if (selected==3 && direction) careerTyreWearScale=gt2::shell::StepTyreWearScale(careerTyreWearScale,direction);
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
+                    else if (selected==carSoundRow) {
+                        if (direction) {
+                            gt2::pc::carSoundGain = !gt2::pc::carSoundGain;
+                            status = std::string("Saved. Car sound: ") + (gt2::pc::carSoundGain ? "Gain." : "Original.") + " Live races only.";
+                        }
+                    }
                     else if(selected==5 && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
                     else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."

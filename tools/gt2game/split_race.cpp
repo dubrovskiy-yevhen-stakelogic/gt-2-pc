@@ -26,6 +26,7 @@
 #include "game/camera/game_camera.h"
 #include "game/career/career_state.h"
 #include "game/menu/menu_car.h"
+#include "game/pc_features.h"
 #include "game/shell/title_options.h"
 #include "game_window.h"
 #include "gt2export/car_mesh.h"
@@ -755,7 +756,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             // camera (0x80014ED0), else every car against player 1's camera (0x80014E6C)
             if (raceAudio) {
                 // The player's car volume gains: live races only, the battle's replay keeps the original mix.
-                raceAudio->SetPlayerGainEnabled(!replaying && data.constants.flag800A951C == 0);
+                raceAudio->SetPlayerGainEnabled(gt2::pc::carSoundGain && !replaying && data.constants.flag800A951C == 0);
                 raceAudio->StepTwoPlayer(race, {ListenerOf(cameras[0].Camera()), ListenerOf(cameras[1].Camera())}, viewSplit != 0,
                                          data.constants.flag800A951C != 0);
             }
