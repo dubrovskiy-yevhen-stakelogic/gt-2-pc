@@ -21,6 +21,8 @@ public:
     void UploadExternalTexture(uint32_t first, uint32_t count, const uint32_t* rgba) override;
     void Draw(const std::vector<DrawItem>& items, const std::string& shot = {}, size_t sceneItems = 0);
     void SetOptions(const RenderOptions& value) { options_ = value; }
+    // Depth of field is Vulkan-only (WebGL2 has no readable scene depth); the shared SceneRenderer alias needs it.
+    void SetDepthOfFieldFocus(float, float) {}
     const RenderOptions& Options() const { return options_; }
     Size Extent() const { return extent_; }
     Size StereoExtent() const { return {}; }

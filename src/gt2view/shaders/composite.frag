@@ -22,6 +22,7 @@ layout(push_constant) uniform Post {
     float fxaa;
     float sharpen;
     float bloomStrength;
+    float dofStrength;
 #ifdef GT2_WEBGL
 };
 uniform Post post;
@@ -35,6 +36,7 @@ uniform sampler2D bloomImage;
 #else
 layout(set = 0, binding = 0) uniform sampler2D sceneImage;
 layout(set = 0, binding = 1) uniform sampler2D bloomImage;
+layout(set = 0, binding = 2) uniform sampler2D dofImage;
 #endif
 
 GT2_VARYING(0) in vec2 inUv;
@@ -162,6 +164,14 @@ vec3 Sharpen(vec2 uv) {
 
 void main() {
     vec3 sceneColour = post.sharpen > 0.0 ? Sharpen(inUv) : SceneColour(inUv);
+    // The depth of field mix runs on the sharp FXAA/CAS result, before the bloom add (bloom reads the sharp
+    // scene). post.dofStrength is 0 when the option is off, which keeps the frame byte-identical.
+#ifndef GT2_WEBGL
+    if (post.dofStrength > 0.0) {
+        vec4 dof = texture(dofImage, inUv);
+        sceneColour = mix(sceneColour, dof.rgb, dof.a * post.dofStrength);
+    }
+#endif
     vec3 bloom = texture(bloomImage, inUv).rgb;
     // The bloom glow adds on top of the scene: post.bloomStrength is 0 when the option is off (the sampler
     // then binds the 1x1 black), which keeps the frame byte-identical to the effect being disabled.

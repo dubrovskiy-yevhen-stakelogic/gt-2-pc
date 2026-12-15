@@ -5,12 +5,17 @@ find_program(GT2_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED NO_CMAKE_FIND
 set(GT2VK_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${GT2VK_SHADER_DIR}")
 set(GT2VK_SHADER_OUTPUTS)
-foreach(shader warp.vert warp.frag scene.vert scene_environment.vert scene.frag scene_course.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag scene_controls.frag composite.vert composite.frag bloom.frag)
+foreach(shader warp.vert warp.frag scene.vert scene_environment.vert scene.frag scene_course.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag scene_controls.frag composite.vert composite.frag bloom.frag dof.frag)
   set(out "${GT2VK_SHADER_DIR}/${shader}.inc")
   add_custom_command(OUTPUT "${out}" COMMAND "${GT2_GLSLC}" -O -mfmt=c -o "${out}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_model_common.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/texture_mips.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_cached_common.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/paint_clearcoat.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/authored_glass.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/distance_fade.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_vertex.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/scene_vertex_layout.h" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_fragment.glsl" VERBATIM)
   list(APPEND GT2VK_SHADER_OUTPUTS "${out}")
 endforeach()
+set(dof_ms "${GT2VK_SHADER_DIR}/dof_ms.frag.inc")
+add_custom_command(OUTPUT "${dof_ms}"
+  COMMAND "${GT2_GLSLC}" -DGT2_MS_DEPTH -O -mfmt=c -o "${dof_ms}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/dof.frag"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/dof.frag" VERBATIM)
+list(APPEND GT2VK_SHADER_OUTPUTS "${dof_ms}")
 set(warp_ms "${GT2VK_SHADER_DIR}/warp_ms.frag.inc")
 add_custom_command(OUTPUT "${warp_ms}"
   COMMAND "${GT2_GLSLC}" -DWARP_MS -O -mfmt=c -o "${warp_ms}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/warp.frag"

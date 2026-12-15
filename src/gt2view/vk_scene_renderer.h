@@ -22,15 +22,17 @@
 namespace gt2view {
 
 // The composite pass's push block (the `Post` of shaders/composite.frag): the window's texel size, the FXAA
-// blend switch, the CAS sharpness (0 when the scene target is not upsampled) and the bloom strength (0 when
-// the bloom option is off, 0.425 when on). Mirrors the GLSL std430 layout exactly.
+// blend switch, the CAS sharpness (0 when the scene target is not upsampled), the bloom strength (0 when
+// the bloom option is off, 0.425 when on) and the depth of field mix (0 off, 1 on). Mirrors the GLSL std430
+// layout exactly.
 struct PostParams {
     float texel[2];
     float fxaa;
     float sharpen;
     float bloomStrength;
+    float dofStrength;
 };
-static_assert(sizeof(PostParams) == 20 && sizeof(PostParams) <= 128, "The Post push block mirrors composite.frag");
+static_assert(sizeof(PostParams) == 24 && sizeof(PostParams) <= 128, "The Post push block mirrors composite.frag");
 
 // The bloom chain's push block (the `BloomPass` of shaders/bloom.frag): the half-res texel size, the pass
 // selector (0 = bright-pass + downsample, 1 = horizontal Gaussian, 2 = vertical Gaussian) and the bright-pass
@@ -41,6 +43,15 @@ struct BloomPassParams {
     float threshold;
 };
 static_assert(sizeof(BloomPassParams) == 16 && sizeof(BloomPassParams) <= 128, "The BloomPass push block mirrors bloom.frag");
+
+// The depth of field pass's push block (the `Dof` of shaders/dof.frag): the half-res texel size, the focus
+// distance in metres and the near plane the frame projected with. Mirrors the GLSL std430 layout exactly.
+struct DofParams {
+    float texel[2];
+    float focus;
+    float zNear;
+};
+static_assert(sizeof(DofParams) == 16 && sizeof(DofParams) <= 128, "The Dof push block mirrors dof.frag");
 
 // Depth: reversed Z (clear 0, GREATER_OR_EQUAL, z_ndc = zNear / distance with an infinite far plane) - projections
 // must put zNear into the clip z row (see ReversedZ in the callers); 2D layers use z = 1 (always in front, later
@@ -112,6 +123,10 @@ public:
 
     // Takes effect from the next Draw (a changed MSAA / scale recreates the scene targets, vsync the swapchain).
     void SetOptions(const RenderOptions& options);
+    // The depth of field focus: the distance to the followed car's drawn centre in metres and the near plane
+    // the frame's projection used. A distance <= 0 disables the pass (modes without a followed car / stereo).
+    // The value is sticky until the next call, so re-presented frames keep it.
+    void SetDepthOfFieldFocus(float metres, float zNear);
     const RenderOptions& Options() const { return options_; }
     // The MSAA sample count actually used (the request clamped to the device's colour / depth limits).
     size_t CachedPipelineVariantsForAudit() const { return pipelineVariants_.size(); }
@@ -414,6 +429,22 @@ private:
     void CreateBloomPipeline();
     void WriteBloomBindings();
     void RecordBloomPass();
+    // The depth of field pass (dof.frag): the scene colour and depth blurred at half resolution against the
+    // followed car's focus distance, mixed into the composite. Two pipelines read the depth through sampler2D or
+    // sampler2DMS; the option off binds the 1x1 black to the composite's third sampler and pushes strength 0.
+    Image dofBlur_;
+    VkSampler depthSampler_ = VK_NULL_HANDLE;
+    VkPipeline dofPipeline_ = VK_NULL_HANDLE, dofMsPipeline_ = VK_NULL_HANDLE;
+    VkPipelineLayout dofPipelineLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout dofSetLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSet dofSet_ = VK_NULL_HANDLE;
+    VkImageView compositeDofView_ = VK_NULL_HANDLE;
+    float dofFocus_ = 0.0f, dofNear_ = 0.0f;
+    bool dofAvailable_ = false;
+    void CreateDofPipeline();
+    void WriteDofBindings();
+    void RecordDofPass();
+    bool SampleableDepth(VkSampleCountFlagBits samples) const;
     static constexpr VkExtent2D kMirrorExtent{480, 128};
     Image mirrorColor_, mirrorMsaa_, mirrorMsaaDepth_, mirrorDepth_;
     bool mirrorInitialized_ = false, recordMirror_ = false;

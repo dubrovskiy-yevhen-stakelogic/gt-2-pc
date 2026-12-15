@@ -63,6 +63,13 @@ const uint32_t kCompositeFragSpv[] =
 const uint32_t kBloomFragSpv[] =
 #include "bloom.frag.inc"
     ;
+// The depth of field pass (dof.frag), compiled twice: sampler2DMS reads the multisampled scene depth.
+const uint32_t kDofFragSpv[] =
+#include "dof.frag.inc"
+    ;
+const uint32_t kDofMsFragSpv[] =
+#include "dof_ms.frag.inc"
+    ;
 // The stereo variants of the vertex shader (docs/research/vr_port_plan.md): the eye from gl_ViewIndex (one
 // multiview pass) or from the eye push constant (one pass per array layer).
 const uint32_t kStereoVertSpv[] =
@@ -204,6 +211,12 @@ VkSceneRenderer::VkSceneRenderer(VkContext& context, VkExtent2D offscreenExtent,
     sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; sampler.maxLod = 8.0f;
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     Check(vkCreateSampler(device_, &sampler, nullptr, &decodedSampler_), "vkCreateSampler(decoded)");
+    // The depth of field pass's depth sampler: nearest, clamp-to-edge, no mips (the depth texels decode directly).
+    VkSamplerCreateInfo depthSampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    depthSampler.magFilter = depthSampler.minFilter = VK_FILTER_NEAREST;
+    depthSampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    depthSampler.addressModeU = depthSampler.addressModeV = depthSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    Check(vkCreateSampler(device_, &depthSampler, nullptr, &depthSampler_), "vkCreateSampler(depth)");
     handImage_ = CreateImage({1, 1}, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     handUpload_ = CreateBuffer(4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     // The composite's 1x1 black bloom source, bound to the bloom sampler while the bloom option is off.
@@ -301,6 +314,11 @@ VkSceneRenderer::~VkSceneRenderer() {
     if (bloomPipeline_) vkDestroyPipeline(device_, bloomPipeline_, nullptr);
     if (bloomPipelineLayout_) vkDestroyPipelineLayout(device_, bloomPipelineLayout_, nullptr);
     if (bloomSetLayout_) vkDestroyDescriptorSetLayout(device_, bloomSetLayout_, nullptr);
+    if (dofPipeline_) vkDestroyPipeline(device_, dofPipeline_, nullptr);
+    if (dofMsPipeline_) vkDestroyPipeline(device_, dofMsPipeline_, nullptr);
+    if (dofPipelineLayout_) vkDestroyPipelineLayout(device_, dofPipelineLayout_, nullptr);
+    if (dofSetLayout_) vkDestroyDescriptorSetLayout(device_, dofSetLayout_, nullptr);
+    if (depthSampler_) vkDestroySampler(device_, depthSampler_, nullptr);
     vkDestroyPipelineLayout(device_, pipelineLayout_, nullptr);
     vkDestroyDescriptorPool(device_, descPool_, nullptr);
     vkDestroyDescriptorSetLayout(device_, setLayout_, nullptr);
@@ -688,9 +706,13 @@ void VkSceneRenderer::CreateSceneTargets() {
     DestroyImage(mirrorMsaaDepth_);
     const VkSampleCountFlagBits samples = ClampSamples(options_.msaa);
     const float scale = std::clamp(options_.sceneScale, 0.25f, 4.0f);
-    // The direct path: everything into the swapchain image. Edge smoothing and bloom force the offscreen
-    // scene target instead so the composite pass has something to sample.
-    if (!options_.sceneWidth && !options_.sceneHeight && scale == 1.0f && samples == VK_SAMPLE_COUNT_1_BIT && !options_.edgeSmoothing && !options_.bloom) return;
+    // The availability probe answers from the device: a depth format is not core-guaranteed to be sampleable
+    // at every usage / sample count. When false the option is inert and the direct path is kept.
+    dofAvailable_ = SampleableDepth(samples);
+    // The direct path: everything into the swapchain image. Edge smoothing, bloom and depth of field force the
+    // offscreen scene target instead so the composite pass has something to sample.
+    if (!options_.sceneWidth && !options_.sceneHeight && scale == 1.0f && samples == VK_SAMPLE_COUNT_1_BIT && !options_.edgeSmoothing && !options_.bloom &&
+        !(options_.depthOfField && dofAvailable_)) return;
     if (extent_.width == 0 || extent_.height == 0) return;
     if (samples != VK_SAMPLE_COUNT_1_BIT) {
         mirrorMsaa_ = CreateImage(kMirrorExtent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -702,7 +724,7 @@ void VkSceneRenderer::CreateSceneTargets() {
                               VK_IMAGE_ASPECT_COLOR_BIT);
     if (samples != VK_SAMPLE_COUNT_1_BIT)
         sceneMsaa_ = CreateImage(sceneExtent_, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
-    sceneDepth_ = CreateImage(sceneExtent_, kDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_DEPTH_BIT);
+    sceneDepth_ = CreateImage(sceneExtent_, kDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, samples, VK_IMAGE_ASPECT_DEPTH_BIT);
     // The bloom chain's half-res pair (bloom.frag): recreated with the scene targets, whose sets
     // WriteBloomBindings pins to these views.
     bloomExtent_ = {std::max(1u, sceneExtent_.width / 2), std::max(1u, sceneExtent_.height / 2)};
@@ -710,6 +732,9 @@ void VkSceneRenderer::CreateSceneTargets() {
     bloomA_ = CreateImage(bloomExtent_, colorFormat_, bloomUsage, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     bloomB_ = CreateImage(bloomExtent_, colorFormat_, bloomUsage, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     WriteBloomBindings();
+    dofBlur_ = CreateImage(bloomExtent_, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                           VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    WriteDofBindings();
     if (samples != msaaSamples_) {
         DestroyPipelineSet(msaaPipelines_);
     DestroyPipelineSet(msaaModelPipelines_);DestroyPipelineSet(msaaModelCullPipelines_);
@@ -730,7 +755,9 @@ void VkSceneRenderer::DestroySceneTargets() {
     DestroyImage(sceneDepth_);
     DestroyImage(bloomA_);
     DestroyImage(bloomB_);
+    DestroyImage(dofBlur_);
     compositeSceneView_ = VK_NULL_HANDLE; // the composite's descriptors follow the scene and bloom views
+    compositeDofView_ = VK_NULL_HANDLE;
     sceneTargets_ = false;
 }
 
@@ -738,7 +765,8 @@ void VkSceneRenderer::SetOptions(const RenderOptions& options) {
     if (options == options_) return;
     const bool targetsChanged = options.sceneWidth != options_.sceneWidth || options.sceneHeight != options_.sceneHeight ||
         options.sceneScale != options_.sceneScale || ClampSamples(options.msaa) != ClampSamples(options_.msaa) ||
-        options.edgeSmoothing != options_.edgeSmoothing || options.bloom != options_.bloom; // changes the CreateSceneTargets direct-path rule
+        options.edgeSmoothing != options_.edgeSmoothing || options.bloom != options_.bloom ||
+        options.depthOfField != options_.depthOfField; // changes the CreateSceneTargets direct-path rule / bindings
     const bool presentChanged = options.vsync != options_.vsync && !offscreen_; // no presentation of our own in the XR path
     const bool outputChanged = options.outputHeight != options_.outputHeight && !offscreen_;
     if (targetsChanged || presentChanged || outputChanged) vkDeviceWaitIdle(device_);
@@ -809,12 +837,13 @@ void VkSceneRenderer::CreatePipeline() {
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &setLayout_), "vkCreateDescriptorSetLayout");
 
     // Exact-fit accounting, zero slack (the next binding fails at startup): each of the two scene sets spends
-    // 9 samplers + 3 UBOs + 6 storage buffers of its 18 bindings, the composite's 2 samplers and the three
-    // bloom passes' 2 samplers each fill the rest -> 24 samplers, 6 UBOs, 12 storage buffers, 6 sets.
-    // Six sets: the two main ones, the composite's and the three bloom passes' (two combined image samplers each).
-    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 6}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 24}};
+    // 9 samplers + 3 UBOs + 6 storage buffers of its 18 bindings, the composite's 3 samplers, the three bloom
+    // passes' 2 samplers each and the depth of field pass's 2 fill the rest -> 29 samplers, 6 UBOs, 12 storage
+    // buffers, 7 sets.
+    // Seven sets: the two main ones, the composite's, the three bloom passes' and the depth of field pass's.
+    const VkDescriptorPoolSize poolSizes[3] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 12}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 6}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 29}};
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    dpi.maxSets = 6;
+    dpi.maxSets = 7;
     dpi.poolSizeCount = 3;
     dpi.pPoolSizes = poolSizes;
     Check(vkCreateDescriptorPool(device_, &dpi, nullptr, &descPool_), "vkCreateDescriptorPool");
@@ -894,21 +923,22 @@ void VkSceneRenderer::CreatePipeline() {
     CreatePipelineSet(VK_SAMPLE_COUNT_1_BIT,environmentPipelines_,false,0,true,false,false,false,false,true);
     CreateCompositePipeline();
     CreateBloomPipeline();
+    CreateDofPipeline();
 }
 
 // The edge-smoothing composite (composite.frag): its own descriptor set layout (one combined image sampler for
-// the scene colour, one for the bloom source) and pipeline layout with the `Post` push block. The fullscreen
-// triangle has no vertex input and the depth test/write stay off.
+// the scene colour, one for the bloom source and one for the depth of field source) and pipeline layout with the
+// `Post` push block. The fullscreen triangle has no vertex input and the depth test/write stay off.
 void VkSceneRenderer::CreateCompositePipeline() {
-    VkDescriptorSetLayoutBinding bindings[2]{};
-    for (uint32_t i = 0; i < 2; i++) {
+    VkDescriptorSetLayoutBinding bindings[3]{};
+    for (uint32_t i = 0; i < 3; i++) {
         bindings[i].binding = i;
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         bindings[i].descriptorCount = 1;
         bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     }
     VkDescriptorSetLayoutCreateInfo lci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    lci.bindingCount = 2;
+    lci.bindingCount = 3;
     lci.pBindings = bindings;
     Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &compositeSetLayout_), "vkCreateDescriptorSetLayout(composite)");
     VkPushConstantRange pcr{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PostParams)};
@@ -1083,6 +1113,106 @@ void VkSceneRenderer::CreateBloomPipeline() {
     Check(vkCreateGraphicsPipelines(device_, pipelineCache_, 1, &gpi, nullptr, &bloomPipeline_), "vkCreateGraphicsPipelines(bloom)");
     vkDestroyShaderModule(device_, vs, nullptr);
     vkDestroyShaderModule(device_, fs, nullptr);
+}
+
+// The depth of field pass's pipeline (dof.frag): the composite's fullscreen-triangle shape (two combined image
+// samplers, one push block, no vertex input, no depth) with the Dof push block. Two pipelines share that shape:
+// the single-sample shader and the sampler2DMS variant used while the scene target is multisampled. The
+// render-pass fallback gets a colour-only pass: the half-res target has no depth attachment.
+void VkSceneRenderer::CreateDofPipeline() {
+    VkDescriptorSetLayoutBinding bindings[2]{};
+    for (uint32_t i = 0; i < 2; i++) {
+        bindings[i].binding = i;
+        bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        bindings[i].descriptorCount = 1;
+        bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo lci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    lci.bindingCount = 2;
+    lci.pBindings = bindings;
+    Check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &dofSetLayout_), "vkCreateDescriptorSetLayout(dof)");
+    VkPushConstantRange pcr{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(DofParams)};
+    VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pli.setLayoutCount = 1;
+    pli.pSetLayouts = &dofSetLayout_;
+    pli.pushConstantRangeCount = 1;
+    pli.pPushConstantRanges = &pcr;
+    Check(vkCreatePipelineLayout(device_, &pli, nullptr, &dofPipelineLayout_), "vkCreatePipelineLayout(dof)");
+    VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    dai.descriptorPool = descPool_;
+    dai.descriptorSetCount = 1;
+    dai.pSetLayouts = &dofSetLayout_;
+    Check(vkAllocateDescriptorSets(device_, &dai, &dofSet_), "vkAllocateDescriptorSets(dof)");
+
+    auto makeModule = [&](const uint32_t* code, size_t bytes) {
+        VkShaderModuleCreateInfo smi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        smi.codeSize = bytes;
+        smi.pCode = code;
+        VkShaderModule module;
+        Check(vkCreateShaderModule(device_, &smi, nullptr, &module), "vkCreateShaderModule(dof)");
+        return module;
+    };
+    auto makePipeline = [&](const uint32_t* code, size_t bytes) {
+        const VkShaderModule vs = makeModule(kCompositeVertSpv, sizeof(kCompositeVertSpv));
+        const VkShaderModule fs = makeModule(code, bytes);
+        VkPipelineShaderStageCreateInfo stages[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO},
+                                                     {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[0].module = vs;
+        stages[0].pName = "main";
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = fs;
+        stages[1].pName = "main";
+        VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        vp.viewportCount = 1;
+        vp.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rs.polygonMode = VK_POLYGON_MODE_FILL;
+        rs.cullMode = VK_CULL_MODE_NONE;
+        rs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        rs.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        VkPipelineColorBlendAttachmentState cba{};
+        cba.colorWriteMask = 0xF;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 1;
+        cb.pAttachments = &cba;
+        VkDynamicState dynStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dyn.dynamicStateCount = 2;
+        dyn.pDynamicStates = dynStates;
+        VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachmentFormats = &colorFormat_;
+        VkGraphicsPipelineCreateInfo gpi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        if (!useDynamicRendering_)
+            gpi.renderPass = GetRenderPass(colorFormat_, VK_SAMPLE_COUNT_1_BIT, false, 0, VK_ATTACHMENT_LOAD_OP_CLEAR, false, false, VK_NULL_HANDLE, false);
+        else
+            gpi.pNext = &rendering;
+        gpi.stageCount = 2;
+        gpi.pStages = stages;
+        gpi.pVertexInputState = &vin;
+        gpi.pInputAssemblyState = &ia;
+        gpi.pViewportState = &vp;
+        gpi.pRasterizationState = &rs;
+        gpi.pMultisampleState = &ms;
+        gpi.pDepthStencilState = &ds;
+        gpi.pColorBlendState = &cb;
+        gpi.pDynamicState = &dyn;
+        gpi.layout = dofPipelineLayout_;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        Check(vkCreateGraphicsPipelines(device_, pipelineCache_, 1, &gpi, nullptr, &pipeline), "vkCreateGraphicsPipelines(dof)");
+        vkDestroyShaderModule(device_, vs, nullptr);
+        vkDestroyShaderModule(device_, fs, nullptr);
+        return pipeline;
+    };
+    dofPipeline_ = makePipeline(kDofFragSpv, sizeof(kDofFragSpv));
+    dofMsPipeline_ = makePipeline(kDofMsFragSpv, sizeof(kDofMsFragSpv));
 }
 
 void VkSceneRenderer::DestroyPipelineSet(VkPipeline set[kPipelineCount]) {
@@ -2560,23 +2690,27 @@ void VkSceneRenderer::BindRearView(VkImageView view, bool menuCar) {
     rearViewIsMenuCar_ = menuCar;
 }
 
-// The composite's descriptor set follows the current scene colour view (the BindRearView pattern): written
-// when the view changed, once per scene-target rebuild.
+// The composite's descriptor set follows the current scene colour view and the depth of field source (the
+// BindRearView pattern): written when either view changed, once per scene-target rebuild.
 void VkSceneRenderer::EnsureCompositeSceneBinding() {
-    if (!compositeSet_ || compositeSceneView_ == sceneColor_.view) return;
+    const VkImageView dofView = options_.depthOfField && dofAvailable_ ? dofBlur_.view : compositeBlack_.view;
+    if (!compositeSet_ || (compositeSceneView_ == sceneColor_.view && compositeDofView_ == dofView)) return;
     const VkDescriptorImageInfo scene{decodedSampler_, sceneColor_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkDescriptorImageInfo bloom{decodedSampler_, options_.bloom ? bloomB_.view : compositeBlack_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet writes[2]{};
-    for (uint32_t i = 0; i < 2; i++) {
+    const VkDescriptorImageInfo dof{decodedSampler_, dofView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo* sources[3] = {&scene, &bloom, &dof};
+    VkWriteDescriptorSet writes[3]{};
+    for (uint32_t i = 0; i < 3; i++) {
         writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[i].dstSet = compositeSet_;
         writes[i].dstBinding = i;
         writes[i].descriptorCount = 1;
         writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[i].pImageInfo = i == 0 ? &scene : &bloom;
+        writes[i].pImageInfo = sources[i];
     }
-    vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
+    vkUpdateDescriptorSets(device_, 3, writes, 0, nullptr);
     compositeSceneView_ = sceneColor_.view;
+    compositeDofView_ = dofView;
 }
 
 // The bloom passes' descriptor sets follow the scene and bloom views (the BindRearView pattern): written
@@ -2650,6 +2784,77 @@ void VkSceneRenderer::RecordBloomPass() {
     // The composite's bloom sampler reads bloomB_.
     Transition(cmd_, bloomB_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+}
+
+// The depth of field set follows the scene colour and depth views (the BindRearView pattern): written after
+// every scene-target rebuild. The depth view is declared SHADER_READ_ONLY; RecordDofPass transitions the image
+// there from the scene pass's attachment layout.
+void VkSceneRenderer::WriteDofBindings() {
+    if (!dofSet_) return;
+    const VkDescriptorImageInfo scene{decodedSampler_, sceneColor_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo depth{depthSampler_, sceneDepth_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet writes[2]{};
+    for (uint32_t i = 0; i < 2; i++) {
+        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[i].dstSet = dofSet_;
+        writes[i].dstBinding = i;
+        writes[i].descriptorCount = 1;
+        writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        writes[i].pImageInfo = i == 0 ? &scene : &depth;
+    }
+    vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
+}
+
+// The depth of field pass (dof.frag): the scene colour and the stored scene depth into the half-res disc blur.
+// The scene pass wrote depth (PassOptions::storeDepth) for this read; the depth stays SHADER_READ_ONLY until the
+// next frame starts from UNDEFINED. The multisampled depth uses the sampler2DMS variant.
+void VkSceneRenderer::RecordDofPass() {
+    const VkExtent2D half = bloomExtent_;
+    Transition(cmd_, sceneDepth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+               VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    RenderTarget target;
+    target.colorFormat = colorFormat_;
+    target.extent = half;
+    target.layers = 1;
+    target.colorView = dofBlur_.view;
+    DofParams dof{};
+    dof.texel[0] = 1.0f / float(half.width);
+    dof.texel[1] = 1.0f / float(half.height);
+    dof.focus = dofFocus_;
+    dof.zNear = dofNear_;
+    Transition(cmd_, dofBlur_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR});
+    vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneMsaa_.image != VK_NULL_HANDLE ? dofMsPipeline_ : dofPipeline_);
+    vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, dofPipelineLayout_, 0, 1, &dofSet_, 0, nullptr);
+    vkCmdPushConstants(cmd_, dofPipelineLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(dof), &dof);
+    VkViewport viewport{0, 0, float(half.width), float(half.height), 0, 1};
+    VkRect2D scissor{{0, 0}, half};
+    vkCmdSetViewport(cmd_, 0, 1, &viewport);
+    vkCmdSetScissor(cmd_, 0, 1, &scissor);
+    vkCmdDraw(cmd_, 3, 1, 0, 0);
+    EndTargetRendering();
+    // The composite's depth of field sampler reads dofBlur_.
+    Transition(cmd_, dofBlur_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+               VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+}
+
+// Sampling a depth format is not core-guaranteed for every usage / sample count: the answer comes from the
+// device, not from an assumption about D32_SFLOAT. False disables the effect (one log line per scene rebuild).
+bool VkSceneRenderer::SampleableDepth(VkSampleCountFlagBits samples) const {
+    VkImageFormatProperties properties{};
+    const VkResult result = vkGetPhysicalDeviceImageFormatProperties(physical_, kDepthFormat, VK_IMAGE_TYPE_2D,
+        VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_SAMPLED_BIT, 0, &properties);
+    const bool sampleable = result == VK_SUCCESS && (properties.sampleCounts & samples) != 0;
+    if (!sampleable)
+        std::fprintf(stderr, "graphics: depth of field unavailable (depth not sampleable at %ux)\n", uint32_t(samples));
+    return sampleable;
+}
+
+void VkSceneRenderer::SetDepthOfFieldFocus(float metres, float zNear) {
+    dofFocus_ = std::max(metres, 0.0f);
+    dofNear_ = zNear;
 }
 
 // One-shot upload of the composite's 1x1 black bloom source (the handImage_ pattern).
@@ -3045,15 +3250,18 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
     target.depthFormat = kDepthFormat;
     target.extent = sceneExtent_;
     target.samples = msaa ? msaaSamples_ : VK_SAMPLE_COUNT_1_BIT;
-    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, msaa ? sceneColor_.view : VK_NULL_HANDLE, msaa});
+    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, msaa ? sceneColor_.view : VK_NULL_HANDLE, msaa, false, false,
+                                 options_.depthOfField && dofAvailable_});
     RecordItems(items, 0, sceneItems, sceneExtent_, msaa ? msaaPipelines_ : pipelines_, sceneItems);
     EndTargetRendering();
 
-    if (options_.edgeSmoothing || options_.bloom) {
+    if (options_.edgeSmoothing || options_.bloom || (options_.depthOfField && dofAvailable_)) {
         // The composite pass replaces the blit: FXAA + CAS (edge smoothing) and the bloom glow sample the
         // scene colour and draw the fullscreen triangle into the window (cleared; the triangle covers it).
         Transition(cmd_, sceneColor_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        const bool dof = options_.depthOfField && dofAvailable_ && dofFocus_ > 0.0f;
+        if (dof) RecordDofPass();
         if (options_.bloom) RecordBloomPass();
         UploadCompositeBlack();
         Transition(cmd_, images_[imageIndex], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
@@ -3069,6 +3277,7 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
         post.fxaa = options_.edgeSmoothing ? 1.0f : 0.0f;
         post.sharpen = options_.edgeSmoothing && (sceneExtent_.width < extent_.width || sceneExtent_.height < extent_.height) ? 0.4f : 0.0f;
         post.bloomStrength = options_.bloom ? 0.425f : 0.0f;
+        post.dofStrength = dof ? 1.0f : 0.0f;
         vkCmdPushConstants(cmd_, compositePipelineLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(post), &post);
         VkViewport viewport{0, 0, float(extent_.width), float(extent_.height), 0, 1};
         VkRect2D scissor{{0, 0}, extent_};
