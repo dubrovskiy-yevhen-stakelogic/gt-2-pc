@@ -123,6 +123,10 @@ public:
 
     // Takes effect from the next Draw (a changed MSAA / scale recreates the scene targets, vsync the swapchain).
     void SetOptions(const RenderOptions& options);
+    // The depth of field target exists only while the option is on and the device's depth is sampleable.
+    bool DepthOfFieldTargetForAudit() const { return dofBlur_.image != VK_NULL_HANDLE; }
+    // Whether the last scene pass stored depth for the depth of field read (only while the pass runs).
+    bool SceneDepthStoreForAudit() const { return sceneDepthStore_; }
     // The depth of field focus: the distance to the followed car's drawn centre in metres and the near plane
     // the frame's projection used. A distance <= 0 disables the pass (modes without a followed car / stereo).
     // The value is sticky until the next call, so re-presented frames keep it.
@@ -441,6 +445,7 @@ private:
     VkImageView compositeDofView_ = VK_NULL_HANDLE;
     float dofFocus_ = 0.0f, dofNear_ = 0.0f;
     bool dofAvailable_ = false;
+    bool sceneDepthStore_ = false; // the last scene pass's PassOptions::storeDepth, for the audit
     void CreateDofPipeline();
     void WriteDofBindings();
     void RecordDofPass();

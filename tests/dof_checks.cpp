@@ -171,6 +171,27 @@ int main() {
         settings.depthOfField = true;
         Check(gt2game::RenderOptionsOf(settings).depthOfField, "RenderOptionsOf maps depth of field on");
 
+        // The option off must not allocate the depth of field target, even when another effect forces the
+        // offscreen scene target, and it must not cost the scene pass a depth store.
+        RenderOptions offTargets;
+        offTargets.sceneScale = 1.0f;
+        offTargets.bloom = true; // forces the offscreen scene target
+        renderer.SetOptions(offTargets);
+        renderer.Draw(items, {}, items.size());
+        Check(!renderer.DepthOfFieldTargetForAudit(), "no depth of field target while the option is off");
+
+        // The scene depth is stored only while the pass actually runs (the focus guard disables it otherwise).
+        RenderOptions onTargets;
+        onTargets.sceneScale = 1.0f;
+        onTargets.depthOfField = true;
+        renderer.SetOptions(onTargets);
+        renderer.SetDepthOfFieldFocus(0.0f, 0.1f); // a car-attached eye: the guard turns the pass off
+        renderer.Draw(items, {}, items.size());
+        Check(!renderer.SceneDepthStoreForAudit(), "the scene depth is stored only while the depth of field pass runs");
+        renderer.SetDepthOfFieldFocus(5.0f, 0.1f);
+        renderer.Draw(items, {}, items.size());
+        Check(renderer.SceneDepthStoreForAudit(), "the scene depth is stored while the depth of field pass runs");
+
         // The MSAA variant reads the stored multisampled depth (sampler2DMS); only when the device has 4x.
         const auto msFocused = render(true, 5.0f, 4);
         const uint32_t samples = renderer.EffectiveMsaa();

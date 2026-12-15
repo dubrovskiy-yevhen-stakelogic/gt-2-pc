@@ -707,12 +707,14 @@ void VkSceneRenderer::CreateSceneTargets() {
     const VkSampleCountFlagBits samples = ClampSamples(options_.msaa);
     const float scale = std::clamp(options_.sceneScale, 0.25f, 4.0f);
     // The availability probe answers from the device: a depth format is not core-guaranteed to be sampleable
-    // at every usage / sample count. When false the option is inert and the direct path is kept.
-    dofAvailable_ = SampleableDepth(samples);
+    // at every usage / sample count. It runs only while the option is on; when false the effect is inert and the
+    // direct path is kept. The scene depth carries SAMPLED usage only then, so the option off allocates nothing.
+    dofAvailable_ = options_.depthOfField && SampleableDepth(samples);
+    const bool dofDepth = options_.depthOfField && dofAvailable_;
     // The direct path: everything into the swapchain image. Edge smoothing, bloom and depth of field force the
     // offscreen scene target instead so the composite pass has something to sample.
     if (!options_.sceneWidth && !options_.sceneHeight && scale == 1.0f && samples == VK_SAMPLE_COUNT_1_BIT && !options_.edgeSmoothing && !options_.bloom &&
-        !(options_.depthOfField && dofAvailable_)) return;
+        !dofDepth) return;
     if (extent_.width == 0 || extent_.height == 0) return;
     if (samples != VK_SAMPLE_COUNT_1_BIT) {
         mirrorMsaa_ = CreateImage(kMirrorExtent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -724,7 +726,9 @@ void VkSceneRenderer::CreateSceneTargets() {
                               VK_IMAGE_ASPECT_COLOR_BIT);
     if (samples != VK_SAMPLE_COUNT_1_BIT)
         sceneMsaa_ = CreateImage(sceneExtent_, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
-    sceneDepth_ = CreateImage(sceneExtent_, kDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, samples, VK_IMAGE_ASPECT_DEPTH_BIT);
+    sceneDepth_ = CreateImage(sceneExtent_, kDepthFormat,
+                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | (dofDepth ? VK_IMAGE_USAGE_SAMPLED_BIT : 0),
+                              samples, VK_IMAGE_ASPECT_DEPTH_BIT);
     // The bloom chain's half-res pair (bloom.frag): recreated with the scene targets, whose sets
     // WriteBloomBindings pins to these views.
     bloomExtent_ = {std::max(1u, sceneExtent_.width / 2), std::max(1u, sceneExtent_.height / 2)};
@@ -732,9 +736,9 @@ void VkSceneRenderer::CreateSceneTargets() {
     bloomA_ = CreateImage(bloomExtent_, colorFormat_, bloomUsage, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     bloomB_ = CreateImage(bloomExtent_, colorFormat_, bloomUsage, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     WriteBloomBindings();
-    dofBlur_ = CreateImage(bloomExtent_, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                           VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    WriteDofBindings();
+    dofBlur_ = dofDepth ? CreateImage(bloomExtent_, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                      VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT) : Image{};
+    if (dofDepth) WriteDofBindings();
     if (samples != msaaSamples_) {
         DestroyPipelineSet(msaaPipelines_);
     DestroyPipelineSet(msaaModelPipelines_);DestroyPipelineSet(msaaModelCullPipelines_);
@@ -2018,6 +2022,7 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
         Transition(cmd_, depthImage_, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                    VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT);
+        sceneDepthStore_ = false; // the direct path renders into the window with no sampled scene depth
         BeginTargetRendering(WindowTarget(imageIndex), {VK_ATTACHMENT_LOAD_OP_CLEAR});
         RecordItems(items, 0, items.size(), extent_, pipelines_, sceneItems);
         EndTargetRendering();
@@ -2845,7 +2850,7 @@ void VkSceneRenderer::RecordDofPass() {
 bool VkSceneRenderer::SampleableDepth(VkSampleCountFlagBits samples) const {
     VkImageFormatProperties properties{};
     const VkResult result = vkGetPhysicalDeviceImageFormatProperties(physical_, kDepthFormat, VK_IMAGE_TYPE_2D,
-        VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_SAMPLED_BIT, 0, &properties);
+        VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, 0, &properties);
     const bool sampleable = result == VK_SUCCESS && (properties.sampleCounts & samples) != 0;
     if (!sampleable)
         std::fprintf(stderr, "graphics: depth of field unavailable (depth not sampleable at %ux)\n", uint32_t(samples));
@@ -3250,8 +3255,10 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
     target.depthFormat = kDepthFormat;
     target.extent = sceneExtent_;
     target.samples = msaa ? msaaSamples_ : VK_SAMPLE_COUNT_1_BIT;
-    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, msaa ? sceneColor_.view : VK_NULL_HANDLE, msaa, false, false,
-                                 options_.depthOfField && dofAvailable_});
+    // The depth store is the effect's cost and is paid only while the pass actually runs (the focus guard off).
+    const bool dof = options_.depthOfField && dofAvailable_ && dofFocus_ > 0.0f;
+    sceneDepthStore_ = dof;
+    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, msaa ? sceneColor_.view : VK_NULL_HANDLE, msaa, false, false, dof});
     RecordItems(items, 0, sceneItems, sceneExtent_, msaa ? msaaPipelines_ : pipelines_, sceneItems);
     EndTargetRendering();
 
@@ -3260,7 +3267,6 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
         // scene colour and draw the fullscreen triangle into the window (cleared; the triangle covers it).
         Transition(cmd_, sceneColor_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-        const bool dof = options_.depthOfField && dofAvailable_ && dofFocus_ > 0.0f;
         if (dof) RecordDofPass();
         if (options_.bloom) RecordBloomPass();
         UploadCompositeBlack();
