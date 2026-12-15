@@ -12,6 +12,7 @@
 #include "cockpit_camera.h"
 namespace gt2::career { struct CareerSave; struct CareerData; struct NewGameDefaults; }
 namespace gt2game {
+inline int engineAudioMode = 0;
 class GameWindow;
 class FrameProfiler;
 bool FrameProfilerEnabled();

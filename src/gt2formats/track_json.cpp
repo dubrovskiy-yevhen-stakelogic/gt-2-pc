@@ -176,6 +176,8 @@ Value ChunkToJson(const TrackChunk& c) {
     o.Set("origin", std::move(origin));
     o.Set("direction", IntArray(c.direction));
     o.Set("centre", std::move(centre));
+    if(c.hasRouteEdges){Value left=Value::Array(),right=Value::Array();for(size_t k=0;k<3;++k){left.Push(Metres16(c.routeLeft[k]));right.Push(Metres16(c.routeRight[k]));}o.Set("routeLeft",std::move(left));o.Set("routeRight",std::move(right));}
+
     o.Set("sceneryMask", Value::Int(c.sceneryMask));
     Value render = Value::Array();
     for (uint16_t e : c.renderList) render.Push(Value::Int(e));
@@ -249,7 +251,7 @@ Value ModelToJson(const TrackSceneryModel& m) {
 
 // ---------------------------------------------------------------- reader
 
-TrackShape ShapeFromJson(const Value& s, const TrackChunk& chunk, const std::string& where) {
+TrackShape ShapeFromJson(const Value& s, const TrackChunk& chunk, const std::string& where, bool expanded=false) {
     TrackShape shape;
     const Value& verts = ArrayOf(Req(s, "vertices", where), where + ".vertices");
     if (verts.Size() % 3) Fail(where + ".vertices", "length is not a multiple of 3");
@@ -268,7 +270,7 @@ TrackShape ShapeFromJson(const Value& s, const TrackChunk& chunk, const std::str
         TrackPolygon p;
         p.primCode = uint8_t(IntIn(a.At(0), 0x20, 0x3F, w + " code"));
         p.renderOrder = uint8_t(IntIn(a.At(1), 0, 31, w + " order"));
-        for (size_t k = 0; k < 4; k++) p.vertex[k] = uint16_t(IntIn(a.At(2 + k), 0, 511, w + " vertex"));
+        for (size_t k = 0; k < 4; k++) p.vertex[k] = uint16_t(IntIn(a.At(2 + k), 0, expanded?65535:511, w + " vertex"));
         p.uvIndex = uint16_t(IntIn(a.At(6), 0, 0x3FFF, w + " uv"));
         const uint32_t surface = uint32_t(IntIn(a.At(7), 0, 511, w + " surface"));
         p.flags = uint32_t(p.uvIndex >> 10) | (surface << 4);
@@ -280,9 +282,9 @@ TrackShape ShapeFromJson(const Value& s, const TrackChunk& chunk, const std::str
     return shape;
 }
 
-TrackChunk ChunkFromJson(const Value& o, const std::string& where, std::vector<std::string>& warnings) {
+TrackChunk ChunkFromJson(const Value& o, const std::string& where, std::vector<std::string>& warnings, bool expanded=false) {
     WarnUnknownKeys(o, {"prev", "next", "distance", "weightNext", "weightThis", "vcoord", "origin", "direction", "centre", "sceneryMask", "renderList", "road",
-                        "walls", "surfaceGrid", "billboards", "lightCount", "mirror"},
+                        "walls", "surfaceGrid", "billboards", "lightCount", "mirror", "routeLeft", "routeRight"},
                     where, warnings);
     TrackChunk c;
     c.prev = uint16_t(IntIn(Req(o, "prev", where), 0, 0xFFFF, where + ".prev"));
@@ -299,11 +301,17 @@ TrackChunk ChunkFromJson(const Value& o, const std::string& where, std::vector<s
         c.direction[k] = int16_t(IntIn(direction.At(k), -32768, 32767, where + ".direction"));
         c.centre[k] = FromMetres16(centre.At(k), where + ".centre");
     }
+    if(expanded && o.Get("routeLeft") && o.Get("routeRight")) {
+        const auto& left=ArrayOf(*o.Get("routeLeft"),where+".routeLeft",3);
+        const auto& right=ArrayOf(*o.Get("routeRight"),where+".routeRight",3);
+        for(size_t k=0;k<3;++k){c.routeLeft[k]=FromMetres16(left.At(k),where);c.routeRight[k]=FromMetres16(right.At(k),where);}
+        c.hasRouteEdges=true;
+    }
     c.cellOrigin = {FloorCell(c.centre[0]), FloorCell(c.centre[2])};
     c.sceneryMask = uint32_t(IntIn(Req(o, "sceneryMask", where), 0, 0xFFFFFFFFll, where + ".sceneryMask"));
     const Value& render = ArrayOf(Req(o, "renderList", where), where + ".renderList");
     for (size_t k = 0; k < render.Size(); k++) c.renderList.push_back(uint16_t(IntIn(render.At(k), 0, 0xFFFF, where + ".renderList")));
-    c.road = ShapeFromJson(Req(o, "road", where), c, where + ".road");
+    c.road = ShapeFromJson(Req(o, "road", where), c, where + ".road",expanded);
     const Value& walls = ArrayOf(Req(o, "walls", where), where + ".walls");
     for (size_t k = 0; k < walls.Size(); k++) {
         const std::string w = where + ".walls[" + std::to_string(k) + "]";
@@ -341,7 +349,7 @@ TrackChunk ChunkFromJson(const Value& o, const std::string& where, std::vector<s
         c.billboards.push_back(b); // texture words: from the UV table (ReadCourseFile, after the table is known)
     }
     c.lightCount = uint16_t(IntIn(Req(o, "lightCount", where), 0, 0xFFFF, where + ".lightCount"));
-    c.surround = ShapeFromJson(Req(o, "mirror", where), c, where + ".mirror");
+    c.surround = ShapeFromJson(Req(o, "mirror", where), c, where + ".mirror",expanded);
     return c;
 }
 
@@ -594,7 +602,7 @@ void ValidateTrack(const Track& t) {
     if (t.chunks.size() > 0x3FFF) throw std::runtime_error("track: more than 16383 chunks");
     if (t.uvTable.size() > 0x7FFF) throw std::runtime_error("track: UV table too large");
     auto checkShape = [&](const TrackShape& s, const std::string& where) {
-        if (s.vertices.size() > 512) throw std::runtime_error(where + ": more than 512 vertices (9-bit indices)");
+        if (s.vertices.size() > (t.heightAwareContacts?65536u:512u)) throw std::runtime_error(where + ": more than 512 vertices (9-bit indices)");
         size_t lastList = 0;
         for (size_t i = 0; i < s.polygons.size(); i++) {
             const TrackPolygon& p = s.polygons[i];
@@ -731,6 +739,10 @@ std::vector<uint8_t> CanonicalTrackBytes(const Track& t) {
         o.U16(uint16_t(s.lodDivisor));
         for (int32_t v : s.position) o.S32(v);
         o.U8(s.list);
+    }
+    if(t.heightAwareContacts) {
+        o.U32(0x47543452); // imported physics extension; stock canonical hashes stay identical
+        for(const auto& c:t.chunks){o.U32(c.hasRouteEdges?1:0);for(auto v:c.routeLeft)o.S32(v);for(auto v:c.routeRight)o.S32(v);}
     }
     return o.b;
 }
@@ -872,6 +884,7 @@ void WriteCourseFile(const std::string& path, const CourseFile& f) {
     }
     if (f.blocks.chunks) {
         root.Set("courseLength", Metres16(t.courseLength));
+        if(t.heightAwareContacts)root.Set("heightAwareContacts",Value::Bool(true));
         Value chunks = Value::Array();
         for (const TrackChunk& c : t.chunks) chunks.Push(ChunkToJson(c));
         root.Set("chunks", std::move(chunks));
@@ -954,6 +967,7 @@ void WriteCourseFile(const std::string& path, const CourseFile& f) {
             for (double v : ob.rotation) rot.Push(Value::Double(v));
             o.Set("position", std::move(pos));
             o.Set("rotation", std::move(rot));
+            if (ob.courseGeometry) o.Set("courseGeometry", Value::Bool(true));
             if (ob.shadow) o.Set("shadow", Value::Bool(true));
             objects.Push(std::move(o));
         }
@@ -977,8 +991,9 @@ CourseFile ReadCourseFile(const std::string& path) {
     f.version = int(root.IntOr("version", kVersion));
     if (f.version != kVersion) Fail(where, "unsupported version " + std::to_string(f.version));
     WarnUnknownKeys(root, {"format", "version", "course", "baseCourse", "assets", "info", "start", "uvTable", "courseLength", "chunks", "scenery", "race",
-                           "replayCameras", "objects", "addSceneryInstances"},
+                           "replayCameras", "objects", "addSceneryInstances", "heightAwareContacts"},
                     "", f.warnings);
+    f.track.heightAwareContacts = root.BoolOr("heightAwareContacts", false);
     f.course = root.StringOr("course", std::filesystem::path(path).stem().string());
     f.baseCourse = root.StringOr("baseCourse", "");
     if (const Value* a = root.Get("assets")) {
@@ -1039,7 +1054,7 @@ CourseFile ReadCourseFile(const std::string& path) {
         ArrayOf(*chunks, where + " chunks");
         t.courseLength = FromMetres16(Req(root, "courseLength", where), where + " courseLength");
         t.lengthMetres = int16_t(t.courseLength >> 16);
-        for (size_t i = 0; i < chunks->Size(); i++) t.chunks.push_back(ChunkFromJson(chunks->At(i), where + " chunks[" + std::to_string(i) + "]", f.warnings));
+        for (size_t i = 0; i < chunks->Size(); i++) t.chunks.push_back(ChunkFromJson(chunks->At(i), where + " chunks[" + std::to_string(i) + "]", f.warnings,t.heightAwareContacts));
     } else if (root.Get("courseLength")) {
         f.warnings.push_back("courseLength without chunks ignored (the length belongs to the chunk block)");
     }
@@ -1121,7 +1136,7 @@ CourseFile ReadCourseFile(const std::string& path) {
         for (size_t i = 0; i < objects->Size(); i++) {
             const std::string w = where + " objects[" + std::to_string(i) + "]";
             const Value& o = objects->At(i);
-            WarnUnknownKeys(o, {"mesh", "scale", "position", "rotation", "shadow"}, "objects[" + std::to_string(i) + "]", f.warnings);
+            WarnUnknownKeys(o, {"mesh", "scale", "position", "rotation", "shadow", "courseGeometry"}, "objects[" + std::to_string(i) + "]", f.warnings);
             CourseObject ob;
             if (!Req(o, "mesh", w).IsString()) Fail(w + ".mesh", "expected a file name");
             ob.mesh = o.Require("mesh").AsString();
@@ -1133,6 +1148,7 @@ CourseFile ReadCourseFile(const std::string& path) {
                 for (size_t k = 0; k < 3; k++) ob.rotation[k] = r->At(k).AsDouble();
             }
             ob.shadow = o.BoolOr("shadow", false);
+            ob.courseGeometry = o.BoolOr("courseGeometry", false);
             f.objects.push_back(std::move(ob));
         }
     }
@@ -1176,7 +1192,7 @@ ResolvedCourse ResolveCourseFile(const GtfsVolume& vol, const CourseFile& f, con
     t = disc.track;
     if (f.blocks.start) { t.startAngle = ft.startAngle; t.startGrid = ft.startGrid; }
     if (f.blocks.uvTable) t.uvTable = ft.uvTable;
-    if (f.blocks.chunks) { t.chunks = ft.chunks; t.courseLength = ft.courseLength; t.lengthMetres = ft.lengthMetres; }
+    if (f.blocks.chunks) { t.heightAwareContacts=ft.heightAwareContacts; t.chunks = ft.chunks; t.courseLength = ft.courseLength; t.lengthMetres = ft.lengthMetres; }
     if (f.blocks.scenery) { t.sceneryModels = ft.sceneryModels; t.sceneryLods = ft.sceneryLods; t.sceneryInstances = ft.sceneryInstances; }
     if (!f.addInstances.empty()) { // appended to their lists (the game walks the 33 lists in order)
         t.sceneryInstances.insert(t.sceneryInstances.end(), f.addInstances.begin(), f.addInstances.end());

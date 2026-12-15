@@ -210,6 +210,7 @@ void Save() {
         out << "profiler=" << int(profiler) << "\n";
         out << "vr_foveation=" << foveation << "\n";
         out << "vr_refresh=" << vrRefresh << "\nunlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
+            << "\nengine_audio=" << engineAudioMode
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
             << "\ncar_sound_gain=" << int(gt2::pc::carSoundGain)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
@@ -259,6 +260,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::generated::categories=gt2::generated::allCategories;
     gt2::pc::SetUnlocks(false, false);
     gt2::pc::unlockSimulationEvents = false;
+    engineAudioMode = 0;
     gt2::pc::simulationDamage = false;
     gt2::pc::skipRaceReplays = false;
     gt2::pc::carSoundGain = true;
@@ -330,9 +332,17 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "rumble") { const int v = std::atoi(value.c_str()); rumble = v < 0 ? 50 : std::clamp(v, 0, 100); }
         else if (key == "vr_foveation") foveation = std::clamp(std::atoi(value.c_str()), 0, 3);
         else if (key == "profiler") profiler = value == "1";
-        else if (key == "vr_refresh") vrRefresh = std::clamp(std::atoi(value.c_str()), 72, 120);
+        else if (key == "vr_refresh") {
+            int hz=std::atoi(value.c_str());
+#ifdef __ANDROID__
+            if(hz==36 || hz==45) vrRefresh=hz;
+            else
+#endif
+            vrRefresh=std::clamp(hz,72,120);
+        }
         else if (key == "vr_render_scale") vrScale = std::clamp(std::atoi(value.c_str()), 50, 200);
         else if (key == "unlock_sim_events") gt2::pc::unlockSimulationEvents = value == "1";
+        else if (key == "engine_audio") engineAudioMode = value == "1" ? 1 : value == "2" ? 2 : 0;
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
         else if (key == "car_sound_gain") gt2::pc::carSoundGain = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
@@ -1217,7 +1227,9 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back(std::string("Preset: ") + GraphicsPresetName(graphics));
             rows.push_back(vr ? std::string("Eye resolution: ") + std::to_string(vrScale) + "% (restart)"
                               : std::string("Resolution: ") + (graphics.outputHeight ? std::to_string(graphics.outputHeight) + "p" : std::string("Display")));
-            rows.push_back(vr ? std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz"
+            rows.push_back(vr ? (vrRefresh==36 || vrRefresh==45 ?
+                                   "AppSW (experimental): " + std::to_string(vrRefresh) + " -> " + std::to_string(2*vrRefresh) :
+                                   std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz")
                               : std::string("Frame limit: ") + (graphics.frameCap ? std::to_string(graphics.frameCap) + " FPS" : std::string("Display")));
             rows.push_back("MSAA: " + std::to_string(graphics.msaa) + "x" +
                 (vr && window.Renderer().EffectiveMsaa() != uint32_t(graphics.msaa) ?
@@ -1262,6 +1274,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
+            rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
             rows.push_back(std::string("Car sound: ")+(gt2::pc::carSoundGain ? "Gain" : "Original"));
             rows.push_back("Back");
         }
@@ -1536,6 +1549,10 @@ void ShowSettingsMenu(GameWindow& window) {
                             gt2::pc::carSoundGain = !gt2::pc::carSoundGain;
                             status = std::string("Saved. Car sound: ") + (gt2::pc::carSoundGain ? "Gain." : "Original.") + " Live races only.";
                         }
+                    }
+                    else if (selected == int(rows.size()) - 3 && direction) {
+                        engineAudioMode = (engineAudioMode + direction + 3) % 3;
+                        status = "Saved. Cars without imported sounds use GT2 audio.";
                     }
                     else if(selected==5 && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
                     else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."

@@ -11,6 +11,7 @@
     [switch]$Offline,
     [string]$ToolsRoot,
     [switch]$PrepareToolsOnly,
+    [switch]$WithTracks,
     [ValidateSet('Quest','PC','BundleOnly')][string]$Target,
     [string]$Bundle,
     [string]$Runtime,
@@ -51,7 +52,7 @@ if (!$PrepareToolsOnly) {
     Write-Host "Import log: $log"
     if (!$Target) {
         Write-Host ''
-        Write-Host 'Install GT4 cars: 1 = Quest (default), 2 = PC / PCVR, 3 = keep bundle for later.'
+        Write-Host 'Export GT4 data: 1 = Quest (default), 2 = PC / PCVR, 3 = keep bundle for later.'
         $choice = Read-Host 'Choose destination [1]'
         switch ($choice) {
             '' { $Target = 'Quest' }
@@ -78,8 +79,8 @@ if (!$PrepareToolsOnly) {
         }
         if ($prepared) {
             Write-Host "Prepared GT4 bundle found: $prepared"
-            Write-Host 'For experimental physics with an older car-only bundle, choose N and import the GT4 USA v1.01 ISO.'
-            $reuse = Read-Host 'Install these cars without converting again? [Y/n]'
+            Write-Host 'Choose N to export engine sounds, tracks, physics and AI from GT4 USA v1.01. Older bundles may contain cars only.'
+            $reuse = Read-Host 'Install this existing bundle without exporting again? [Y/n]'
             if ($reuse -notmatch '^(n|no)$') { $Bundle = $prepared }
         }
     }
@@ -93,10 +94,10 @@ if (!$PrepareToolsOnly -and !$Bundle) {
         if (Test-Path -LiteralPath $path) { $runtimeCandidates = @((Get-Content -LiteralPath $path -Raw).Trim()) + $runtimeCandidates }
     }
     if (!$Simulation) {
-        foreach ($runtime in $runtimeCandidates) {
-            if (Test-Path -LiteralPath (Join-Path $runtime 'simulation/disc.raw2352')) {
-                $Simulation = Join-Path $runtime 'simulation'
-                if (!$Arcade -and (Test-Path -LiteralPath (Join-Path $runtime 'arcade/disc.raw2352'))) { $Arcade = Join-Path $runtime 'arcade' }
+        foreach ($discRoot in $runtimeCandidates) {
+            if (Test-Path -LiteralPath (Join-Path $discRoot 'simulation/disc.raw2352')) {
+                $Simulation = Join-Path $discRoot 'simulation'
+                if (!$Arcade -and (Test-Path -LiteralPath (Join-Path $discRoot 'arcade/disc.raw2352'))) { $Arcade = Join-Path $discRoot 'arcade' }
                 Write-Host "Using installed GT2 Simulation: $Simulation"
                 break
             }
@@ -136,6 +137,7 @@ if (![IO.Path]::IsPathRooted($Output)) { $Output = Join-Path $gt4Repo $Output }
 $Output = [IO.Path]::GetFullPath($Output)
 $gt4Args = @((Join-Path $PSScriptRoot 'prepare-gt4-release.py'), '--iso', $Iso, '--simulation', $Simulation, '--output', $Output)
 if ($Arcade) { $gt4Args += @('--arcade', $Arcade) }
+if ($WithTracks) { $gt4Args += '--with-tracks' }
 if ($Build) { $gt4Args += @('--build', $Build) }
 if ($ModelTool) { $gt4Args += @('--model-tool', $ModelTool) }
 if ($CatalogTool) { $gt4Args += @('--catalog-tool', $CatalogTool) }
@@ -160,7 +162,7 @@ if ($result -eq 0) {
     if (!(Test-Path -LiteralPath $Bundle -PathType Leaf)) { throw 'Packaging reported success but the GT4 bundle is missing.' }
     [IO.File]::WriteAllText((Join-Path $gt4Repo 'work/last-gt4-bundle.txt'), $Bundle, [Text.UTF8Encoding]::new($true))
     $resultFile = Join-Path (Split-Path $Bundle) 'INSTALL-GT4.txt'
-    [IO.File]::WriteAllText($resultFile, "GT4 bundle ready. Installation has not completed yet.`r`nBundle: $Bundle`r`nLog: $log`r`nRerun IMPORT-GT4-MODELS.bat to install this bundle without converting again.", [Text.UTF8Encoding]::new($true))
+    [IO.File]::WriteAllText($resultFile, "GT4 bundle ready. Installation has not completed yet.`r`nBundle: $Bundle`r`nLog: $log`r`nRerun EXPORT-GT4-DATA.bat to install this bundle without converting again.", [Text.UTF8Encoding]::new($true))
     if ($Target -eq 'Quest') {
         . (Join-Path $PSScriptRoot 'platform-tools.ps1')
         $resolvedAdb = Get-Adb
@@ -182,7 +184,7 @@ if ($result -eq 0) {
         if ($result -ne 0) { throw "PC installation failed (exit code $result). The bundle is retained for retry." }
         $message = "GT4 INSTALLATION COMPLETE ON PC / PCVR: $Runtime"
     } else {
-        $message = 'GT4 bundle saved for later. Cars have NOT been installed. Rerun the importer to install without converting again.'
+        $message = 'GT4 bundle saved for later. Data has NOT been installed. Rerun the importer to install without converting again.'
     }
     [IO.File]::WriteAllText($resultFile, "$message`r`nBundle: $Bundle`r`nLog: $log", [Text.UTF8Encoding]::new($true))
     Write-Host $message

@@ -424,6 +424,31 @@ int RunRaceScreenCheck(const gt2::DiscImage& disc, const gt2::GtfsVolume& vol, c
     auto num = [&](size_t i, long fallback) { return i < args.size() ? std::strtol(args[i].c_str(), nullptr, 0) : fallback; };
     const RaceOverlayAssets assets = RaceOverlayAssets::Load(disc, vol);
     std::vector<Gp0Prim> ours;
+    if (screen == "expanded-results" || screen == "expanded-championship") { // Native 16-car results visual regression: unused capture argument.
+        RaceEndState state;
+        state.subMode = screen == "expanded-championship" ? 2 : 4; // Native expanded field
+        state.seriesRaces = screen == "expanded-championship" ? 3 : 1;
+        state.timer = screen == "expanded-championship" ? 0x23B : 0x13B;
+        state.auxTimer = 256;
+        state.lapCount = 2;
+        state.resultsPage = unsigned(num(3, 0));
+        for (int i = 0; i < 16; ++i) {
+            RaceEndRow row;
+            row.name = "Car " + std::to_string(i + 1);
+            row.player = i == 15;
+            row.finishTime = 120000 + i * 1234;
+            row.finished = true;
+            row.laps = 2;
+            row.car=i;row.racePoints=i<6?6-i:0;row.totalPoints=48-i*3;
+            state.rows.push_back(row);
+            state.standings.push_back(row);
+        }
+        OverlayCanvas canvas(assets.vram);
+        canvas.Clear(0, 0, 320, 240);
+        canvas.Draw(BuildRaceEndFrame(assets, state));
+        gt2::WritePngRgba(outPath, 320, 240, Rgba(canvas.Vram(), 0, 0, 320, 240));
+        return 0;
+    }
     if (screen == "pause") {
         PauseMenu m;
         m.selection = int8_t(num(3, 0));

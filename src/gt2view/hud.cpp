@@ -138,6 +138,7 @@ Hud::Hud(SceneRenderer& renderer, const gt2::GtfsVolume& vol, const gt2::GuestIm
 }
 
 void Hud::UseCourse(const std::string& courseName) {
+    customMap_=false;
     try {
         map_ = gt2::LoadCourseMap(vol_, courseName);
         haveMap_ = true;
@@ -147,6 +148,23 @@ void Hud::UseCourse(const std::string& courseName) {
         haveMap_ = false;
     }
     uploadedDial_ = -2; // rebuild the block
+}
+
+void Hud::UseCustomCourse(const std::vector<std::array<float,3>>& line) {
+    if(line.empty())return;
+    float xmin=line[0][0],xmax=xmin,zmin=line[0][2],zmax=zmin;
+    for(const auto& p:line){xmin=std::min(xmin,p[0]);xmax=std::max(xmax,p[0]);zmin=std::min(zmin,p[2]);zmax=std::max(zmax,p[2]);}
+    mapCenterX_=(xmin+xmax)*.5f;mapCenterZ_=(zmin+zmax)*.5f;mapScale_=82/std::max(1.0f,std::max(xmax-xmin,zmax-zmin));
+    map_.clut.fill(0);map_.clut[1]=0x7fff;map_.words.assign(24*96,0);
+    auto pixel=[&](int x,int y){if(x>=0&&x<96&&y>=0&&y<96)map_.words[size_t(y)*24+size_t(x)/4]|=uint16_t(1u<<(4*(x%4)));};
+    for(size_t i=0;i<line.size();i++) {
+        const auto& a=line[i];const auto& b=line[(i+1)%line.size()];
+        float x0=(a[0]-mapCenterX_)*mapScale_+48,y0=(a[2]-mapCenterZ_)*mapScale_+48;
+        float dx=(b[0]-a[0])*mapScale_,dy=(b[2]-a[2])*mapScale_;
+        const int steps=std::max(1,int(std::ceil(std::max(std::abs(dx),std::abs(dy))*2)));
+        for(int k=0;k<=steps;k++){int x=int(std::lround(x0+dx*float(k)/float(steps))),y=int(std::lround(y0+dy*float(k)/float(steps)));pixel(x,y);pixel(x+1,y);}
+    }
+    customMap_=true;haveMap_=true;UploadArtMap();uploadedDial_=-2;
 }
 
 int Hud::DialIndexFor(int revLimitRpm) const {
@@ -557,7 +575,8 @@ void Hud::CourseMapPanel(const HudFrame& f, int x, int y) {
     std::vector<std::pair<int, int>> dots;
     for (const HudFrame::MapCar& c : f.mapCars) {
         if (!c.present) { dots.push_back({-1, -1}); continue; }
-        dots.push_back({x + ((int(c.x) * 163) >> 12) + 48, y + ((int(c.z) * 163) >> 12) + 48});
+        if(customMap_) dots.push_back({x+48+int(std::lround((float(c.x)-mapCenterX_)*mapScale_)),y+48+int(std::lround((float(c.z)-mapCenterZ_)*mapScale_))});
+        else dots.push_back({x + ((int(c.x) * 163) >> 12) + 48, y + ((int(c.z) * 163) >> 12) + 48});
     }
     for (size_t i = 0; i < dots.size(); ++i) {
         const auto [cx, cy] = dots[i];
@@ -1312,6 +1331,7 @@ void Hud::Emit(float windowAspect, std::vector<DrawItem>& items) {
         size_t last = first;
         while (last + 1 < quads_.size() && quads_[last + 1].blend == quads_[first].blend) last++;
         DrawItem item;
+        item.cabinDepth = 3; // Screen HUD is in front of the cockpit in desktop and stereo views.
         item.firstVertex = kVertexBase + uint32_t(first * 6);
         item.vertexCount = uint32_t((last - first + 1) * 6);
         item.blend = quads_[first].blend;

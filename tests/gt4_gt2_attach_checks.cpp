@@ -78,13 +78,51 @@ int main(int argc,char** argv){try{
                 throw std::runtime_error("Live switch altered car state or race results");
             actual->Step(&pad);
             const auto& after=actual->CarAt(0).body;
+            if(mode==gt2::sim::SimulationMode::Hybrid && before.forwardSpeed>8*4096){
+                for(unsigned i=0;i<4;++i)
+                    if(before.wheels[i].rimSpeed*4>before.forwardSpeed*3 &&
+                       after.wheels[i].rimSpeed*2<before.forwardSpeed)
+                        throw std::runtime_error("Live switch locked a rolling wheel");
+            }
             if(std::abs(after.forwardSpeed-before.forwardSpeed)>4096*3)
                 throw std::runtime_error("Live switch caused a speed discontinuity");
             for(unsigned k=0;k<3;++k)if(std::abs(after.position[k]-before.position[k])>4096*3)
                 throw std::runtime_error("Live switch teleported the player");
             pad.flags=1;pad.steer=toggle%2?256:-256;
             for(unsigned tick=0;tick<unsigned(constants.step.rate)/2;++tick)actual->Step(&pad);
+            if(mode==gt2::sim::SimulationMode::Hybrid){
+                const auto& front=actual->CarAt(0).body.wheels[0];
+                if(front.slipAngle==before.wheels[0].slipAngle && front.slipRatio==before.wheels[0].slipRatio)
+                    throw std::runtime_error("Live switch retained stale tyre slip through a steering change");
+            }
             pad.steer=0;
+        }
+        if(!retry && !simulationEvent){
+            auto probe=std::make_unique<gt2::sim::RaceSim>();
+            probe->Setup(track,extras,constants,courseData,{params},{slot},options);
+            gt2game::AttachNativeRace(*probe,disc,vol,data,gt2::sim::SimulationMode::Hybrid);
+            const int hz=constants.step.rate;
+            gt2::sim::PadRecord input{};input.throttle=1;input.flags=1;
+            for(int t=0;t<3*hz;++t)probe->Step(&input);
+            gt2game::AttachNativeRace(*probe,disc,vol,data,gt2::sim::SimulationMode::Gt2,true);
+            for(int t=0;t<hz;++t)probe->Step(&input);
+            const auto& body=probe->CarAt(0).body;
+            if(body.steerAngle || body.wheels[0].steerAngle || body.wheels[1].steerAngle)
+                throw std::runtime_error("GT2 steering failed to centre after Hybrid");
+            gt2game::AttachNativeRace(*probe,disc,vol,data,gt2::sim::SimulationMode::Hybrid,true);
+            input.steer=4096;
+            unsigned hits=0;
+            for(int t=0;t<3*hz;++t){
+                probe->Step(&input);
+                const auto& car=probe->CarAt(0).body;
+                if(!car.contactFlags)continue;
+                ++hits;
+                const double yaw=std::atan2(-double(car.basis[0][0]),double(car.basis[0][1]));
+                const double error=std::remainder(yaw*4096/(2*std::acos(-1.))-car.heading,4096.);
+                if(std::abs(error)>1)throw std::runtime_error("Camera basis out of sync with collision heading");
+            }
+            if(argc==3 && !hits)throw std::runtime_error("Seattle wall contact not exercised");
+            std::cout<<"Checked "<<hits<<" contact steps at "<<hz<<" Hz\n";
         }
         // Invalid catalogue identity must leave the previous solver intact.
         gt2game::RaceData invalid=data;invalid.carIds[0]="nr32n";

@@ -7,13 +7,13 @@ if ($true) {
         'INSTALL-LINUX.sh', 'INSTALL.bat', 'LICENSE',
         'PREPARE-HD.bat', 'README.md', 'THIRD_PARTY.md', 'recomplauncher.json',
         'TRANSFER_PC_SAVES_TO_QUEST.bat', 'TRANSFER_QUEST_SAVES_TO_PC.bat',
-        'IMPORT-GT4-MODELS.bat')
+        'IMPORT-GT4-MODELS.bat', 'EXPORT-GT4-DATA.bat')
     # Public documentation is explicit: local validation reports can contain device
     # identifiers and private diagnostic paths. New research needs a release review.
     $publicDocs = @('COCKPIT-NEXT-RELEASE.md', 'COCKPIT-REMAINING-0.9.1.json', 'COCKPIT.md', 'COCKPIT-SHAPE-REGRESSION.md', 'BACKDROP-REGRESSION.md', 'EUROPEAN-DISCS.md', 'HD-MEDIA.md',
         'LINUX-INSTALL.md', 'STEAMDECK.md', 'MACOS.md', 'MIPMAPS.md', 'PCVR.md', 'PLAYER-INSTALL.md', 'QUEST.md',
         'SAVE-TRANSFER.md', 'VALIDATION.md', 'wheel-profile-provenance.json',
-        'WEB.md', 'WHEEL-PROFILES.md', 'WHEELS.md', 'GT4-CARS.md', 'RELEASE-0.9.0.md', 'RELEASE-0.9.1.md', 'RELEASE-0.9.2.md',
+        'WEB.md', 'WHEEL-PROFILES.md', 'WHEELS.md', 'GT4-CARS.md', 'GT4-GT2-PHYSICS.md', 'RELEASE-0.9.0.md', 'RELEASE-0.9.1.md', 'RELEASE-0.9.2.md',
         'MOD-SUPPORT.md', 'RELEASING.md', 'MULTIPLAYER.md', 'NETWORK_STATE.md', 'TEXTURE-PACKS.md')
     # The root allowlist excludes runtime game data. tools/xrsim/runtime is
     # source code and must remain part of the exported simulator.

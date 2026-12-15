@@ -9,7 +9,46 @@ support. The browser compiles the same game code to WebAssembly and renders with
 WebGL2. Gameplay fixes belong to the shared C++ code and reach each platform when
 it is rebuilt.
 
-## New: up to 16 cars on the grid
+## Gran Turismo 4
+
+Race GT2 and GT4 cars together on **81 GT4 layouts** with up to **16 cars**.
+You can keep GT2 handling and use GT4 engine sounds, or try the experimental GT4 physics and AI on tracks from either game.
+
+![A 16-car race on the Champs-Élysées at night in George V Paris](docs/images/gt4-paris-grid.png)
+
+### Export GT4 data
+
+1. Extract the complete Windows package containing **EXPORT-GT4-DATA.bat**. Run it and choose Quest, PC / PCVR, or save the bundle for later.
+2. Select your **GT4 USA v1.01** ISO and **GT2 USA Simulation v1.2** data. Include the Arcade disc for Arcade races. If you have an older bundle, choose **N** when asked to reuse it so the exporter reads the new data from your ISO.
+3. Follow the [installation guide](docs/GT4-CARS.md) for your platform. The browser does not load GT4 packs.
+
+The retail export adds **722 cars** to the Arcade garage and GT Mode’s GT4 Showroom.
+You can also enable **388 model replacements** in Graphics. Switching them off keeps the added cars available.
+**Spec II v1.10** adds **744 cars** and supports replacements, but only exports car data.
+
+### Choose a circuit
+
+In single-player Arcade, choose your car and transmission, then press **Square / Delete** on the course screen.
+Use **L1 / R1** to switch categories, **Up / Down** to pick a course and **Left / Right** to choose a layout.
+Press **R2** for grid size, **Select** for race mode and **Cross / Enter** to start.
+
+![Circuit de Paris selected in Arcade, with the circuit map, surface and grid size](docs/images/gt4-course-selection.png)
+
+### Race settings
+
+Open **F10 > Race settings** during an offline race. Both settings default to **GT2**.
+
+| Mode | Physics & AI (experimental) | Engine sound |
+| --- | --- | --- |
+| GT2 | Original GT2 handling and opponents | Original GT2 audio |
+| GT4 | Apply the GT4 adapter to every car | Use GT4 intake and exhaust recordings wherever available |
+| Hybrid | Apply the adapter to imported cars and active replacements | Use GT4 recordings for imported cars and active replacements |
+
+The game saves your sound preference independently. Each new event starts with GT2 physics.
+Cars without matching recordings keep GT2 audio. Tyres, impacts and music stay unchanged.
+On tracks without a usable racing line, opponents use GT2 AI. See [how physics and AI work](docs/GT4-GT2-PHYSICS.md#switching-physics).
+
+## Up to 16 cars on the grid
 
 Race against **15 opponents** in offline Arcade races and **Simulation (GT Mode)
 road races and championships**. Open **F10 > Race settings** and choose **6, 8, 12
@@ -18,7 +57,7 @@ keeps its starting roster throughout the series.
 
 In Arcade, choose **GT2 only**, **GT4 only** or **Mixed** opponents. GT Mode keeps
 the event's opponent selection and rules. GT4 cars require the optional
-[GT4 car pack](docs/GT4-CARS.md).
+[GT4 data export](#gran-turismo-4).
 
 **GT2 physics is the default for all cars**, including imported GT4 cars. Online multiplayer still supports 2–6 players.
 Rally ghost events, licences and solo tests retain their original formats.
@@ -26,22 +65,6 @@ Championship points and prizes keep the original top-six awards; places 7–16
 receive no points or finishing prize.
 
 ![A 16-car Arcade race on Seattle](docs/images/arcade-16-cars-seattle.png)
-
-## Experimental GT4 physics
-
-The source build includes an experimental C++ physics adapter. It reads setup
-tables from `CORE.GT4` and vehicle and tyre specifications from the GT4 database.
-[Import cars](docs/GT4-CARS.md) from **GT4 USA v1.01** to install these files
-automatically. If you have an older car bundle, repeat the import from the ISO.
-Spec II imports include cars only.
-
-To try [experimental physics](docs/GT4-GT2-PHYSICS.md#switching-physics), open
-**F10 > Race settings > Physics** during an offline race. **GT4** applies GT4 physics to every car. **Hybrid** applies it
-to imported cars and active GT4 replacements. Both modes are experimental.
-A new event starts with GT2 physics by default.
-
-GT4 track importing is still planned. Please open an issue before starting work
-on track importing or the physics adapter so we can coordinate development.
 
 ## Cross-platform multiplayer
 
@@ -65,13 +88,11 @@ and compatible disc datasets; see [multiplayer compatibility and controls](docs/
   **Return to room** on each device to race again: the room stays open, readiness
   resets, and the host can choose another track while players choose cars again.
 
-**There has been no public multiplayer test yet.** So far I have tested it alone
-using multiple devices. Bugs, connection problems and other rough edges are still
-possible; please report them with your game version and steps to reproduce.
+Browser builds do not support online multiplayer. For connection issues, include the game version and platform of each player in your report.
 
 ![Cross-platform race with player names and emotes](docs/images/multiplayer-1.0.0.png)
 
-## HD textures support
+## HD textures
 
 Download the HD textures for your disc from release 1.0.0. If you play both modes, download both packs.
 
@@ -119,128 +140,7 @@ The technical gloves are from **VRMADA's UltimateXR**, under the **MIT License**
 
 ![Authored Skyline cockpit with the new wheel and gloves](docs/images/cockpit-1.0.0.png)
 
-**[Play the browser version](https://ydubr-gt2.surge.sh/)** — select your own BIN disc image to start.
-
-**Download the file for your platform from the [latest release](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases).** Each packaged build contains the game, disc importer and media tools; no compiler, SDK or toolchain is needed. The tagged source archive on GitHub still contains the full source and platform scripts for builders.
-
-| Platform | Easiest install | Where the game runs |
-|---|---|---|
-| Windows desktop | `GT2-<version>-windows-x64.msi` | Windows PC |
-| Windows PCVR / OpenXR | same MSI, then `PLAY-PCVR-*.bat` in the data folder | PC with a connected headset |
-| Quest standalone | `GT2-VR-<version>.apk` over USB/ADB or a headset installer | On the headset |
-| macOS | `GT2-<version>-macos-<arch>.dmg` | Mac, flat screen |
-| Steam Deck / desktop Linux | `GT2-<version>-linux-x86_64.flatpak` | Linux, flat screen |
-| Linux x86_64 / arm64 binary | `GT2-<version>-linux-<arch>.zip` | Linux, flat screen |
-| Browser | `GT2-Web-<version>.zip`, or serve `web/` from a source kit | Browser, flat screen |
-
-The Windows, Linux and macOS ZIPs carry `recomplauncher.json`: RecompLauncher
-asks for your disc's `.cue`, extracts it into the game's `recompdata` folder and
-starts the game, and after an update it reuses that extract instead of asking
-for the disc again. The Windows ZIP is also the portable alternative to the MSI.
-
-`INSTALL-STEAMDECK.sh` adds the Steam Deck desktop shortcut. The Linux ZIP has no
-installer: extract it and run `bin/gt2launcher`; it uses the SDL2, GTK 3 and
-Vulkan libraries from your distribution, listed in the included `README.txt`.
-Source kits build with `INSTALL.bat`,
-`INSTALL-MACOS.command` or `INSTALL-STEAMDECK.sh` and are only needed for
-development or unsupported architectures.
-
-The Windows MSI and portable ZIP use precompiled tools; the macOS DMG, Linux ZIPs
-and Linux Flatpak are precompiled packages. Source kits build with `INSTALL.bat`,
-`INSTALL-MACOS.command` or `INSTALL-STEAMDECK.sh` and are only needed for
-development or unsupported architectures. Native applications retain their
-platform-specific VR, controller and graphics features; the browser runs in
-flat-screen mode.
-
-Supply your own supported disc images. Game data, BIOS and saves are not included.
-A-Spec and GT2+ disc images load directly; see [modified disc images](docs/MOD-SUPPORT.md).
-The screenshots illustrate gameplay. Release history is in
-[CHANGELOG.md](CHANGELOG.md); the feature list below describes the current project.
-
-## Version and bug reports
-
-Open the custom **GT2 settings menu** (F10 on desktop, the settings/menu button
-in VR) and read the version in its title, for example **v1.1.1**. Include that
-version, your platform and the steps to reproduce when reporting a bug. Older
-builds without a version label should be updated before comparing results.
-
-The sections above describe the 1.1.1 source kit. Check the version of your
-installed build; older releases do not include all of these features. See
-[the changelog](CHANGELOG.md) for release history.
-
-## Features
-
-- A fitted cockpit for live single-player Driver view, with moving steering wheel and hands, speed/RPM needles, seat adjustments and a central rear-view mirror. Replays and split-screen retain their existing views. See [cockpit controls](docs/COCKPIT.md).
-- Native PC/Quest startup and a saved disc preference. Arcade and Simulation share graphics, HUD and control preferences while keeping separate memory cards. Desktop settings include HD media, intro visibility, all HUD switches, a profiler, gamepad bindings, keyboard bindings, DualSense pedals and both Arcade/Simulation cheats.
-- **Expanded garage** in Options and Cheats raises the Simulation garage to **4,096 cars**. Switching it off never removes owned cars; it only restores the 100-car purchase limit. **Add all cars to garage** works in both Arcade and Simulation and skips cars already owned. Existing saves load without conversion. Expanded saves keep additional cars in a checked native extension in the same file, with a backup before the first expanded write; keep that backup for older builds or PS1 tools.
-  Keyboard bindings keep Escape, Enter, Backspace, F5, F8, F10 and G reserved for existing menu/save/reset/ghost commands; rejected assignments leave the previous binding intact.
-- Windows PCVR through OpenXR, with theatre menus/movies, stereo races, tracked head movement and Touch controls. See [PCVR setup](docs/PCVR.md).
-- USB save transfer in both directions between PC and Quest, with card validation, backups and verified copying. Desktop and PCVR share PC saves. See [save transfer](docs/SAVE-TRANSFER.md).
-- Arcade and Simulation discs, with a startup disc picker on PC and Quest, shared preferences and separate saves for each mode. Silent's combined disc installs once and appears as both modes in the picker; the browser's mode selection works with it too. Modified disc images install beside the original and keep their own memory card, so A-Spec, GT2+ and retail careers do not overwrite each other ([modified disc images](docs/MOD-SUPPORT.md)).
-- Arcade races, rally/time trials, opponent AI, ghost/replay sessions; Simulation career, licences, dealerships, garage, tuning and events.
-- Original fixed-step vehicle simulation, animated steering/suspension/wheels, car reflections, track scenery, particles and night lighting.
-- Native audio: engine, tyres, road effects, music and movies. Race pause stops timers and the entire race audio mixer. VR/system suspension does not advance the race.
-- Disc publisher/warning screens and Arcade intro, course previews and ending movies; button skipping. Optional playback of a locally prepared PlayStation startup; BIOS and captured startup media are **not bundled or required to play**.
-- Saved graphics and control settings, graphics overlay, configurable draw distance including the entire course and distant scenery, MSAA and texture filtering.
-- Original-resolution assets with higher-resolution rendering. PC supports fixed **720p, 1080p, 1440p and 4K**, or 50–200% of window size; configurable FPS cap/VSync and interpolated presentation. Physics stays at 30 Hz.
-- Keyboard, XInput controllers and **native DualSense / DualSense Edge support on PC**, over USB or Bluetooth: buttons, sticks, trigger pedals, adjustable vibration and adaptive accelerator/brake resistance. Adaptive effects do not require Steam Input. Touch controllers have vibration, not adaptive triggers.
-- Quest theatre-screen menus/movies and head-tracked stereo driving/replays. The HUD is projected per eye; the cockpit mirror sits on a physical surface inside the cabin.
-- Three VR driving modes on PCVR and Quest: **Stick, Virtual wheel and Motion**. One/two-handed wheel grabbing with animated hands; all fingers stay closed while holding the wheel. Motion uses wrist rotation around the forearm, with grip-held steering and independent trigger pedals.
-- VR Controls submenu: driving bindings, steering sensitivity/dead zone, hold/toggle wheel grip, selected steering stick/motion hand, wheel position/size and height-only adjustment of the original starting flythrough. VR steering and native replays retain 12-bit precision. Automatic brake-to-reverse is available.
-- VR Graphics submenu: 50–200% eye resolution, available headset refresh rates, MSAA, distance, textures, foveation and vibration. Resolution changes require a restart; other supported settings apply immediately.
-- Saved km/h / mph selection in the VR HUD menu, with km/h as the default on both discs. Saved HUD visibility controls for map, lap/times, records, gauges, turbo, tyres, mirror, countdown, warnings, messages and replay caption. The original accelerator / brake / steering input display (Replay Info level 2) can be enforced during a race for trail-braking and input practice; it is off by default.
-- FPS profiler: application FPS, frame time, GPU time, 1% low, peak frame interval, texture-cache coverage and frustum-culling counts.
-- Arcade cheats: unlock all course selections and the car roster as reversible overrides. Simulation VR cheats: gold licences, 99,999,999 credits, event unlocks and a car catalogue for adding cars to the garage. The original 100-car garage limit remains. Career cheat writes are checked and backed up before replacing a save.
-- VR performance features: multiview stereo, both-eye frustum culling, decoded texture caching, staged uploads, direct MSAA rendering to compatible XR images, fixed peripheral foveation and CPU/GPU performance requests.
-- Trees use position-based cylindrical billboards in VR: head rotation alone does not rotate them.
-- Developer tools for car/track export, JSON modifications, captures and reference comparisons. Arbitrary new-track geometry compilation is not implemented.
-
-- Native macOS support through SDL2 and Vulkan/MoltenVK, with disc import and optional HD media preparation.
-- Steam Deck / Linux support through SDL2 and Vulkan, with a graphical disc importer and Desktop Mode installer.
-- Browser play through WebAssembly/WebGL2, local BIN selection, keyboard/gamepad input, audio, persistent saves and save backup import/export.
-- Desktop render scale from 50% to 200% in 5% steps, plus fixed output resolutions.
-- Automatic brake-to-reverse for keyboard and supported controller bindings: hold Down to stop and then reverse; Up brakes reverse motion before driving forward.
-
-## Multiplayer (next release)
-
-The source kit includes native multiplayer for PC, Steam Deck and Quest, its room
-directory and dedicated server. Create a room for up to six players; the host
-starts when all connected players are ready, with AI filling vacant places.
-The host can remove a player. Rooms remain available for another race, with new
-track/car selection and readiness. Build and deployment details are in
-[Multiplayer development](docs/MULTIPLAYER.md). Matching protocol-5 clients and
-server must be deployed together; editing this source kit does not update the
-public server. Browser builds do not include native networking.
-
-## Optional visual packs (next release)
-
-The development player accepts an editable `textures` folder beside the game data folders. Enable **HD texture pack** in the VR/graphics menu; missing images use the original textures. The twelve reviewed R32 cockpit entries are included by the updated GT4 preparation and packaging scripts. These features require the updated player, not the published 0.9.2 executable. See [texture packs and cockpit installation](docs/TEXTURE-PACKS.md).
-
-## GT4 cars
-
-**GT2 and GT4 cars can race together.** The optional GT4 pack supplies **388
-model replacements** for existing GT2 entries. The retail disc adds **722 cars**
-to the catalogue (**1,110 model mappings**); Spec II adds **744** (**1,132**).
-Some editions and replacement entries share the same underlying model. Added
-cars appear in **GT4 Showroom** in Simulation and the extended Arcade garage.
-The graphics setting can disable replacements for original GT2 entries while
-keeping added GT4 cars available.
-
-![GT4 Honda S2000 racing alongside GT2 cars in Seattle](docs/images/gt4-cars-0.9.0.png)
-
-The importer was tested with **Gran Turismo 4, USA, version 1.01
-(SCUS-97328)** and **Gran Turismo 4 Spec II v1.10 (SCUS-97436)**. It checks the
-disc's table-of-contents SHA-256:
-
-- Retail 1.01: `9ea0707b27466488fe14f68ebace3af31759efb13559d13584a3c714ef35a43c`
-- Spec II 1.10: `6138da7dd967a5d48177b3b71c6ae8b53248f302b539ec4c0031df667bcbbf0a`
-
-This identifies the tested disc layout; it is not a checksum of the entire ISO.
-Other GT4 revisions have not been validated.
-Supply your own disc images; converted car assets are not included in the release.
-See [GT4 import and installation](docs/GT4-CARS.md).
-
-**Restored original cockpits: 66 GT4 models, used by 89 catalogue entries**
+**Restored GT4 cockpits** cover 66 models across 89 catalogue entries
 (40 profile-based entries in a Spec II pack). These preserve their authored
 dashboard, seats and controls. The **ORIGINAL INTERIOR** badge identifies them
 in car selection. Other cars use cockpits
@@ -323,10 +223,89 @@ car in motion and in VR.
 
 </details>
 
-Cars use the GT2 vehicle simulation with adapted GT4 specifications, not the
-original GT4 driving engine. Reconstructed cockpit detail depends on what exists
-in the source model. The native GT4 pack is supported by desktop and VR builds;
-the browser version does not load it.
+## Downloads
+
+**[Play the browser version](https://ydubr-gt2.surge.sh/)** — select your own BIN disc image to start.
+
+**Download the file for your platform from the [latest release](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases).** Each packaged build contains the game, disc importer and media tools; no compiler, SDK or toolchain is needed. The tagged source archive on GitHub still contains the full source and platform scripts for builders.
+
+| Platform | Easiest install | Where the game runs |
+|---|---|---|
+| Windows desktop | `GT2-<version>-windows-x64.msi` | Windows PC |
+| Windows PCVR / OpenXR | same MSI, then `PLAY-PCVR-*.bat` in the data folder | PC with a connected headset |
+| Quest standalone | `GT2-VR-<version>.apk` over USB/ADB or a headset installer | On the headset |
+| macOS | `GT2-<version>-macos-<arch>.dmg` | Mac, flat screen |
+| Steam Deck / desktop Linux | `GT2-<version>-linux-x86_64.flatpak` | Linux, flat screen |
+| Linux x86_64 / arm64 binary | `GT2-<version>-linux-<arch>.zip` | Linux, flat screen |
+| Browser | `GT2-Web-<version>.zip`, or serve `web/` from a source kit | Browser, flat screen |
+
+The Windows, Linux and macOS ZIPs carry `recomplauncher.json`: RecompLauncher
+asks for your disc's `.cue`, extracts it into the game's `recompdata` folder and
+starts the game, and after an update it reuses that extract instead of asking
+for the disc again. The Windows ZIP is also the portable alternative to the MSI.
+
+`INSTALL-STEAMDECK.sh` adds the Steam Deck desktop shortcut. The Linux ZIP has no
+installer: extract it and run `bin/gt2launcher`; it uses the SDL2, GTK 3 and
+Vulkan libraries from your distribution, listed in the included `README.txt`.
+Source kits build with `INSTALL.bat`,
+`INSTALL-MACOS.command` or `INSTALL-STEAMDECK.sh` and are only needed for
+development or unsupported architectures.
+
+The Windows MSI and portable ZIP use precompiled tools; the macOS DMG, Linux ZIPs
+and Linux Flatpak are precompiled packages. Source kits build with `INSTALL.bat`,
+`INSTALL-MACOS.command` or `INSTALL-STEAMDECK.sh` and are only needed for
+development or unsupported architectures. Native applications retain their
+platform-specific VR, controller and graphics features; the browser runs in
+flat-screen mode.
+
+Supply your own supported disc images. Game data, BIOS and saves are not included.
+A-Spec and GT2+ disc images load directly; see [modified disc images](docs/MOD-SUPPORT.md).
+The screenshots illustrate gameplay. Release history is in
+[CHANGELOG.md](CHANGELOG.md); the feature list below describes the current project.
+
+## Version and bug reports
+
+Open the custom **GT2 settings menu** (F10 on desktop, the settings/menu button
+in VR) and read the version in its title, for example **v1.1.1**. Include that
+version, your platform and the steps to reproduce when reporting a bug. Older
+builds without a version label should be updated before comparing results.
+
+The sections above describe the 1.1.1 source kit. Check the version of your
+installed build; older releases do not include all of these features. See
+[the changelog](CHANGELOG.md) for release history.
+
+## Features
+
+- A fitted cockpit for live single-player Driver view, with moving steering wheel and hands, speed/RPM needles, seat adjustments and a central rear-view mirror. Replays and split-screen retain their existing views. See [cockpit controls](docs/COCKPIT.md).
+- Native PC/Quest startup and a saved disc preference. Arcade and Simulation share graphics, HUD and control preferences while keeping separate memory cards. Desktop settings include HD media, intro visibility, all HUD switches, a profiler, gamepad bindings, keyboard bindings, DualSense pedals and both Arcade/Simulation cheats.
+- **Expanded garage** in Options and Cheats raises the Simulation garage to **4,096 cars**. Switching it off never removes owned cars; it only restores the 100-car purchase limit. **Add all cars to garage** works in both Arcade and Simulation and skips cars already owned. Existing saves load without conversion. Expanded saves keep additional cars in a checked native extension in the same file, with a backup before the first expanded write; keep that backup for older builds or PS1 tools.
+  Keyboard bindings keep Escape, Enter, Backspace, F5, F8, F10 and G reserved for existing menu/save/reset/ghost commands; rejected assignments leave the previous binding intact.
+- Windows PCVR through OpenXR, with theatre menus/movies, stereo races, tracked head movement and Touch controls. See [PCVR setup](docs/PCVR.md).
+- USB save transfer in both directions between PC and Quest, with card validation, backups and verified copying. Desktop and PCVR share PC saves. See [save transfer](docs/SAVE-TRANSFER.md).
+- Arcade and Simulation discs, with a startup disc picker on PC and Quest, shared preferences and separate saves for each mode. Silent's combined disc installs once and appears as both modes in the picker; the browser's mode selection works with it too. Modified disc images install beside the original and keep their own memory card, so A-Spec, GT2+ and retail careers do not overwrite each other ([modified disc images](docs/MOD-SUPPORT.md)).
+- Arcade races, rally/time trials, opponent AI, ghost/replay sessions; Simulation career, licences, dealerships, garage, tuning and events.
+- Original fixed-step vehicle simulation, animated steering/suspension/wheels, car reflections, track scenery, particles and night lighting.
+- Native audio: engine, tyres, road effects, music and movies. Race pause stops timers and the entire race audio mixer. VR/system suspension does not advance the race.
+- Disc publisher/warning screens and Arcade intro, course previews and ending movies; button skipping. Optional playback of a locally prepared PlayStation startup; BIOS and captured startup media are **not bundled or required to play**.
+- Saved graphics and control settings, graphics overlay, configurable draw distance including the entire course and distant scenery, MSAA and texture filtering.
+- Original-resolution assets with higher-resolution rendering. PC supports fixed **720p, 1080p, 1440p and 4K**, or 50–200% of window size; configurable FPS cap/VSync and interpolated presentation. Physics stays at 30 Hz.
+- Keyboard, XInput controllers and **native DualSense / DualSense Edge support on PC**, over USB or Bluetooth: buttons, sticks, trigger pedals, adjustable vibration and adaptive accelerator/brake resistance. Adaptive effects do not require Steam Input. Touch controllers have vibration, not adaptive triggers.
+- Quest theatre-screen menus/movies and head-tracked stereo driving/replays. The HUD is projected per eye; the cockpit mirror sits on a physical surface inside the cabin.
+- Three VR driving modes on PCVR and Quest: **Stick, Virtual wheel and Motion**. One/two-handed wheel grabbing with animated hands; all fingers stay closed while holding the wheel. Motion uses wrist rotation around the forearm, with grip-held steering and independent trigger pedals.
+- VR Controls submenu: driving bindings, steering sensitivity/dead zone, hold/toggle wheel grip, selected steering stick/motion hand, wheel position/size and height-only adjustment of the original starting flythrough. VR steering and native replays retain 12-bit precision. Automatic brake-to-reverse is available.
+- VR Graphics submenu: 50–200% eye resolution, available headset refresh rates, MSAA, distance, textures, foveation and vibration. Resolution changes require a restart; other supported settings apply immediately.
+- Saved km/h / mph selection in the VR HUD menu, with km/h as the default on both discs. Saved HUD visibility controls for map, lap/times, records, gauges, turbo, tyres, mirror, countdown, warnings, messages and replay caption. The original accelerator / brake / steering input display (Replay Info level 2) can be enforced during a race for trail-braking and input practice; it is off by default.
+- FPS profiler: application FPS, frame time, GPU time, 1% low, peak frame interval, texture-cache coverage and frustum-culling counts.
+- Arcade cheats: unlock all course selections and the car roster as reversible overrides. Simulation VR cheats: gold licences, 99,999,999 credits, event unlocks and a car catalogue for adding cars to the garage. The original 100-car garage limit remains. Career cheat writes are checked and backed up before replacing a save.
+- VR performance features: multiview stereo, both-eye frustum culling, decoded texture caching, staged uploads, direct MSAA rendering to compatible XR images, fixed peripheral foveation and CPU/GPU performance requests.
+- Trees use position-based cylindrical billboards in VR: head rotation alone does not rotate them.
+- Developer tools for car/track export, JSON modifications, captures and reference comparisons. Arbitrary new-track geometry compilation is not implemented.
+
+- Native macOS support through SDL2 and Vulkan/MoltenVK, with disc import and optional HD media preparation.
+- Steam Deck / Linux support through SDL2 and Vulkan, with a graphical disc importer and Desktop Mode installer.
+- Browser play through WebAssembly/WebGL2, local BIN selection, keyboard/gamepad input, audio, persistent saves and save backup import/export.
+- Desktop render scale from 50% to 200% in 5% steps, plus fixed output resolutions.
+- Automatic brake-to-reverse for keyboard and supported controller bindings: hold Down to stop and then reverse; Up brakes reverse motion before driving forward.
 
 ## Install and play
 
@@ -425,9 +404,6 @@ page session; reload after graphics-context loss. Browser VR and physical-wheel
 force feedback are not supported. See [browser setup](docs/WEB.md) and
 [platform compatibility](docs/VALIDATION.md).
 
-Cross-platform multiplayer and PSVR2 Sense adaptive triggers are planned for a
-future release.
-
 ## Build from source
 
 The release contains the same C++ source used by all targets. Platform adapters
@@ -452,7 +428,7 @@ and permission notice when redistributing. Credit: **Gran Turismo 2 PC & VR cont
 The license does not grant rights to game data, firmware, trademarks or extracted assets.
 
 - **Khronos Group:** OpenXR headers/loaders, Apache-2.0; bundled JsonCpp retains its own license.
-- **VRMADA / UltimateXR:** virtual hand meshes, poses and skin texture, MIT.
+- **VRMADA / UltimateXR:** driving glove meshes, finger poses and fabric texture, MIT.
 - **Sean Barrett and stb contributors:** image decoding/encoding, MIT.
 - **Hyllian:** xBR contour processing, MIT.
 - **Emscripten and SDL contributors:** browser toolchain and platform support; notices are included.
