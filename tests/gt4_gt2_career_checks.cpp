@@ -27,10 +27,6 @@ int main(int argc,char** argv){try{
     gt2::sim::ShellState shell;shell.gameMode=2;
     const auto constants=gt2::sim::LoadSimConstants(overlay,exe,{},shell,false);
     const auto courseData=gt2::sim::BuildRaceCourseData(track,extras,gt2::ParseTrackRaceData(tro),overlay,false);
-    const auto model=gt2::ParseCarModel(vol.Read("carobj/nr32n.cdo"));
-    const auto dimensions=gt2::BodyDimensionsOf(model);
-    auto slot=gt2::sim::SlotFromTrackGrid(track,course,0,gt2::sim::CarNoseOffset(dimensions.bboxFront,dimensions.scaleShift));
-    slot.entryKind=gt2::sim::kEntryPlayer1;slot.controlClass=0;
     gt2::sim::RaceShellOptions options;options.countdown=false;
     const size_t carCount=argc>4 && std::string(argv[4])=="solo"?1:16;
     std::vector<gt2::sim::RaceSlot> grid;
