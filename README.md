@@ -9,9 +9,9 @@ support. The browser compiles the same game code to WebAssembly and renders with
 WebGL2. Gameplay fixes belong to the shared C++ code and reach each platform when
 it is rebuilt.
 
-## In-game settings (F10)
+## In-game settings 
 
-**Playing through RecompLauncher?** Launch GT2, choose your disc, then press <kbd>F10</kbd> in a game menu or during a race. You can change settings without leaving the game. A short press of **Start** during a race opens the original PlayStation pause screen.
+Launch GT2, choose your disc, then press <kbd>F10</kbd> in a game menu or during a race. You can change settings without leaving the game. A short press of **Start** during a race opens the original PlayStation pause screen.
 
 | Platform | Open the settings menu |
 | --- | --- |
