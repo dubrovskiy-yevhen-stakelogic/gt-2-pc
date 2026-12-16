@@ -134,6 +134,22 @@ struct WarpAudit {
                     throw std::runtime_error("incorrect depth or motion");
             }
         }
+        std::vector<uint16_t> strip(416*104);
+        const auto* vertices=r.VertexAt(0,6);
+        const std::vector<SceneVertex> original(vertices,vertices+6);
+        for(bool stereo:{true,false}) for(int channel:{0,2}) {
+            auto colored=original;
+            for(auto& v:colored){v.flags=0;v.color[channel]=1;}
+            r.SetVertices(0,colored);
+            auto scene=item;
+            if(!stereo) {scene.mvp[10]=0;scene.mvp[14]=.5f;}
+            std::fill(strip.begin(),strip.end(),0);
+            r.CapturePauseStrip({scene},1,strip.data(),stereo);
+            const auto center=strip[52*416+208];
+            if(((center>>(5*channel))&31)<20 || ((center>>(5*(2-channel)))&31)>4)
+                throw std::runtime_error("stale pause preview or incorrect color");
+        }
+        r.SetVertices(0,original);
         r.DestroyBuffer(out);r.DestroyImage(depth);r.DestroyImage(mv);r.EnableWarp(false);
     }
 };

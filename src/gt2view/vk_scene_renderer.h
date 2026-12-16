@@ -156,6 +156,7 @@ public:
     void SetStereoViews(const StereoViews& views) { stereoViews_ = views; }
     StereoViews StereoViewsForAudit() const { return stereoViews_; }
     // Records `items` into the stereo target, once for both eyes. `screenshotPath` saves the left eye as PNG.
+    void CapturePauseStrip(const std::vector<DrawItem>& items,size_t sceneItems,uint16_t* strip,bool stereo=true);
     std::vector<uint8_t> CaptureStereoForAudit(const std::vector<DrawItem>& items,size_t sceneItems);
     std::vector<float> CaptureStereoDepthForAudit(const std::vector<DrawItem>& items,size_t sceneItems);
     std::vector<SceneVertex> VerticesForAudit(const DrawItem& item) const;
@@ -387,6 +388,7 @@ private:
     std::array<std::vector<DrawItem>,3> nativeEnvironmentFaces_;
     std::array<std::vector<uint8_t>,3> nativeEnvironmentCached_;
     bool recordNativeEnvironment_=false;
+    bool pauseStrip_=false, pauseCaptured_=false;
     bool auditStereoReadback_=false;
     bool auditStereoDepthReadback_=false;
     std::array<std::array<float,16>,3> nativeCameraShadow_{};

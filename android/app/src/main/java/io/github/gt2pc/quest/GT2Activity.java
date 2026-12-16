@@ -18,6 +18,16 @@ public final class GT2Activity extends NativeActivity {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
     }
+    public void openRepository(String url) {
+        runOnUiThread(() -> {
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                android.widget.Toast.makeText(this, url, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     @Override public void onDestroy() {
         super.onDestroy();
         try { if (saveLock != null) saveLock.release(); if (saveGuard != null) saveGuard.close(); }

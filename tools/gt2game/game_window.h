@@ -348,6 +348,7 @@ private:
     bool gamePauseRequested_ = false;
     std::vector<gt2view::DrawItem> lastItems_;
     size_t lastScene_ = 0;
+    bool lastWasStereo_ = false;
     bool focused_ = false;
     bool drivingActive_ = false;
     bool onlineEmotes_ = false;

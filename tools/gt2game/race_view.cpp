@@ -925,7 +925,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
 #ifdef __ANDROID__
         if(stereoActive) {
             const auto& cam=raceCamera.Camera();
-            renderer.warpFrame.camera=replaying ? 7 : cameraHold()>=120 ? 6 : cam.lookBack ? 5 : selectedView;
+            renderer.warpFrame.camera=replaying ? 7+cam.target*32+cam.replayMode*10+cam.onboardView : cameraHold()>=120 ? 6 : cam.lookBack ? 5 : selectedView;
         }
 #endif
         return stereoActive;
@@ -1331,6 +1331,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             if (race.HasGhost() && ((!window.XrPaced() && window.PadPressed(input::ps1::kSelect)) || window.KeyPressed('G'))) // 0x80015B64: generic 0x20000
                 ghostToggle = sim::GhostDisplayToggle(ghostToggle, 0x20000u);
             if (replaying || data.constants.flag800A951C != 0) { // the replay controls (camera + 0x6C; replays and the map's Demo): O = onboard view 0x400, I = Replay Info 0x200
+                if(replaying && VrMode()) {
+                    // Latch Touch edges at field rate, including short taps between physics ticks.
+                    if(window.PadPressed(input::ps1::kR1)) replayButtons |= 0x800;
+                    else if(window.PadPressed(input::ps1::kSquare))
+                        replayButtons |= raceCamera.Camera().replayMode==1 ? 0x400 : 0x800;
+                }
                 if (window.Pressed('O')) replayButtons |= 0x400;
                 if (window.Pressed('I')) replayButtons |= 0x200;
                 // 0x800109FC's other buttons as keys: Up / Down = the followed car (generic 1 / 2), T = triangle (game mode 0:
@@ -1497,7 +1503,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 if (!replaying && (logicalPressed & camera::kButtonView)) cameraPressed = true; // the view button (R1 by default; not read in replays)
                 // the replay controls read the generic pad (0x800109FC with pad + 0x6C): Circle / Square / Cross, Up / Down, Triangle,
                 // L1 / R1
-                if (replaying) replayButtons |= genericPressed & (0xE00u | 0x100u | 0x1010u | 0x3u);
+                if (replaying) {
+                    if(VrMode()) genericPressed &= ~(input::generic::kSquare | input::generic::kR1);
+                    replayButtons |= genericPressed & (0xE00u | 0x100u | 0x1010u | 0x3u);
+                }
                 if (!replaying) pad = PadOfFrame(FrameOfPad(merged), replayDriver.pedalTable);
             }
             pads[localCar] = pad;

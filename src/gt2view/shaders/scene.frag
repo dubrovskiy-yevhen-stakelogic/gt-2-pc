@@ -358,6 +358,20 @@ vec3 modelColor(vec3 base,vec3 color) {
 #endif
 #include "authored_glass.glsl"
 
+// Each menu font cell holds a 44 x 48 mask in 22 x 24 VRAM words.
+float menuCoverage(ivec2 p) {
+    uvec2 t=uvec2(clamp(p,ivec2(0),ivec2(43,47)));
+    uint packedMask=word((inPage&65535u)+t.x/2u,(inPage>>16)+t.y/2u);
+    return float((packedMask>>((t.x%2u+2u*(t.y%2u))*4u))&15u)/15.0;
+}
+
+float menuSample(vec2 uv) {
+    ivec2 t=ivec2(floor(uv));
+    vec2 f=fract(uv);
+    return mix(mix(menuCoverage(t),menuCoverage(t+ivec2(1,0)),f.x),
+               mix(menuCoverage(t+ivec2(0,1)),menuCoverage(t+ivec2(1,1)),f.x),f.y);
+}
+
 void shadeScene() {
     if((pc.paint&0x00400000u)!=0u) {
         outColor=vec4(0);
@@ -592,6 +606,14 @@ void shadeScene() {
     }
     uint pageX = inPage & 0xFFFFu, pageY = inPage >> 16;
     if (!cachedOnly && (inFlags & 8u) != 0u) { // overlay: a 15-bit image stored in our VRAM rows, bit 15 = pixel present
+        if (inClut==0x474c5950u) {
+            vec2 uv=inTexel*2.0-0.5;
+            vec2 dx=0.25*dFdx(uv), dy=0.25*dFdy(uv);
+            float a=menuSample(uv-dx-dy)+menuSample(uv+dx-dy)
+                   +menuSample(uv-dx+dy)+menuSample(uv+dx+dy);
+            outColor=vec4(inColor,0.25*a);
+            return;
+        }
         uvec2 o = uvec2(clamp(ivec2(floor(texelCoord)), ivec2(0), ivec2(1023)));
         uint px = word(pageX + o.x, pageY + o.y);
         if ((px & 0x8000u) == 0u) discard;

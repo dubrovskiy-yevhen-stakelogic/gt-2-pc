@@ -1687,7 +1687,7 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     }
     Check(vkResetFences(device_, 1, &fence_), "vkResetFences");
 
-    const bool capture = !screenshotPath.empty();
+    const bool capture = pauseStrip_ || !screenshotPath.empty();
     const VkDeviceSize captureBytes = VkDeviceSize(extent_.width) * extent_.height * 4;
     if (capture && readback_.size < captureBytes) {
         DestroyBuffer(readback_);
@@ -2800,7 +2800,7 @@ void VkSceneRenderer::DrawScenePass(const std::vector<DrawItem>& items, size_t s
 
 void VkSceneRenderer::FinishFrame(uint32_t imageIndex, const std::string& screenshotPath) {
     if ((++frames_ & 63) == 0) SampleDeviceMemory();
-    const bool capture = !screenshotPath.empty();
+    const bool capture = pauseStrip_ || !screenshotPath.empty();
     VkImageLayout layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     VkAccessFlags access = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2809,7 +2809,9 @@ void VkSceneRenderer::FinishFrame(uint32_t imageIndex, const std::string& screen
                    access, VK_ACCESS_TRANSFER_READ_BIT, stage, VK_PIPELINE_STAGE_TRANSFER_BIT);
         VkBufferImageCopy region{};
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageExtent = {extent_.width, extent_.height, 1};
+        const auto rows=pauseStrip_?std::min(extent_.height,std::max(1u,extent_.width/4)):extent_.height;
+        region.imageExtent = {extent_.width, rows, 1};
+        region.imageOffset.y=int32_t((extent_.height-rows)/2);
         vkCmdCopyImageToBuffer(cmd_, images_[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer, 1, &region);
         layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         access = VK_ACCESS_TRANSFER_READ_BIT;
@@ -2837,7 +2839,7 @@ void VkSceneRenderer::FinishFrame(uint32_t imageIndex, const std::string& screen
 
     if (capture) {
         WaitFrame();
-        SaveScreenshot(screenshotPath);
+        if(pauseStrip_)pauseCaptured_=true; else SaveScreenshot(screenshotPath);
     }
     if (offscreen_) return;
 
@@ -3008,6 +3010,30 @@ void VkSceneRenderer::RecordStereoPass(const std::vector<DrawItem>& items, size_
     EndTargetRendering();
 }
 
+// Re-render the last scene once into our own image. The compositor already
+// owns the submitted swapchain image when the menu opens.
+void VkSceneRenderer::CapturePauseStrip(const std::vector<DrawItem>& items,size_t sceneItems,uint16_t* strip,bool stereo) {
+    if((stereo && !stereoReady_) || !sceneItems || sceneItems>items.size() || !strip) return;
+    std::vector<DrawItem> scene(items.begin(),items.begin()+sceneItems);
+    if(stereo) SetExternalStereoImage(VK_NULL_HANDLE);
+    pauseCaptured_=false;
+    pauseStrip_=true;
+    try { if(stereo) DrawStereo(scene,{},scene.size()); else Draw(scene,{},scene.size()); } catch (...) { pauseStrip_=false; throw; }
+    pauseStrip_=false;
+    if(!pauseCaptured_)return;
+    const auto* pixels=static_cast<const uint8_t*>(readback_.mapped);
+    const auto format=stereo?stereoFormat_:colorFormat_;
+    const auto extent=stereo?stereoExtent_:extent_;
+    const bool bgra=format==VK_FORMAT_B8G8R8A8_UNORM || format==VK_FORMAT_B8G8R8A8_SRGB;
+    const unsigned w=extent.width,h=std::min(extent.height,std::max(1u,w/4));
+    for(unsigned y=0;y<104;++y)for(unsigned x=0;x<416;++x) {
+        const auto* p=pixels+4*((y*h/104)*w+x*w/416);
+        const unsigned fade=std::min(x,96u);
+        auto c=[&](int k){return (p[k]*fade/96)>>3;};
+        strip[y*416+x]=uint16_t(0x8000|c(bgra?2:0)|(c(1)<<5)|(c(bgra?0:2)<<10));
+    }
+}
+
 std::vector<uint8_t> VkSceneRenderer::CaptureStereoForAudit(const std::vector<DrawItem>& items,size_t sceneItems) {
     if(externalStereoImage_)throw std::runtime_error("audit requires owned stereo target");
     auditStereoReadback_=true;
@@ -3065,8 +3091,9 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     }
 
 
-    const bool capture = !screenshotPath.empty() || auditStereoReadback_;
-    const VkDeviceSize captureBytes = VkDeviceSize(stereoExtent_.width) * stereoExtent_.height * 4 * (auditStereoReadback_?2:1);
+    const bool capture = pauseStrip_ || !screenshotPath.empty() || auditStereoReadback_;
+    const uint32_t copyHeight=pauseStrip_ ? std::min(stereoExtent_.height,std::max(1u,stereoExtent_.width/4)) : stereoExtent_.height;
+    const VkDeviceSize captureBytes = VkDeviceSize(stereoExtent_.width) * copyHeight * 4 * (auditStereoReadback_?2:1);
     if (capture && readback_.size < captureBytes) {
         DestroyBuffer(readback_);
         readback_ = CreateBuffer(captureBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -3135,7 +3162,8 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     if (capture) { // Normal screenshots retain the left eye; the audit reads both.
         VkBufferImageCopy region{};
         region.imageSubresource = {VkImageAspectFlags(auditStereoDepthReadback_?VK_IMAGE_ASPECT_DEPTH_BIT:VK_IMAGE_ASPECT_COLOR_BIT), 0, 0, auditStereoReadback_?2u:1u};
-        region.imageExtent = {stereoExtent_.width, stereoExtent_.height, 1};
+        region.imageExtent = {stereoExtent_.width, copyHeight, 1};
+        region.imageOffset.y=int32_t((stereoExtent_.height-copyHeight)/2);
         vkCmdCopyImageToBuffer(cmd_, auditStereoDepthReadback_?stereoDepth_.image:colorTarget.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer, 1, &region);
     }
     if (externalStereoImage_ && capture)
@@ -3163,7 +3191,7 @@ void VkSceneRenderer::DrawStereo(const std::vector<DrawItem>& items, const std::
     gpuQueryPending_ = gpuQueries_ != VK_NULL_HANDLE;
     if (capture) {
         WaitFrame();
-        if(!screenshotPath.empty())SaveReadback(screenshotPath, stereoExtent_, stereoFormat_);
+        if(pauseStrip_)pauseCaptured_=true; else if(!screenshotPath.empty())SaveReadback(screenshotPath, stereoExtent_, stereoFormat_);
     }
 }
 

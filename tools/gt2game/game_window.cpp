@@ -205,7 +205,7 @@ bool GameWindow::BeginFrame() {
     if (nativeMenuEnabled_ && !overlayActive_ && (input_.Wheel().Pressed(gt2::input::wheel::Menu) || Pressed(gt2::keys::kF10) || SettingsPressed())) {
         overlayActive_ = true;
         backend_->SetVrMenuActive(true);
-        ShowPcOverlay(*this, VrMode() ? std::vector<gt2view::DrawItem>{} : lastItems_, VrMode() ? 0 : lastScene_);
+        ShowPcOverlay(*this, lastItems_, VrMode() && !lastWasStereo_ ? 0 : lastScene_);
         overlayActive_ = false;
         backend_->SetVrMenuActive(false);
         BlockMenuInputUntilRelease();
@@ -273,7 +273,7 @@ bool GameWindow::WillPresent(const std::string& shotPath) const {
 }
 
 void GameWindow::FinishPresent(const std::vector<gt2view::DrawItem>& items, size_t sceneItems) {
-    if (!overlayActive_) { lastItems_ = items; lastScene_ = sceneItems; }
+    if (!overlayActive_) { lastItems_ = items; lastScene_ = sceneItems; lastWasStereo_ = stereo_; }
     DrawFrame(items, sceneItems, {});
 }
 
@@ -355,7 +355,7 @@ void GameWindow::DrawFrame(const std::vector<gt2view::DrawItem>& items, size_t s
 }
 
 void GameWindow::EndFrame(const std::vector<gt2view::DrawItem>& items, const std::string& shotPath, std::chrono::nanoseconds frameTime, size_t sceneItems) {
-    if (!overlayActive_) { lastItems_ = items; lastScene_ = sceneItems; }
+    if (!overlayActive_) { lastItems_ = items; lastScene_ = sceneItems; lastWasStereo_ = stereo_; }
     std::string path = shotPath;
     for (const auto& s : shots_)
         if (s.first == field_ && path.empty()) path = s.second;

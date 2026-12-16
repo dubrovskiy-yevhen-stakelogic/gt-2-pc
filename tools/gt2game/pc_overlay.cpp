@@ -1,8 +1,13 @@
 #include "game/shell/race_field.h"
 #include "online_controls.h"
+#include <cmath>
 #include "pc_overlay.h"
 #ifdef __ANDROID__
 #include "quest_refresh_profiles.h"
+#include "android_host.h"
+#include <jni.h>
+#elif !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#include <SDL.h>
 #endif
 #include "game/audio/music_player.h"
 #include "gt2_version.h"
@@ -16,6 +21,7 @@
 #include "movie_player.h"
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #endif
 #include "game_window.h"
 #include "disc_launch.h"
@@ -98,7 +104,14 @@ constexpr HudSetting hudSettings[] = {
 };
 constexpr uint32_t vertexBase = gt2view::SceneRenderer::kNativeUiVertexBase, fontRow = gt2view::SceneRenderer::kNativeFontRow;
 
-// A system-font atlas is generated at runtime: the source kit carries no game font or artwork.
+#include "vr_type.inc"
+std::vector<uint16_t> pauseStrip;
+void UploadMenuAtlas(gt2view::SceneRenderer& renderer,std::vector<uint16_t>& atlas) {
+    for(size_t i=0;i<std::size(vrCoverage);i+=2)atlas[672+vrCoverage[i]]=uint16_t(vrCoverage[i+1]);
+    if(!pauseStrip.empty())for(int y=0;y<104;++y)
+        std::copy_n(pauseStrip.data()+416*y,416,atlas.data()+1024*y+256);
+    renderer.UploadVram(fontRow,144,atlas.data());
+}
 void UploadFont(gt2view::SceneRenderer& renderer) {
 #ifdef _WIN32
     HDC dc = CreateCompatibleDC(nullptr);
@@ -126,7 +139,7 @@ void UploadFont(gt2view::SceneRenderer& renderer) {
         atlas[size_t(y) * 1024 + size_t(x)] = uint16_t(v | (v << 5) | (v << 10));
     }
     SelectObject(dc, oldFont); SelectObject(dc, oldBitmap); DeleteObject(font); DeleteObject(bitmap); DeleteDC(dc);
-    renderer.UploadVram(fontRow, 144, atlas.data());
+    UploadMenuAtlas(renderer,atlas);
 #else
     // Compact built-in 5x7 lettering; no platform font files are required on the headset.
     static constexpr uint8_t glyphs[][5] = {
@@ -163,7 +176,7 @@ void UploadFont(gt2view::SceneRenderer& renderer) {
                       size_t(((c - 32) % 16) * 16 + x * 2 + 1 + dx)] = 0x7fff;
         }
     }
-    renderer.UploadVram(fontRow, 144, atlas.data());
+    UploadMenuAtlas(renderer,atlas);
 #endif
 }
 
@@ -429,6 +442,27 @@ int AdaptivePedalStrength() { return adaptive; }
 int OverlayRumbleStrength() { return rumble; }
 
 namespace {
+constexpr char repositoryUrl[]="https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc";
+void OpenRepository() {
+#if defined(__ANDROID__)
+    auto* vm=static_cast<JavaVM*>(android::JavaVm());
+    auto activity=static_cast<jobject>(android::Activity());
+    JNIEnv* env=nullptr;
+    if(!vm || !activity || vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK) return;
+    auto cls=env->GetObjectClass(activity);
+    auto open=cls?env->GetMethodID(cls,"openRepository","(Ljava/lang/String;)V"):nullptr;
+    auto url=open?env->NewStringUTF(repositoryUrl):nullptr;
+    if(url)env->CallVoidMethod(activity,open,url);
+    if(env->ExceptionCheck())env->ExceptionClear();
+    if(url)env->DeleteLocalRef(url);
+    if(cls)env->DeleteLocalRef(cls);
+#elif defined(_WIN32)
+    ShellExecuteA(nullptr,"open",repositoryUrl,nullptr,nullptr,SW_SHOWNORMAL);
+#elif !defined(__EMSCRIPTEN__)
+    SDL_OpenURL(repositoryUrl);
+#endif
+}
+
 struct NativeCanvas {
     std::vector<gt2view::SceneVertex> vertices;
     size_t stretched = 0; // the first vertices fill the whole window (panel backgrounds); the rest keep 4:3
@@ -504,31 +538,14 @@ std::string KeyLabel(int key) {
     }
 }
 
+#include "vr_panel.inl"
 void Panel(GameWindow& window, const std::string& title, const std::vector<std::string>& rows, int selected,
            const std::string& status, const std::string& footer) {
-    NativeCanvas canvas;
-    canvas.Quad(28, 24, 744, 552, 0x101c2a); canvas.Quad(28, 24, 744, 5, 0x42b6f5);
-    canvas.stretched = canvas.vertices.size();
-    canvas.Text(54, 48, title, 0xffffff);
-    // One row pitch on every page; pages past the first show the next block of rows (112 + 10 * 32 still clears the status line).
-    constexpr size_t kRowsPerPage = 11;
-    constexpr float kRowPitch = 32;
-    static_assert(112 + (kRowsPerPage - 1) * kRowPitch + 24 < 479, "a full page must clear the status line");
-    const size_t pageCount = std::max<size_t>(1, (rows.size() + kRowsPerPage - 1) / kRowsPerPage);
-    const size_t page = selected < 0 ? 0 : std::min<size_t>(size_t(selected) / kRowsPerPage, pageCount - 1);
-    const size_t first = page * kRowsPerPage;
-    for (size_t i = first; i < std::min(rows.size(), first + kRowsPerPage); ++i) {
-        const float y = 112 + float(i - first) * kRowPitch;
-        if (int(i) == selected) canvas.Quad(44, y - 4, 711, 30, 0x234b68);
-        canvas.Text(56, y, rows[i].substr(0, 57), int(i) == selected ? 0x8ed8f8 : 0xe2e8f0);
-    }
-    if (pageCount > 1) {
-        const std::string indicator = std::to_string(page + 1) + " / " + std::to_string(pageCount);
-        canvas.Text(736.f - float(indicator.size()) * 12.f, 48, indicator, 0x8ed8f8);
-    }
-    canvas.Text(54, 479, status.substr(0, 57), 0xa8b7c8);
-    canvas.Text(54, 520, footer, 0xffffff);
-    std::vector<gt2view::DrawItem> items; canvas.Append(window.Renderer(), items);
+    GamePanel panel;
+    panel.Draw(title,rows,selected,status,footer);
+    std::vector<gt2view::DrawItem> items;
+    panel.Append(window.Renderer(),items);
+    items.back().blend=gt2view::kBlendAlpha;
     window.EndFrame(items);
 }
 gt2::career::CareerSave* cheatSave = nullptr;
@@ -1205,7 +1222,7 @@ void ShowSettingsMenu(GameWindow& window) {
     PrepareNativeUi(window.Renderer()); window.Input().StopFeedback();
     const bool vr = VrMode();
     if (vrScale < 0) vrScale = vr ? int(VrOptionsInUse().renderScale * 100 + 0.5f) : baseVrSettings.renderScale;
-    int page = 0, selected = 0, carPage = 0;
+    int page = 0, selected = kMainResume, carPage = 0;
     int lastMainRow = -1, lastMainPage = -1; // the main page's status description
     int kbCapture = -1; // the keyboard action waiting for a key, -1 when not capturing
     gt2::vr::MenuTriggers triggers;
@@ -1409,8 +1426,19 @@ void ShowSettingsMenu(GameWindow& window) {
                 continue;
             }
             const int count = int(rows.size());
-            if ((vr && window.PadPressed(gt2::input::ps1::kSquare)) || window.Pressed(gt2::keys::kUp)) selected = (selected + count - 1) % count;
-            if ((vr && window.PadPressed(gt2::input::ps1::kR1)) || window.Pressed(gt2::keys::kDown)) selected = (selected + 1) % count;
+            if(page==0) {
+                if(window.PadPressed(gt2::input::ps1::kL3) || window.KeyPressed(gt2::keys::kF7)) OpenRepository();
+                constexpr int up[]={8,8,8,9,0,1,2,3,5,7}, down[]={4,5,6,7,8,8,8,9,1,3};
+                if(window.Pressed(gt2::keys::kUp))selected=up[selected];
+                else if(window.Pressed(gt2::keys::kDown))selected=down[selected];
+                else if(window.Pressed(gt2::keys::kLeft))selected=selected>=8?17-selected:selected/4*4+(selected+3)%4;
+                else if(window.Pressed(gt2::keys::kRight))selected=selected>=8?17-selected:selected/4*4+(selected+1)%4;
+                else if(window.PadPressed(gt2::input::ps1::kSquare))selected=(selected+count-1)%count;
+                else if(window.PadPressed(gt2::input::ps1::kR1))selected=(selected+1)%count;
+            } else {
+                if ((vr && window.PadPressed(gt2::input::ps1::kSquare)) || window.Pressed(gt2::keys::kUp)) selected = (selected + count - 1) % count;
+                if ((vr && window.PadPressed(gt2::input::ps1::kR1)) || window.Pressed(gt2::keys::kDown)) selected = (selected + 1) % count;
+            }
             const bool accept = window.Pressed(gt2::keys::kReturn);
             int direction = triggers.Update(window.Pad().pressureL2 / 255.f, window.Pad().pressureR2 / 255.f);
             if (!vr) {
@@ -1913,6 +1941,7 @@ std::string SelectGameDisc(const std::string& root, const std::string& preferred
     std::printf("player: disc picker (%s), %zu installed disc(s)\n", vrMode ? "VR" : "desktop", modes.size());
     while (window.BeginFrame()) {
         if (window.Pressed(gt2::keys::kEscape) || window.Pressed(gt2::keys::kBack)) return {};
+        if (window.PadPressed(gt2::input::ps1::kL3) || window.KeyPressed(gt2::keys::kF7)) OpenRepository();
         if (window.Pressed(gt2::keys::kUp)) selected = (selected + int(modes.size()) - 1) % int(modes.size());
         if (window.Pressed(gt2::keys::kDown)) selected = (selected + 1) % int(modes.size());
         if (window.Pressed(gt2::keys::kReturn)) {
@@ -1927,7 +1956,16 @@ std::string SelectGameDisc(const std::string& root, const std::string& preferred
     return {};
 }
 
-void ShowPcOverlay(GameWindow& window, const std::vector<gt2view::DrawItem>&, size_t) {
+void ShowPcOverlay(GameWindow& window, const std::vector<gt2view::DrawItem>& last, size_t scene) {
+    pauseStrip.clear();
+#ifndef __EMSCRIPTEN__
+    if(scene && scene<=last.size() && (!VrMode() || window.Renderer().StereoReady())) {
+        pauseStrip.resize(416*104);
+        window.Renderer().CapturePauseStrip(last,scene,pauseStrip.data(),VrMode());
+        if(!pauseStrip.front())pauseStrip.clear();
+    }
+#endif
     ShowSettingsMenu(window);
+    pauseStrip.clear();
 }
 }
