@@ -42,7 +42,8 @@ try {
     $readmeImage = 'docs/images/cockpit-0.5.0.png'
     $gt4Image = 'docs/images/gt4-course-selection.png'
     $modImage = 'docs/images/mod-datasets-picker.png'
-    $featureImages = @('docs/images/gt4-paris-grid.png', 'docs/images/arcade-16-cars-seattle.png', 'docs/images/multiplayer-1.0.0.png', 'docs/images/cockpit-1.0.0.png', 'docs/images/seattle-original-1.0.0.png', 'docs/images/seattle-hd-1.0.0.png', 'docs/images/issue152-course-tile-inset.png', 'docs/images/issue-161-before-after.png')
+    $featureImages = @('docs/images/settings-home.png', 'docs/images/settings-hud.png', 'docs/images/settings-race.png',
+                       'docs/images/gt4-paris-grid.png', 'docs/images/arcade-16-cars-seattle.png', 'docs/images/multiplayer-1.0.0.png', 'docs/images/cockpit-1.0.0.png', 'docs/images/seattle-original-1.0.0.png', 'docs/images/seattle-hd-1.0.0.png', 'docs/images/issue152-course-tile-inset.png', 'docs/images/issue-161-before-after.png')
     $ignoreRules = @(Get-Content -LiteralPath '.gitignore')
     foreach ($image in (@($readmeImage, $gt4Image, $modImage) + $featureImages)) {
         if ($ignoreRules -notcontains "!$image") { throw "README image needs an explicit .gitignore exception: $image" }

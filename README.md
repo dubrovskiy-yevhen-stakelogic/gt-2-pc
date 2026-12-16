@@ -9,6 +9,37 @@ support. The browser compiles the same game code to WebAssembly and renders with
 WebGL2. Gameplay fixes belong to the shared C++ code and reach each platform when
 it is rebuilt.
 
+## In-game settings (F10)
+
+**Playing through RecompLauncher?** Launch GT2, choose your disc, then press <kbd>F10</kbd> in a game menu or during a race. You can change settings without leaving the game. A short press of **Start** during a race opens the original PlayStation pause screen.
+
+| Platform | Open the settings menu |
+| --- | --- |
+| Desktop keyboard | <kbd>F10</kbd> |
+| Gamepad | Hold **Start** for one second, or press **Start + Select** together. |
+| Quest / PCVR | Click both sticks together (**L3 + R3**), or hold both grips and press **Menu**. On Quest you can also hold the left **Menu** button for one second. |
+| Browser | <kbd>Shift</kbd> + <kbd>Q</kbd> |
+
+<p align="center">
+  <a href="docs/images/settings-home.png"><img src="docs/images/settings-home.png" width="640" alt="GT2 settings home with eight tiles, a preview of the current race and the red Resume button"></a>
+</p>
+
+Use the **arrow keys** to navigate, **Enter** to select and **Esc** to go back. In VR, use the stick to navigate, **A** to select, **B** to go back and the triggers to change values. Choose **Resume** to return to the game.
+
+| Show the speedometer | Customize a race |
+| --- | --- |
+| [![HUD with Speed / RPM / gear switched on](docs/images/settings-hud.png)](docs/images/settings-hud.png) | [![Race settings with grid size, career options, physics, AI and audio](docs/images/settings-race.png)](docs/images/settings-race.png) |
+| **HUD → Speed / RPM / gear → ON** shows the instruments. New profiles start with them on. Change **Speed units** to switch between km/h and mph. | **Race settings** lets you race up to 16 cars in supported events, adjust career laps and tyre wear, and set CPU Handicap. Import [GT4 data](#gran-turismo-4) to choose physics and AI, engine sound and music. |
+
+| Menu | What you can change |
+| --- | --- |
+| **Graphics** | Set resolution, draw distance, texture filtering and static course caching. Turn on the FPS profiler or set separate Quest AppSW rates for GT2 and GT4 tracks. |
+| **Options** | Enable unlocks or turn on **Expanded garage** for up to 4,096 cars in Simulation. |
+| **Content** | Switch discs, toggle HD textures and GT4 car models, or skip the PlayStation intro. |
+| **Controls** | Remap inputs and adjust steering and vibration. |
+| **Cockpit** | Adjust the seat, wheel and mirrors, or turn on clear glass. |
+| **Campaign** | In Simulation GT Mode, start a new campaign or restore the previous one from backup. |
+
 ## Gran Turismo 4
 
 Race GT2 and GT4 cars together on **81 GT4 layouts** with up to **16 cars**.
@@ -296,7 +327,7 @@ installed build; older releases do not include all of these features. See
 - Three VR driving modes on PCVR and Quest: **Stick, Virtual wheel and Motion**. One/two-handed wheel grabbing with animated hands; all fingers stay closed while holding the wheel. Motion uses wrist rotation around the forearm, with grip-held steering and independent trigger pedals.
 - VR Controls submenu: driving bindings, steering sensitivity/dead zone, hold/toggle wheel grip, selected steering stick/motion hand, wheel position/size and height-only adjustment of the original starting flythrough. VR steering and native replays retain 12-bit precision. Automatic brake-to-reverse is available.
 - VR Graphics submenu: 50–200% eye resolution (100% by default), available headset refresh rates, MSAA, distance, textures, foveation and vibration. On Quest, change **Eye resolution** or **AppSW** in Graphics without restarting. Quest uses **AppSW GT2** (45 → 90 Hz by default) for GT2 tracks and **AppSW GT4** (36 → 72 Hz by default) for imported GT4 tracks. Each setting saves separately. Choose **Off**, **36 → 72 Hz** or **45 → 90 Hz** where supported. **Native refresh** sets the display rate when AppSW is off. The track selects the profile regardless of car model or physics. Existing installations with a single AppSW setting start with these two defaults. PC VR eye resolution still requires a restart. Static course caching defaults to on. Existing profiles keep their saved choice.
-- Saved km/h / mph selection in the VR HUD menu, with km/h as the default on both discs. Speed, RPM and gear are on by default for new profiles. To turn them on in an existing profile, open **HUD elements → Speed / RPM / gear**. Saved HUD visibility controls for map, lap/times, records, gauges, turbo, tyres, mirror, countdown, warnings, messages and replay caption. The original accelerator / brake / steering input display (Replay Info level 2) can be enforced during a race for trail-braking and input practice; it is off by default.
+- Saved km/h / mph selection in the VR HUD menu, with km/h as the default on both discs. Speed, RPM and gear are on by default for new profiles. To turn them on in an existing profile, open **HUD → Speed / RPM / gear**. Saved HUD visibility controls for map, lap/times, records, gauges, turbo, tyres, mirror, countdown, warnings, messages and replay caption. The original accelerator / brake / steering input display (Replay Info level 2) can be enforced during a race for trail-braking and input practice; it is off by default.
 - FPS profiler: application FPS, frame time, GPU time, 1% low, peak frame interval, texture-cache coverage and frustum-culling counts.
 - Arcade cheats: unlock all course selections and the car roster as reversible overrides. Simulation VR cheats: gold licences, 99,999,999 credits, event unlocks and a car catalogue for adding cars to the garage. Enable **Expanded garage** to raise the purchase limit from 100 to 4,096 cars. Career cheat writes are checked and backed up before replacing a save.
 - VR performance features: multiview stereo, both-eye frustum culling, decoded texture caching, staged uploads, direct MSAA rendering to compatible XR images, fixed peripheral foveation and CPU/GPU performance requests.
