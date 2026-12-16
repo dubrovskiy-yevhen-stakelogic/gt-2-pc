@@ -122,6 +122,17 @@ int main(int argc,char** argv) {
     const auto placement=gt2::sim::ExtendedTrackGridPlacement(f.track,course,i,2*65536);
     if (std::string(argv[1]).ends_with("gt4_paris_rally.json") && placement.startAngle != f.track.startAngle)
       throw std::runtime_error("Paris grid extends into the corner");
+    if(std::string(argv[1]).ends_with("hongkong.json")) {
+      const auto& rear=f.track.startGrid[5];
+      const auto& p=placement.position;
+      if(std::hypot(double(p[0])-rear[0],double(p[2])-rear[2])>40*65536)
+        throw std::runtime_error("Hong Kong grid extends past the start approach");
+      if(i>=marks+2) {
+        const auto& prev=gridPositions[i-2];
+        const double gap=std::hypot(double(p[0])-prev[0],double(p[2])-prev[2])/65536;
+        if(gap<5.3 || gap>9.)throw std::runtime_error("Hong Kong grid lane discontinuity");
+      }
+    }
     if(std::string(argv[1]).find("tsukuba")!=std::string::npos) {
       const auto& last=f.track.startGrid[4+i%2];const auto& prev=f.track.startGrid[2+i%2];
       for(size_t k:{size_t(0),size_t(2)})if(placement.position[k]!=int32_t(int64_t(last[k])+int64_t(i/2-2)*(int64_t(last[k])-prev[k])))throw std::runtime_error("Tsukuba start columns drift away from authored straight");

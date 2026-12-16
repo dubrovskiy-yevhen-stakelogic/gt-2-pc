@@ -329,21 +329,44 @@ GridPlacement ExtendedTrackGridPlacement(const Track& track, const NativeCourse&
             }
             if (fits) return straight;
         }
-        size_t index=FindChunkAlongCourse(track,0,last.data(),true);
+        // A long stagger continued through a bend can reach a different street.
+        // Build close pairs from the rear mark along the same route instead.
+        auto bendsBehindGrid = [&] {
+            size_t i=FindChunkAlongCourse(track,0,right.data(),true);
+            double remaining=double((kMaxCars-marks)/2)*30*65536;
+            for(size_t n=0;n<track.chunks.size() && remaining>0;++n) {
+                const auto& end=track.chunks[i].origin;
+                i=track.chunks[i].prev;
+                const auto& start=track.chunks[i].origin;
+                const double x=double(end[0])-start[0],z=double(end[2])-start[2];
+                const double span=std::hypot(x,z);
+                if(x*sx-z*cz < .94*span)return true;
+                remaining-=span;
+            }
+            return false;
+        };
+        const bool pairedBend = marks == kOriginalCars && !singleFile && !compactTail &&
+            rowStagger > 10*65536 && laneGap > 4*65536 && bendsBehindGrid();
+        const auto& tail = pairedBend ? right : last;
+        size_t index=FindChunkAlongCourse(track,0,tail.data(),true);
         auto length=[&](size_t i) {const auto& a=track.chunks[i];const auto& b=track.chunks[a.next];return std::hypot(double(b.origin[0])-a.origin[0],double(b.origin[2])-a.origin[2]);};
         const auto& a=track.chunks[index];const auto& b=track.chunks[a.next];
         const double len=std::max(1.,length(index)),dx=(double(b.origin[0])-a.origin[0])/len,dz=(double(b.origin[2])-a.origin[2])/len;
-        const double px=double(last[0])-a.origin[0],pz=double(last[2])-a.origin[2];
+        const double px=double(tail[0])-a.origin[0],pz=double(tail[2])-a.origin[2];
         // RNW origin is not necessarily the asphalt centre (e.g. Sarthe pit straight).
         // Preserve the source grid lane offset instead of clamping it toward that origin.
-        const double lateral=px*(-dz)+pz*dx;
+        const double tailOffset=px*(-dz)+pz*dx;
+        const double lateral=pairedBend ?
+            std::clamp(tailOffset*.5,-4.*65536,4.*65536)+(slot%2?-2.4:2.4)*65536 : tailOffset;
         const double anchorT=std::clamp((px*dx+pz*dz)/len,0.,1.);
-        const double elevationOffset=last[1]-a.origin[1]-anchorT*(double(b.origin[1])-a.origin[1]);
+        const double elevationOffset=tail[1]-a.origin[1]-anchorT*(double(b.origin[1])-a.origin[1]);
         const double spacing=marks < kOriginalCars ? 12.*65536 : std::clamp(std::hypot(double(last[0])-previous[0],double(last[2])-previous[2]),18.*65536,30.*65536);
         double distance=std::clamp(px*dx+pz*dz,0.,len)-(singleFile ? double(slot - marks + 1) * 10 * 65536 : double((slot-row)/2)*spacing);
         // On a bend the source lanes can converge. Keep a full car-length gap
         // between the newly generated columns even when the source stagger is small.
-        if(!singleFile && slot%2) {
+        if(pairedBend) {
+            distance=anchorT*len-(6.5*(1+(slot-marks)/2)+2.0*(slot%2))*65536;
+        } else if(!singleFile && slot%2) {
             const auto& even=track.startGrid[row];
             const double stagger=std::abs((double(last[0])-even[0])*dx+(double(last[2])-even[2])*dz);
             distance-=std::max(0.,std::min(8.*65536,spacing*.5)-stagger);
@@ -361,7 +384,7 @@ GridPlacement ExtendedTrackGridPlacement(const Track& track, const NativeCourse&
         grid.startAngle=int32_t(std::llround(std::atan2(fx,-fz)*4096/(2*3.141592653589793)))&4095;
         // RNW guides can run beside pit lanes or cut inside a bend. Keep the
         // extended row on real asphalt, with room for the complete car footprint.
-        if(sourceSurface.surfaceHeight!=kNoSurfaceHeight)grid.position[1]+=sourceSurface.surfaceHeight-last[1];
+        if(!pairedBend && sourceSurface.surfaceHeight!=kNoSurfaceHeight)grid.position[1]+=sourceSurface.surfaceHeight-last[1];
         const auto initial=grid.position;
         auto rowSurface = gridSurface;
         auto fits=[&](double offset) {
@@ -378,7 +401,7 @@ GridPlacement ExtendedTrackGridPlacement(const Track& track, const NativeCourse&
             grid.position=position;grid.position[1]=height;return true;
         };
         bool placed=fits(0);
-        for(int shift=1;!placed && shift<=120;++shift)placed=fits(shift*.5)||fits(-shift*.5);
+        for(int shift=1;!placed && shift<=(pairedBend?4:120);++shift)placed=fits(shift*.5)||fits(-shift*.5);
         // Some imported starts transition from a paved pad to snow. Require
         // the new footprint to match the route surface at this row.
         if (!placed) {
