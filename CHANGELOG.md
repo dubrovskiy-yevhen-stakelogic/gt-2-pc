@@ -7,6 +7,7 @@
 - Export tracks, cars, physics data, engine sounds and music from your own GT4 USA v1.01 ISO with **EXPORT-GT4-DATA.bat**. The export also needs GT2 USA Simulation v1.2 data. If you already have a car pack, choose **N** when asked to reuse it so the exporter rebuilds the bundle.
 - Race on 81 layouts in Arcade, including city, dirt and snow courses. Open the GT4 course list with Square or Delete. Choose a grid of up to 16 cars, start at the back and watch the replay after the finish.
 - Choose **GT2**, **GT4** or **Hybrid** physics and AI for offline races on either game's tracks. GT2 remains the default. The experimental modes use a GT4 handling adapter and fall back to GT2 opponents where a racing line is unavailable.
+- Fix the incomplete GT4 USA engine sound catalogue error by extracting all eight exhaust sound variants. [#241](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/issues/241)
 - Select engine sound independently of handling. Switch music between GT2 and the 65-song GT4 playlist. Missing recordings fall back to GT2 audio.
 - Improve scenery rendering in Paris and on the Nürburgring, road contact near track edges, race results and rolling camera transitions. Keep the extended grid and intro camera on the correct street in both Hong Kong layouts.
 
