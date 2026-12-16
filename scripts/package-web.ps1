@@ -19,6 +19,7 @@ $licenses=@{
   'libcxx.txt'=(Join-Path $sdk 'system/lib/libcxx/LICENSE.TXT')
   'libcxxabi.txt'=(Join-Path $sdk 'system/lib/libcxxabi/LICENSE.TXT')
   'compiler-rt.txt'=(Join-Path $sdk 'system/lib/compiler-rt/LICENSE.TXT')
+  'Roboto.txt'=(Join-Path $root 'third_party/roboto/LICENSE')
   'stb.txt'=(Join-Path $root 'third_party/stb/LICENSE.txt')
   'xbr.txt'=(Join-Path $root 'third_party/xbr/LICENSE.txt')
 }

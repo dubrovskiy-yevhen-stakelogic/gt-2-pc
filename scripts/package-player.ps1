@@ -97,6 +97,7 @@ foreach ($name in $publicDocs) {
     Copy-Item -LiteralPath (Join-Path $repo "docs/$name") -Destination $destination
 }
 $licences = @{
+    'Roboto-Apache-2.0.txt' = (Join-Path $repo 'third_party/roboto/LICENSE')
     'OpenXR-Apache-2.0.txt' = (Join-Path $repo 'third_party/openxr/LICENSE')
     'JsonCpp-LICENSE.txt' = (Join-Path $repo 'third_party/openxr/JSONCPP-LICENSE.txt')
     'UltimateXR-MIT.txt' = (Join-Path $repo 'third_party/vrhands/ULTIMATEXR_LICENSE.txt')

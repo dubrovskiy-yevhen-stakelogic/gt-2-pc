@@ -228,6 +228,7 @@ static void CheckPcChanges(const char* discPath) {
     shell::GraphicsSettings graphics;
     Check(!graphics.modernCarReflections,"legacy car reflections remain the default");
     graphics.Parse("modern_car_reflections", "1");
+    Check(shell::VrSettings{}.renderScale == 100,"default VR eye resolution");
     Check(graphics.staticCourseCache,"static course cache defaults to on");
     graphics.Parse("render_height", "2160");
     shell::GraphicsSettings restored;

@@ -1,5 +1,7 @@
 # Dependencies and provenance
 
+- Menu text uses a rasterized ASCII subset of Roboto Medium, copyright 2011 Google Inc. See the Apache 2.0 license in the source kit at `third_party/roboto/LICENSE`.
+
 - Optional GT4 import tools: GTPS2ModelTool and PDTools, MIT. The preparation script builds pinned source archives; their versions and SHA-256 checks are recorded in `scripts/import_gt4_models.py`, and the original notices remain in the tool cache. These external tools are not linked into the game or bundled as binaries. Python, Pillow, NumPy and the .NET SDK are separate conversion prerequisites.
 - `tools/gt4import`: handwritten CAR4/MDLS/Tex1, SpecDB and showroom-pose code from the native GT4 reconstruction project. `PROVENANCE.json` and `SHOWROOM-PROVENANCE.json` record the imported source paths and hashes. No game bytes or generated decompiler output are included.
 

@@ -7,6 +7,8 @@
 template<class Check>
 void CockpitCameraChecks(Check check) {
     check(gt2::shell::VrPreferences("race_view=3\nunlock_cars=1\n")=="race_view=3\n", "last camera view is shared between discs without earned progress");
+    check(gt2::shell::VrPreferences("static_course_cache=0\nunlock_cars=1\n")=="static_course_cache=0\n",
+          "course cache preference follows the player between discs");
     for (int oldView = 0; oldView <= 3; ++oldView) {
         const auto oldSettings = "race_view=" + std::to_string(oldView) + "\r\nunlock_cars=1\r\n";
         const auto newSettings = gt2::shell::MigrateRaceViewPreferences(oldSettings);

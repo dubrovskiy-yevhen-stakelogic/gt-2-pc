@@ -1395,7 +1395,6 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Back");
         }
         if (!vr && title.starts_with("GT2 VR")) title.replace(0, 6, "GT2");
-        if (page == 0) title += std::string(" / v") + gt2::kVersion;
         if (!first) {
             if (!window.BeginFrame()) break;
             if (page == 14 && kbCapture >= 0) {

@@ -102,7 +102,7 @@ struct GamePanel : NativeCanvas {
         const bool home=(title.starts_with("GT2 VR / MENU") || title.starts_with("GT2 / MENU")) && rows.size()==10;
         const bool discs=title=="GRAN TURISMO 2 / SELECT DISC";
         const bool loading=title=="GRAN TURISMO 2" && sel<0;
-        Header(home?"PAUSE":discs?"SELECT DISC":loading?"LOADING":title.starts_with("GT2 VR / ")?title.substr(9):title.starts_with("GT2 / ")?title.substr(6):title);
+        Header(home?std::string("PAUSE   /   v")+gt2::kVersion:discs?"SELECT DISC":loading?"LOADING":title.starts_with("GT2 VR / ")?title.substr(9):title.starts_with("GT2 / ")?title.substr(6):title);
         if(home) {
             constexpr const char* labels[]={"Graphics","Options","HUD","Content","Controls","Cockpit","Race settings","Campaign"};
             for(int i=0;i<8;++i) {

@@ -46,7 +46,7 @@ The Driver camera starts in Cockpit mode. Open **Cockpit / driver view** to swit
 
 ## Graphics, performance and HUD
 
-VR settings save automatically and are shared between both discs. Eye resolution is 50–200% of the runtime's recommended width and height and requires a restart. Available OpenXR refresh rates are listed dynamically; accepted changes apply immediately. Initial defaults are 72 Hz, 130% resolution, MSAA 2x and the entire detailed course. Existing saved preferences are retained.
+VR settings save automatically and apply to both discs. Eye resolution (50–200%) and AppSW changes take effect in game. Quest chooses the profile by track. GT2 starts at 45 frames per second on a 90 Hz display and imported GT4 tracks at 36 on 72 Hz. Change each profile independently under Graphics. When AppSW is off or unavailable, the headset uses a supported native refresh rate.
 
 MSAA, texture filtering, draw distance, foveation and vibration can be adjusted. **Draw Distance** and **Mirror Distance** are separate. A metre value is a hard far clip in the camera or mirror views respectively, with submission culling to the nearest chunk/scenery extent. The PS1 setting keeps the authored camera render list and the PS1's ~100 m mirror key, and Entire course removes the limit. Scenery keeps its authored LOD ladder and uses its farthest representation only when the distance reaches past it. Entire course extends all road and scenery to full distance and detail, including large mountains. It selects the authored nearest scenery representation, including empty near entries for distant-only course copies, so simplified asphalt and hills do not overlap the detailed course. When detailed course geometry is present, matching coarse scenery surfaces are replaced by it; independent scenery keeps the selected distance. Stereo frustum culling still skips objects outside both eyes. Foveation Off/Low/Balanced/High changes peripheral fragment shading; the centre, menus, HUD and mirror remain full rate. It is fixed foveation, not eye tracking, and falls back to full-rate shading where unsupported.
 
@@ -70,11 +70,11 @@ In **HUD elements > Speed units**, use either trigger to switch between **km/h**
 
 ## First-launch defaults
 
-Each new disc profile uses 130% eye resolution, 72 Hz, MSAA 2x, smooth perspective-correct textures, the entire course with its authored near scenery representations and medium foveation. Multiview is on, horizon lock is 60%, world scale is 100%, the near plane is 50 mm and seat offsets are zero. The stored flat frame cap is 72; VR presentation follows the selected 72 Hz headset rate.
+New profiles use 100% eye resolution, static course caching, MSAA 2x, smooth perspective-correct textures, the entire course and medium foveation. Multiview is on, horizon lock is 60%, world scale is 100%, the near plane is 50 mm and seat offsets are zero. Native refresh defaults to 72 Hz.
 
 Driving starts in Virtual wheel mode, with the wheel 28 cm below, 38 cm forward and 18 cm in radius. The original start flythrough is lowered by 200 cm. Automatic brake-to-reverse is on; the steering stick is left and the Motion hand is right. Bindings follow the controls table. The instrument HUD is off; other HUD elements are on. Physical cockpit gauges remain visible. The profiler is off, vibration is 100%, speed units are km/h, music volume is 240/255 and effects volume is 192/255.
 
-All cheats and unlock overrides start off on both discs; no career progress, cars, money or licences are prewritten. Both profiles remain editable in the game. Startup seeds these settings only when neither settings file exists; updates preserve existing preferences. PCVR also starts at 130% eye resolution; flat desktop rendering scale remains 100%. All platforms default to km/h, the instrument HUD off and the profiler off.
+All cheats and unlock overrides start off on both discs; no career progress, cars, money or licences are prewritten. Both profiles remain editable in the game. Startup seeds these settings only when neither settings file exists; updates preserve existing preferences. PCVR also starts at 100% eye resolution; flat desktop rendering scale remains 100%. All platforms default to km/h, the instrument HUD off and the profiler off.
 
 ## Cheats and saves
 

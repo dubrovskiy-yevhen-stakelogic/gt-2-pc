@@ -1,18 +1,42 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-16
 
+### Gran Turismo 4
+
+- Export tracks, cars, physics data, engine sounds and music from your own GT4 USA v1.01 ISO with **EXPORT-GT4-DATA.bat**. The export also needs GT2 USA Simulation v1.2 data. If you already have a car pack, choose **N** when asked to reuse it so the exporter rebuilds the bundle.
+- Race on 81 layouts in Arcade, including city, dirt and snow courses. Open the GT4 course list with Square or Delete. Choose a grid of up to 16 cars, start at the back and watch the replay after the finish.
+- Choose **GT2**, **GT4** or **Hybrid** physics and AI for offline races on either game's tracks. GT2 remains the default. The experimental modes use a GT4 handling adapter and fall back to GT2 opponents where a racing line is unavailable.
+- Select engine sound independently of handling. Switch music between GT2 and the 65-song GT4 playlist. Missing recordings fall back to GT2 audio.
+- Improve scenery rendering in Paris and on the Nürburgring, road contact near track edges, race results and rolling camera transitions. Keep the extended grid and intro camera on the correct street in both Hong Kong layouts.
+
+### Quest and VR
+
+- Use separate AppSW settings for each track family. GT2 defaults to **45 → 90 Hz** and GT4 to **36 → 72 Hz** on supported Quest headsets. Change either profile or eye resolution during play. New profiles start at **100%** eye resolution with **Static course cache** enabled. Updates preserve explicit preferences.
+- Correct motion vectors for cockpit, wheel and HUD layers, reset frame history on camera cuts and improve the transition from the intro to the driving view. Add clear cockpit glass and lower the profiler.
+- Use the same redesigned pause and disc menus on desktop and in VR. The pause menu shows the current race. Press X on the left Touch controller to change the GT4 replay view.
+
+### Racing and controls
+
+- Expand the Simulation garage to 4,096 cars with the optional **Expanded garage** setting. Disabling it restores the 100-car purchase limit and keeps cars already owned. Back up expanded saves before using older builds.
+- Restore rally opponents on European discs. Keep local Battle controllers on separate ports after reconnecting and handle delayed multiplayer inputs more reliably.
+- Map L1 on Touch and Select on the keyboard. Restore readable tachometer numbers with smooth filtering and correct Skyline rear lamp visibility.
 - Add an optional right-stick throttle/brake control with analog travel, a centre deadzone and shared settings between discs.
-
 - Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))
 - Ignore stale start-grid rows beyond the original six and keep expanded grids on the road. ([#214](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/214))
 - Use the retail HD texture pack for modified datasets when no dataset-specific pack is installed. ([#210](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/210))
-- Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
 - Run GT Mode map Demo items as the event's AI race without changing the career. ([#205](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/205))
 - Show GT Mode map Demo races with the original's TV trackside cameras and replay camera controls (the demo's rules: no race music, REPLAY countdown). ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add a Hood camera to the race camera cycle (cockpit -> hood -> chase near -> chase far -> hidden car): the eye rides the car body above the windshield header, pitched over the hood, and stays rigid over curbs. Keep the selected camera when loading older settings. ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
+
+### Installation and builds
+
+- Fix PAL menus and logos, GT2 Plus installation and disc handling.
+- Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
 - Build cleanly with recent Clang versions that warn about memcpy into the career state block. ([#225](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/225))
+
+Thanks to **@lucianodato** and **@19WAS85** for the contributions linked above.
 
 ## 1.1.1 - 2026-12-03
 

@@ -63,6 +63,7 @@ texture_mapping=perspective
 scenery_detail=original
 draw_distance=all
 mirror_draw_distance=all
+static_course_cache=1
 adaptive=60
 rumble=100
 unlock_courses=0
