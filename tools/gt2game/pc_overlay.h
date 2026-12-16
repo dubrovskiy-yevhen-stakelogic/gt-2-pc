@@ -21,6 +21,9 @@ void LoadOverlaySettings(const std::string& baseSettingsPath);
 bool OverlayRightStickPedals();
 int AdaptivePedalStrength();
 int OverlayRefreshRate();
+#ifdef __ANDROID__
+void SelectRaceRefresh(GameWindow& window, bool imported);
+#endif
 int OverlayFoveation();
 const gt2::vr::DrivingSettings& OverlayDrivingSettings();
 const gt2::vr::ControlBindings& OverlayControlBindings();

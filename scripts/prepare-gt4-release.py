@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -95,7 +96,35 @@ def model_command(tool):
     return ['dotnet', tool] if tool.suffix.lower() == '.dll' else [tool]
 
 
-def extract_gt4(iso, vol, profiles, needed_codes=None):
+def export_music(read_bgm, output):
+    # MADS v2 group 2 is the racing playlist. Other groups include short event cues.
+    table = read_bgm('ads.inf')
+    if len(table) < 44 or table[:4] != b'MADS' or struct.unpack_from('<I', table, 4)[0] != 2:
+        raise ValueError('Invalid GT4 music catalogue')
+    offset, count = struct.unpack_from('<II', table, 0x14 + 2 * 8)
+    if count != 65 or offset + count * 24 > len(table):
+        raise ValueError('Unexpected GT4 USA racing playlist')
+    output.mkdir(parents=True)
+    for i in range(count):
+        start = struct.unpack_from('<I', table, offset + i * 24 + 4)[0]
+        end = table.find(bytes(1), start)
+        if not start or end <= start:
+            raise ValueError('Invalid GT4 song reference')
+        name = table[start:end].decode('ascii').lower()
+        if not name.endswith('.ads') or '/' in name or chr(92) in name or ':' in name:
+            raise ValueError('Invalid GT4 song filename')
+        data = read_bgm(name)
+        if len(data) < 40:
+            raise ValueError('Truncated GT4 song '+name)
+        magic, size, fmt, rate, channels, block, body, length = struct.unpack_from('<4s5I8x4sI', data)
+        if ((magic, size, fmt, channels, block, body) != (b'SShd', 24, 16, 2, 1024, b'SSbd')
+                or rate not in (44100, 48000) or length != len(data)-40 or not length or length % 2048):
+            raise ValueError('Invalid GT4 music stream '+name)
+        (output/f'{i}.ads').write_bytes(data)
+    print(f'GT4 music: {count} racing tracks', flush=True)
+
+
+def extract_gt4(iso, vol, profiles, needed_codes=None, music=None):
     with iso.open('rb') as stream:
         index = inventory(stream)
         disc = for_toc(profiles, index['toc_fingerprint_sha256'])
@@ -115,6 +144,9 @@ def extract_gt4(iso, vol, profiles, needed_codes=None):
             vol.mkdir(parents=True, exist_ok=True)
         entries = {e['path']: e for e in index['entries'] if e['kind']}
         specdb = f"specdb/{disc['specdb']}/"
+        if music is not None and disc.get('core', True):
+            bgm = {path.lower(): entry for path, entry in entries.items() if path.lower().startswith('bgm/us/')}
+            export_music(lambda name: extract(stream, bgm['bgm/us/'+name]), music)
         for path, entry in entries.items():
             if not path.startswith(('car/lod/', 'car/open/', 'car/menu/', 'sound/engine/', 'sound/normal0/', 'sound/turbo0/', specdb)):
                 continue
@@ -351,7 +383,8 @@ def main():
                  '-p:PDToolsRoot='+str(pdtools),'-p:NuGetAudit=false'], logs/'build-catalog.log')
         catalog_tool = target/'gt4catalog.dll'
     profiles = read(ROOT/'scripts/gt4_profiles.json')
-    source, source_disc = extract_gt4(args.iso, stage/'vol', profiles)
+    source, source_disc = extract_gt4(args.iso, stage/'vol', profiles,
+                                      music=None if args.models else stage/'music')
     specdb = stage/'vol/specdb'/source_disc['specdb']
     command([*model_command(catalog_tool),specdb,stage/'catalog.json','american','--physics'], logs/'catalog.log')
     added_catalog = read(stage/'catalog.json')
@@ -387,6 +420,8 @@ def main():
     script('build_gt4_native.py',native_args,logs/'native.log')
     command([tools['gt4specdbexport'],specdb,stage/'specdb-json'],logs/'specdb-json.log')
     if source_disc.get('core', True):
+        if not args.models:
+            (stage/'music').rename(pack/'music')
         export_engine_audio(stage/'vol', stage/'specdb-json', pack, manifest, added)
     wheels = ['--specdb',stage/'specdb-json','--alignment',stage/'native/report.json',
               '--output',stage/'native/native-v16/wheels.json']

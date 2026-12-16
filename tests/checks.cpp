@@ -228,7 +228,7 @@ static void CheckPcChanges(const char* discPath) {
     shell::GraphicsSettings graphics;
     Check(!graphics.modernCarReflections,"legacy car reflections remain the default");
     graphics.Parse("modern_car_reflections", "1");
-    graphics.Parse("static_course_cache", "1");
+    Check(graphics.staticCourseCache,"static course cache defaults to on");
     graphics.Parse("render_height", "2160");
     shell::GraphicsSettings restored;
     std::istringstream settings(graphics.Serialize());

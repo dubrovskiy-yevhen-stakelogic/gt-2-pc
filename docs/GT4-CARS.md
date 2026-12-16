@@ -44,7 +44,7 @@ creates the verified `gt4-models.tar` bundle when conversion finishes. The first
 run requires internet access for tools and their dependencies; later runs reuse
 the cache. All downloaded tool archives are checked against pinned hashes.
 
-A fresh **GT4 USA v1.01** export includes cars, engine sounds, 81 circuit layouts, physics and AI.
+A fresh **GT4 USA v1.01** export includes cars, music, engine sounds, 81 circuit layouts, physics and AI.
 The installer keeps the circuits under `modelsets/gt4/gt4-tracks` and their native
 driving data under `modelsets/gt4/physics`. Select **F10 > Race settings > Physics & AI**
 on a GT2 or GT4 circuit to try [GT4 or Hybrid](GT4-GT2-PHYSICS.md#switching-physics).
@@ -135,6 +135,8 @@ see [save transfer](SAVE-TRANSFER.md).
 ## Limits
 
 GT2 physics is the default for every car. **F10 > Race settings > Engine sound** switches independently between GT2 (default), GT4 and Hybrid.
+**F10 > Race settings > Music** selects GT2 (default) or GT4. The exporter reads the 65 racing songs
+listed in `bgm/us/ads.inf` and stores them in `modelsets/gt4/music`. A fresh export is required for older bundles.
 The export stores stock intake and exhaust banks in `modelsets/gt4/audio`. GT4 uses all available matches.
 Hybrid uses them for imported cars and active replacements. Missing banks fall back to GT2.
 Generated cabins can have fitting

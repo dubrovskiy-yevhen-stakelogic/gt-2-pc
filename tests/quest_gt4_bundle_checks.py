@@ -15,6 +15,11 @@ spec.loader.exec_module(bundle)
 
 
 class BundleChecks(unittest.TestCase):
+    def test_partial_music_export_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'racing playlist'):
+            bundle.validate_catalogue({'modelsets/gt4/music/0.ads'}, {}.__getitem__)
+
+
     def test_audio_requires_the_matching_exhaust(self):
         root = 'modelsets/gt4/audio/'
         files = {root+'index.json': json.dumps({'nr32n': {'number': 47408, 'variant': 4}}).encode(),

@@ -150,7 +150,7 @@ void VkSceneRenderer::PrepareFrameTextures(const std::vector<DrawItem>& items,si
     for(size_t face=0;face<3;++face)for(size_t draw=0;draw<nativeEnvironmentFaces_[face].size();++draw) {
         if(!nativeEnvironmentCached_[face][draw])continue;
         const auto& item=nativeEnvironmentFaces_[face][draw];
-        const auto* vertices=VertexAt(item.firstVertex);
+        const auto* vertices=VertexAt(item.firstVertex,item.vertexCount);
         if(!vertices){nativeEnvironmentCached_[face][draw]=0;continue;}
         const uint64_t range=(uint64_t(item.firstVertex)<<32)|item.vertexCount;
         auto [found,added]=environmentCodedRanges_.try_emplace(range,true);
@@ -220,14 +220,14 @@ void VkSceneRenderer::PrepareDecodedTextures(const std::vector<DrawItem>& items,
                 uint64_t(item.firstVertex) + item.vertexCount <= uint64_t(kVrDrivingVertexBase) + kVrDrivingVertexLimit) {
                 // Interactive geometry can include the imported wheel's external
                 // RGBA texture. Only the hand/untextured path fits the cached shader.
-                const auto* driving = VertexAt(item.firstVertex);
+                const auto* driving = VertexAt(item.firstVertex,item.vertexCount);
                 bool supported = driving != nullptr;
                 for (uint32_t i = 0; supported && i < item.vertexCount; i += 3)
                     if (driving[i].flags & kExternalTexture) supported = false;
                 cachedDraws_[draw] = supported;
                 continue;
             }
-            const auto* vertices = VertexAt(item.firstVertex);
+            const auto* vertices = VertexAt(item.firstVertex,item.vertexCount);
             if (!vertices) continue; // never uploaded: RecordItems skips the draw
             const uint64_t range = (uint64_t(item.firstVertex) << 32) | item.vertexCount;
             auto [it, added] = materialRanges_.try_emplace(range);
@@ -264,6 +264,9 @@ void VkSceneRenderer::PrepareDecodedTextures(const std::vector<DrawItem>& items,
             cachedDraws_[draw] = supported && decoded_.misses == misses;
         }
     }
+    if(!overlapRecording_)CommitDecodedUploads();
+}
+void VkSceneRenderer::CommitDecodedUploads() {
     std::memcpy(decodedTable_.mapped, decoded_.table.data(), sizeof(decoded_.table));
     auto* upload = static_cast<uint32_t*>(decodedUpload_.mapped);
     for (uint32_t layer : decoded_.uploads)
@@ -318,7 +321,8 @@ void VkSceneRenderer::UploadDecodedTextures() {
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT; barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-    decodedInitialized_ = true; decoded_.uploads.clear();
+    decodedInitialized_ = true;
+    if(!overlapRecording_)decoded_.uploads.clear();
 }
 }
 

@@ -98,6 +98,8 @@ vr_hud_replay=1
 profiler=0
 vr_foveation=2
 vr_refresh=72
+vr_appsw_gt2=45
+vr_appsw_gt4=36
 unlock_sim_events=0
 )settings";
 void Command(android_app*, int32_t command) {

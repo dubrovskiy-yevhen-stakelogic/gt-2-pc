@@ -36,7 +36,7 @@ Press **R2** for grid size, **Select** for race mode and **Cross / Enter** to st
 
 ### Race settings
 
-Open **F10 > Race settings** during an offline race. Both settings default to **GT2**.
+Open **F10 > Race settings** during an offline race. Physics, engine sound and music default to **GT2**.
 
 | Mode | Physics & AI (experimental) | Engine sound |
 | --- | --- | --- |
@@ -45,7 +45,9 @@ Open **F10 > Race settings** during an offline race. Both settings default to **
 | Hybrid | Apply the adapter to imported cars and active replacements | Use GT4 recordings for imported cars and active replacements |
 
 The game saves your sound preference independently. Each new event starts with GT2 physics.
-Cars without matching recordings keep GT2 audio. Tyres, impacts and music stay unchanged.
+Cars without matching recordings keep GT2 audio. Tyres and impacts stay unchanged.
+
+**Music** switches between **GT2** and **GT4** independently of engine sound. GT4 plays the 65-song racing playlist in races and menus. Short event cues keep their original timing. If your bundle predates music support, run **EXPORT-GT4-DATA.bat** again and choose **N** to rebuild it. Until then, GT2 music plays.
 On tracks without a usable racing line, opponents use GT2 AI. See [how physics and AI work](docs/GT4-GT2-PHYSICS.md#switching-physics).
 
 ## Up to 16 cars on the grid
@@ -293,7 +295,7 @@ installed build; older releases do not include all of these features. See
 - Quest theatre-screen menus/movies and head-tracked stereo driving/replays. The HUD is projected per eye; the cockpit mirror sits on a physical surface inside the cabin.
 - Three VR driving modes on PCVR and Quest: **Stick, Virtual wheel and Motion**. One/two-handed wheel grabbing with animated hands; all fingers stay closed while holding the wheel. Motion uses wrist rotation around the forearm, with grip-held steering and independent trigger pedals.
 - VR Controls submenu: driving bindings, steering sensitivity/dead zone, hold/toggle wheel grip, selected steering stick/motion hand, wheel position/size and height-only adjustment of the original starting flythrough. VR steering and native replays retain 12-bit precision. Automatic brake-to-reverse is available.
-- VR Graphics submenu: 50–200% eye resolution, available headset refresh rates, MSAA, distance, textures, foveation and vibration. Resolution changes require a restart; other supported settings apply immediately.
+- VR Graphics submenu: 50–200% eye resolution, available headset refresh rates, MSAA, distance, textures, foveation and vibration. On Quest, change **Eye resolution** or **AppSW** in Graphics without restarting. Quest uses **AppSW GT2** (45 → 90 Hz by default) for GT2 tracks and **AppSW GT4** (36 → 72 Hz by default) for imported GT4 tracks. Each setting saves separately. Choose **Off**, **36 → 72 Hz** or **45 → 90 Hz** where supported. **Native refresh** sets the display rate when AppSW is off. The track selects the profile regardless of car model or physics. Existing installations with a single AppSW setting start with these two defaults. PC VR eye resolution still requires a restart. Static course caching defaults to on. Existing profiles keep their saved choice.
 - Saved km/h / mph selection in the VR HUD menu, with km/h as the default on both discs. Saved HUD visibility controls for map, lap/times, records, gauges, turbo, tyres, mirror, countdown, warnings, messages and replay caption. The original accelerator / brake / steering input display (Replay Info level 2) can be enforced during a race for trail-braking and input practice; it is off by default.
 - FPS profiler: application FPS, frame time, GPU time, 1% low, peak frame interval, texture-cache coverage and frustum-culling counts.
 - Arcade cheats: unlock all course selections and the car roster as reversible overrides. Simulation VR cheats: gold licences, 99,999,999 credits, event unlocks and a car catalogue for adding cars to the garage. The original 100-car garage limit remains. Career cheat writes are checked and backed up before replacing a save.

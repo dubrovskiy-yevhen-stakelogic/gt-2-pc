@@ -907,9 +907,26 @@ bool Session::SetRefreshRate(float hz) {
     return XR_SUCCEEDED(s.api.xrRequestDisplayRefreshRateFB(s.session, hz));
 }
 
+#ifdef __ANDROID__
+bool Session::WarpAvailable() const {
+    return info_.warpSize.width && info_.warpSize.height && directStereo_ && !impl_->warpFailed;
+}
+#endif
+
 void Session::CreateStereoSwapchains(uint32_t width, uint32_t height, bool direct) {
     Impl& s = *impl_;
-    if (stereoReady_) return;
+    if (stereoReady_ && stereoWidth_ == width && stereoHeight_ == height) return;
+    if (s.stereoAcquired) throw std::runtime_error("OpenXR: stereo image still acquired");
+    // The renderer has waited for the GPU and released all views of these images.
+    if (s.stereo) s.api.xrDestroySwapchain(s.stereo);
+    if (s.stereoDepth) s.api.xrDestroySwapchain(s.stereoDepth);
+    s.stereo = s.stereoDepth = XR_NULL_HANDLE;
+    s.stereoImages.clear();
+    s.stereoDepthImages.clear();
+    s.lastDirectImage = VK_NULL_HANDLE;
+    stereoReady_ = directStereo_ = false;
+    stereoDepth_ = nullptr;
+    stereoDepthFormat_ = VK_FORMAT_UNDEFINED;
     if (width == 0 || height == 0) throw std::runtime_error("OpenXR: the stereo swapchain needs a non-empty size");
     uint32_t formatCount = 0;
     s.api.xrEnumerateSwapchainFormats(s.session, 0, &formatCount, nullptr);

@@ -121,6 +121,7 @@ public:
     // backend outside --xr-deterministic): the race's display-rate loop then runs one frame per display period.
     virtual bool XrPaced() const { return false; }
     virtual std::vector<int> RefreshRates() const { return {}; }
+    virtual bool SetEyeScale(int) { return false; }
     virtual bool SetRefreshRate(int) { return false; }
     // The time the frame being recorded will be shown at (XR: predictedDisplayTime); now, without a compositor.
     virtual std::chrono::steady_clock::time_point DisplayTime() const { return std::chrono::steady_clock::now(); }
@@ -243,6 +244,7 @@ public:
     // DisplayTime is when that frame will be shown (build it for that moment), FinishPresent records and submits it.
     bool XrPaced() const { return backend_->XrPaced(); }
     std::vector<int> RefreshRates() const { return backend_->RefreshRates(); }
+    bool SetEyeScale(int percent) { return backend_->SetEyeScale(percent); }
     bool SetRefreshRate(int hz) { return backend_->SetRefreshRate(hz); }
     void BeginPresent();
     bool ProfilerLogFailed() const { return profilerLog_.Failed(); }

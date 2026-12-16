@@ -79,7 +79,7 @@ if (!$PrepareToolsOnly) {
         }
         if ($prepared) {
             Write-Host "Prepared GT4 bundle found: $prepared"
-            Write-Host 'Choose N to export engine sounds, tracks, physics and AI from GT4 USA v1.01. Older bundles may contain cars only.'
+            Write-Host 'Choose N to export music, engine sounds, tracks, physics and AI from GT4 USA v1.01. Older bundles may contain cars only.'
             $reuse = Read-Host 'Install this existing bundle without exporting again? [Y/n]'
             if ($reuse -notmatch '^(n|no)$') { $Bundle = $prepared }
         }

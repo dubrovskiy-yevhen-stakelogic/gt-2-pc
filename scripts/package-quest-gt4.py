@@ -1,6 +1,6 @@
-"""Package a complete 0.9.0 GT4 model set for desktop or Quest installation.
+"""Package GT4 data for desktop or Quest installation.
 
-The local bundle includes models, catalogue expansions and optional physics data.
+The local bundle includes models, catalogue expansions, audio and optional driving data.
 Keep it private. Saves, settings and HD menus are never included or replaced.
 Diagnostic subsets are intentionally rejected, including model-only bundles.
 """
@@ -110,6 +110,9 @@ def validate_audio(names, read_bytes):
 
 def validate_catalogue(names, read_bytes):
     validate_audio(names, read_bytes)
+    music = {name for name in names if name.startswith('modelsets/gt4/music/')}
+    if music and music != {f'modelsets/gt4/music/{i}.ads' for i in range(65)}:
+        raise ValueError('Incomplete GT4 racing playlist')
     """Validate active catalogue references as well as the checksum inventory."""
     def data(name):
         if name not in names:
@@ -263,6 +266,11 @@ def build(args):
         if path.is_file():
             if not path.resolve().is_relative_to(pack.resolve()):
                 raise ValueError('Course asset outside pack')
+            add(path, 'modelsets/gt4/'+path.relative_to(pack).as_posix())
+    for path in (pack/'music').rglob('*'):
+        if path.is_file():
+            if not path.resolve().is_relative_to(pack.resolve()):
+                raise ValueError('Music asset outside pack')
             add(path, 'modelsets/gt4/'+path.relative_to(pack).as_posix())
     for path in (pack/'audio').rglob('*'):
         if path.is_file():

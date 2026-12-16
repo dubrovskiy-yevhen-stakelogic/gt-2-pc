@@ -37,6 +37,7 @@ public:
         // player * 0x110; the camera follows car `player`) and sets + 0x103 = 1 (half-height views) before the first update.
         uint8_t player = 0;
         bool split = false;
+        bool seatedStart = false;
     };
     // `constants` / `track` / `replayCameras` must outlive the object (replayCameras.bytes too). `shapes`: one per car.
     void Setup(const CameraConstants& constants, const Track& track, const ReplayCameraData& replayCameras, std::vector<CarShape> shapes,

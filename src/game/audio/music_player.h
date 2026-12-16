@@ -1,4 +1,7 @@
 #pragma once
+#include <atomic>
+#include <filesystem>
+#include <fstream>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -20,6 +23,8 @@
 // with gt2formats/xa_audio.h and resamples 37800 / 18900 Hz to 44100 Hz (4-point Hermite; the SPU's own zigzag
 // interpolation is not reproduced).
 namespace gt2::audio {
+
+inline std::atomic_bool useGt4Music{false};
 
 class MusicPlayer final : public StreamSource {
 public:
@@ -53,6 +58,15 @@ private:
 
     bool DecodeNext();           // the next sector of the channel into source_; false at the track's end
     void Start(int id, bool loop);
+
+    bool StartSong();
+    bool ReadSongBlock();
+    std::vector<std::filesystem::path> songs_;
+    std::ifstream song_;
+    size_t nextSong_ = 0;
+    uint32_t songBytes_ = 0;
+    int32_t predictors_[2][2] = {};
+    bool gt4Requested_ = false;
 
     std::unique_ptr<DiscImage> disc_;
     std::vector<MusicTrack> tracks_;

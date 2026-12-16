@@ -58,7 +58,9 @@ CameraWorld GameCamera::World(const sim::RaceSim& race) {
     w.cars = cars_;
     w.gameMode = options_.gameMode;
     w.replay = options_.replay;
-    w.hold = shell.hold;
+    // Cut directly from the course flyover to the driving view in VR.
+    // The original side orbit passes through the car at headset scale.
+    w.hold = options_.seatedStart && !options_.replay && shell.hold < 120 ? 0 : shell.hold;
     w.holdInitial = shell.holdInitial;
     w.viewAngle = options_.viewAngle;
     w.track = track_;

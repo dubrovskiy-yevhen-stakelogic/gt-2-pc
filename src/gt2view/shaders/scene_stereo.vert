@@ -41,6 +41,9 @@ layout(set = 0, binding = 2) uniform Views {
     mat4 worldVP[2];
     mat4 hudVP[2];
     mat4 skyVP[2];
+    mat3 eyeBasis[2];
+    vec4 eyeRay[2];
+    vec4 invForward;
 } views;
 
 layout(location = 19) out float outCoverage;
@@ -125,8 +128,10 @@ void main() {
     if((inFlags & 64u)!=0u) {
         vec3 sourceNormal=nativeVertices.entries[uint(gl_VertexIndex + pc.vertexBias)-GT2_NATIVE_MODEL_VERTEX_BASE].xyz;
         if(pc.space==0u) {
-            mat3 basis=nativeProjectedBasis(views.worldVP[v]);
-            vec3 ray=transpose(basis)*nativeProjectedRay(p.xyz,views.worldVP[v]);
+            mat3 basis=views.eyeBasis[v];
+            vec4 r=views.eyeRay[v];
+            vec3 eyeDir=r.w==0. ? vec3(0,0,-1) : vec3((gl_Position.xy-r.xy*gl_Position.w)*r.zw,-gl_Position.w*views.invForward[v]);
+            vec3 ray=transpose(basis)*eyeDir;
             nativeVertex(mat3(pc.mvp)*sourceNormal,-ray,ray,basis,transpose(basis));
         }
         else {

@@ -183,6 +183,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                            const RaceOptions& raceOptions, const RaceViewConfig& config, RaceFlow* flow) {
     SceneRenderer& renderer = window.Renderer();
     const std::string& trackName = data.trackName;
+#ifdef __ANDROID__
+    SelectRaceRefresh(window, trackName.starts_with("gt4_"));
+#endif
     OnlineRace* online = config.online;
     auto simulationMode = [&] {
         if (config.sessionReplay) return config.sessionReplay->physics.at(0).mode;
@@ -535,6 +538,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         camera::GameCamera::Options o;
         o.player = uint8_t(localCar);
+        o.seatedStart = window.StereoAvailable() && !config.oldCamera;
         if (haveOptions) {
             o.cameraPosition = settings->options.cameraPosition;
             o.viewAngle = settings->options.viewAngle;
@@ -568,7 +572,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     shell::GraphicsSettings graphics = CurrentGraphics();
     renderer.SetOptions(RenderOptionsOf(graphics));
     const bool deterministicRun = config.deterministic || !config.shotPath.empty();
-    bool highRate = graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay && !deterministicRun && window.Pacing();
+    auto warpPacing = [&]() { return window.XrPaced() && (OverlayRefreshRate()==36 || OverlayRefreshRate()==45); };
+    bool highRate = (warpPacing() || graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay) && !deterministicRun && window.Pacing();
     bool interpolating = highRate || config.interpAlpha >= 0;
     std::printf("graphics: %s; presentation %s%s\n", DescribeGraphics(graphics).c_str(),
                 highRate ? "at the display rate, interpolated" : "frame-locked to the fields (original)",
@@ -874,19 +879,21 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // The hood (camera position 3, PC extension) is car-attached like the driver camera; its eye is placed on the
     // fitted shell (PlaceHoodEye) so it rides the body the renderer draws. Gated like CockpitShown: the intro's
     // fly-around (hold >= 60) and the replays' cameras are not car-attached.
+    bool previousFlyover=false;
+    auto cameraHold = [&]() { return vrStereo && race.HoldFrames()<120 ? 0u : race.HoldFrames(); };
     auto hoodRides = [&](const camera::RaceCamera& c) {
         return c.position == 3 && c.target == uint8_t(localCar) && !c.hideTarget && !c.external &&
-            !replaying && data.constants.flag800A951C == 0 && race.HoldFrames() < 60;
+            !replaying && data.constants.flag800A951C == 0 && cameraHold() < 60;
     };
     auto rigCameraAt = [&](double alpha) {
         gt2::vr::Camera rc;
         const bool interp = alpha >= 0 && previous.valid && previous.poses.size() == race.CarCount();
         const float at = float(std::clamp(alpha, 0.0, 1.0));
         const camera::RaceCamera& cam = ride.View(raceCamera.Camera());
-        const bool cameraInterp = interp && !CameraCut(previous.camera, cam);
+        const bool cameraInterp = interp && !(vrStereo && previousFlyover!=(cameraHold()>=120)) && !CameraCut(previous.camera, cam);
         camera::CameraProjection p = cameraInterp ? InterpolatedProjection(previous.camera, cam, at) : camera::ProjectionOf(cam);
         const auto& fit = assets.SlotCockpitFit(carSlot);
-        const bool inCockpit = fit.valid && CockpitShown(cam, selectedView == 0, replaying || data.constants.flag800A951C != 0, config.oldCamera, race.HoldFrames(), uint8_t(localCar));
+        const bool inCockpit = fit.valid && CockpitShown(cam, selectedView == 0, replaying || data.constants.flag800A951C != 0, config.oldCamera, cameraHold(), uint8_t(localCar));
         if (inCockpit) {
             float model[16];
             carRenderPose(localCar,carSlot,alpha,model);
@@ -902,7 +909,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             rc.up[k] = p.up[k];
             rc.forward[k] = p.forward[k];
         }
-        if (!replaying && !inCockpit && race.HoldFrames() != 0) {
+        if (!replaying && !inCockpit && cameraHold() != 0) {
             const auto pose = race.Pose(size_t(cam.target));
             gt2::vr::LowerIntroCamera(rc,float(double(pose.worldPosition[1])/65536.0),OverlayIntroLowering());
         }
@@ -915,6 +922,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         stereoActive = false;
         if (!vrStereo || !sceneShown()) return false;
         stereoActive = window.BeginStereoScene(rigCameraAt(alpha), rigView);
+#ifdef __ANDROID__
+        if(stereoActive) {
+            const auto& cam=raceCamera.Camera();
+            renderer.warpFrame.camera=replaying ? 7 : cameraHold()>=120 ? 6 : cam.lookBack ? 5 : selectedView;
+        }
+#endif
         return stereoActive;
     };
     SetRacePhysicsContext([&] {
@@ -952,7 +965,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         const uint64_t clockBeforePump = window.ClockRevision();
         const bool seatedCountdown=assets.SlotCockpitFit(carSlot).valid &&
             CockpitShown(raceCamera.Camera(),selectedView == 0,
-                         replaying || data.constants.flag800A951C!=0,config.oldCamera,race.HoldFrames(),uint8_t(localCar));
+                         replaying || data.constants.flag800A951C!=0,config.oldCamera,cameraHold(),uint8_t(localCar));
         window.SetOnlineEmotes(online && online->Active());
         window.SetDrivingActive(phase == Phase::kRacing && !replaying && (!online || online->Active()) && (race.HoldFrames()==0 || seatedCountdown));
         if (!window.BeginFrame()) {
@@ -981,7 +994,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         if (!(graphics == CurrentGraphics())) {
             graphics = CurrentGraphics(); renderer.SetOptions(RenderOptionsOf(graphics));
-            highRate = graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay && !deterministicRun && window.Pacing();
+            highRate = (warpPacing() || graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay) && !deterministicRun && window.Pacing();
             interpolating = highRate || config.interpAlpha >= 0;
         }
         { // 0x8007FC30 for port 1: the field's controller into the pad object, the motors of this poll
@@ -1514,6 +1527,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 previous.groundPoses.resize(race.CarCount());
                 for (size_t i = 0; i < race.CarCount(); i++) previous.groundPoses[i] = displayedGround(i);
                 previous.camera = ride.View(raceCamera.Camera());
+                previousFlyover = cameraHold()>=120;
                 previous.smoke = smoke;
                 const sim::CarBody& b = race.CarAt(localCar).body;
                 previous.rpm = b.engineRpm;
@@ -1736,7 +1750,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         // Reject distant opponents before fitting tyres and projecting shadows.
         // Only use the side planes. Keep both endpoints of interpolated motion,
         // with room for overhang, suspension travel and a lower shadow receiver.
-        const bool testCars = !vrStereo && race.Course().Surface().track->heightAwareContacts;
+        const bool testCars = race.Course().Surface().track->heightAwareContacts;
         auto outsideView = [&](size_t i, const float* matrix) {
             if (!testCars || i == localCar) return false;
             const auto pose = race.Pose(i);
@@ -1833,7 +1847,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             for (size_t w = 0; w < 4; w++) in.wheelGround[w] = ghostCar.body.wheels[w].surfaceAttribute; // car + 0x4A1 + w * 0x68
             return in;
         };
-        const bool cameraInterp = !frozen && interp && !CameraCut(previous.camera, cam); // the camera's output between the two steps
+        const bool cameraInterp = !frozen && interp && !(vrStereo && previousFlyover!=(cameraHold()>=120)) && !CameraCut(previous.camera, cam); // the camera's output between the two steps
         Vec3 eye{}, cf{}, cs{}, cu{}; // eye, forward, right, up (world, metres)
         float vp[16], model[16];
         double projectionDistance = kProjectionDistance; // the view's H on the 320 x 240 frame (scenery LOD, smoke size)
@@ -1841,7 +1855,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         int hiddenCar = -1;                                // camera + 0x108: the followed car is not drawn (driver view)
         assets.SetGt4Enabled(OverlayGt4ModelSet());
         const auto& cockpitFit = assets.SlotCockpitFit(carSlot);
-        const bool inCockpit = cockpitFit.valid && CockpitShown(cam, selectedView == 0, replaying || data.constants.flag800A951C != 0, config.oldCamera, race.HoldFrames(), uint8_t(localCar));
+        const bool inCockpit = cockpitFit.valid && CockpitShown(cam, selectedView == 0, replaying || data.constants.flag800A951C != 0, config.oldCamera, cameraHold(), uint8_t(localCar));
         if (!config.oldCamera) {
             camera::CameraProjection p = cameraInterp ? InterpolatedProjection(previous.camera, cam, at) : camera::ProjectionOf(cam);
             if (inCockpit) {
@@ -1924,7 +1938,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             std::array<std::array<float,3>,3>{{{model[0],model[1],model[2]},{-model[4],-model[5],-model[6]},{-model[8],-model[9],-model[10]}}} :
             std::array<std::array<float,3>,3>{{{cs.x,cs.y,cs.z},{-cu.x,-cu.y,-cu.z},{cf.x,cf.y,cf.z}}}; // rows right, down, forward
         markPhase("camera");
-        if(OverlayGt4ModelSet() || gt2::modernCarReflections)assets.UpdatePaintProbe({model[12],model[13]+.8f,model[14]});
+        if(OverlayGt4ModelSet() || gt2::modernCarReflections)assets.UpdatePaintProbe({model[12],model[13]+.8f,model[14]},stereoActive);
         markPhase("paint-probe");
         // Backdrop around the camera (opaque dome + ground fill first, blended layers last), course, car.
         float backdropModel[16], backdropMvp[16];
@@ -1988,6 +2002,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         AppendCourseObjects(assets, items, vp, courseObjects); // a mod course's glTF objects (mod_scene.h)
         float carMvp[16];
+        float carClip[2][16]{};
+        if (stereoActive && testCars)
+            for (int e=0;e<2;++e) Multiply(rigView.worldVP[e],vp,carClip[e]);
         Multiply(vp, model, carMvp);
         std::array<float,16> controlsFrame{};
         std::array<float,16> controlsLocal{};
@@ -2005,7 +2022,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             const auto seatedWheels=wheelModels(localCar,carSlot);
             const bool virtualWheel = vrStereo && OverlayDrivingSettings().mode == 1;
             const bool decorativeWheel=OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).steeringWheel;
-            assets.AppendCockpitBodyItems(items, carSlot, carMvp, paint, &seatedWheels,virtualWheel || decorativeWheel,body.brake > 0 ? 1u : 0u);
+            assets.AppendCockpitBodyItems(items, carSlot, carMvp, paint, &seatedWheels,virtualWheel || decorativeWheel,body.brake > 0 ? 1u : 0u,
+                OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).clearGlass);
             const bool blendInstruments = interp && !PoseJump(previous.poses[localCar], race.Pose(localCar));
             const float steer = float(blendInstruments ? LerpInt(previous.steerAngle, body.steerAngle, at) : body.steerAngle);
             const float turn = body.steerLock ? std::clamp(steer / float(body.steerLock), -1.f, 1.f) : 0.f;
@@ -2051,7 +2069,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 if (!m.drawn) continue;
                 ghostLook = m.group == sim::kCarDrawGhostLook;
             }
-            if (!ghostLook && outsideView(i, vp)) {
+            if (!ghostLook && (stereoActive ? (outsideView(i, carClip[0]) && outsideView(i, carClip[1])) : outsideView(i, vp))) {
                 culledCars[i] = true;
                 continue;
             }
@@ -2092,6 +2110,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
             else assets.AppendSmokeItems(items, blended, smoke, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
         }
+        const auto controlsFirst=items.size();
         if (stereoActive && !replaying && (inCockpit || race.HoldFrames()==0))
             window.AppendDrivingVisuals(items,inCockpit ? controlsFrame.data() : nullptr);
         tagSpace(items, worldFirst, kSpaceWorld); // course, cars, mod objects, smoke: the reference space
@@ -2102,6 +2121,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             const auto opaqueEnd=std::stable_partition(items.begin()+cockpitFirst,items.begin()+cockpitLast,
                 [](const auto& item){return item.blend==kBlendOpaque && !item.clearDepth;});
             std::rotate(items.begin(),items.begin()+cockpitFirst,opaqueEnd);
+        }
+        if(!inCockpit && controlsFirst<items.size()) {
+            const auto opaqueEnd=std::stable_partition(items.begin()+controlsFirst,items.end(),
+                [](const auto& item){return item.blend==kBlendOpaque && item.cabinDepth==2 && !item.clearDepth;});
+            std::rotate(items.begin(),items.begin()+controlsFirst,opaqueEnd);
         }
         SortModelTransparency(items);
         markPhase("cars");
@@ -2125,7 +2149,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             float rect[4] = {0.5f + float(camera::kMirrorRect[0] - 160) / (240.0f * hudAspect), float(camera::kMirrorRect[1]) / 240.0f,
                                    0.5f + float(camera::kMirrorRect[0] + camera::kMirrorRect[2] - 160) / (240.0f * hudAspect),
                                    float(camera::kMirrorRect[1] + camera::kMirrorRect[3]) / 240.0f};
-            if (inCockpit) { rect[0] = rect[1] = 0; rect[2] = rect[3] = 1; }
+            const bool hudMirror=stereoActive && !inCockpit;
+            const std::array<float,4> hudRect{rect[0],rect[1],rect[2],rect[3]};
+            if (inCockpit || hudMirror) { rect[0] = rect[1] = 0; rect[2] = rect[3] = 1; }
             float mirrorVp[16];
             // with the high frame rate: the mirror copies of the two steps' cameras, interpolated like the main view
             const camera::CameraProjection mp = cameraInterp ? InterpolatedProjection(camera::MirrorCamera(previous.camera), mirrorCam, at) : camera::ProjectionOf(mirrorCam);
@@ -2156,7 +2182,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             // chunk, a metre setting uses the same original chunk distance key as the main view.
             const float mirrorDistance = graphics.mirrorDrawDistance < 0 ? 1e30f : graphics.mirrorDrawDistance > 0 ? float(graphics.mirrorDrawDistance) : 100.0f;
             std::vector<DrawItem> mirrorFrame, mirrorBlended;
-            assets.AppendMirrorFrameItems(items, mirrorFrame, rect, horizonY, border);
+            assets.AppendMirrorFrameItems(items, mirrorFrame, rect, horizonY, border, hudMirror ? hudRect.data() : nullptr);
             assets.AppendMirrorTrackItems(items, mirrorBlended, mirrorVp, {mp.eye[0], mp.eye[1], mp.eye[2]}, mirrorCam.chunk,
                                           mirrorDistance, float(graphics.mirrorDrawDistance), rect);
             const size_t firstCar = items.size();
@@ -2188,11 +2214,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 items[k].mirrorView = 3; // cars keep the reflected winding test and solid coverage
             }
             items.insert(items.end(), mirrorBlended.begin(), mirrorBlended.end());
-            if (inCockpit) {
+            if (inCockpit || hudMirror) {
                 for (size_t k = mirrorFirst; k < items.size(); ++k) {
                     items[k].space = kSpaceMirrorSource;
                     items[k].clearDepth = 0;
                 }
+            }
+            if (inCockpit) {
                 const size_t surfaceFirst = items.size();
                 if(OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).mirror) cockpit.AppendMirror(items, carMvp, OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).mirrorScalePercent*.01f);
                 assets.AppendSideMirrorItems(items, carSlot, carMvp, OverlayCockpitSettings(data.modCar ? data.mod.modelId : carId, assets.UsesGt4(carSlot)).sideMirrors);
@@ -2426,12 +2454,16 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             window.SkipFrame(std::chrono::nanoseconds(16'666'667), std::chrono::nanoseconds(66'666'667)); // catch up to 4 fields
             const bool racing = phase == Phase::kRacing && !(replaying && replayOver());
             const bool presented = PresentXrField(window.NextField(), window.DisplayTime(), [&](bool between) {
+                const auto simulatedThrough = window.DisplayTime();
                 window.BeginPresent(); // blocks until the runtime wants the next frame
                 if (window.Closed()) return window.NextField();
 
                 const auto display = window.DisplayTime();
                 double a = fieldAlpha;
-                if (racing) a = alphaAt(display);
+                // The field loop has advanced to the previous XR deadline. At half
+                // refresh the new deadline can already be past the next physics
+                // tick. Sample on the simulated timeline to avoid clamping.
+                if (racing) a = alphaAt(warpPacing() && simulatedThrough>=stepAnchor ? simulatedThrough : display);
                 // The rig needs this frame's predicted display time, so it runs after BeginPresent and before the
                 // build; no redundant mono frame is constructed for this XR field.
                 beginStereo(a);

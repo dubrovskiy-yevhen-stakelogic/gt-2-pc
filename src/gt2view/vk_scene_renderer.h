@@ -47,6 +47,7 @@ public:
     VkSceneRenderer& operator=(const VkSceneRenderer&) = delete;
 
     // Replaces vertices [first, first + count).
+    void IndexCourse(uint32_t first,const std::vector<SceneVertex>& vertices) override;
     void SetVertices(uint32_t first, const std::vector<SceneVertex>& vertices);
     void UploadCourseTexture(uint32_t first,uint32_t count,const uint32_t* rgba) { UploadExternalTexture(first,count,rgba); modelSourcePixels_[first].assign(rgba,rgba+count); }
     void SetCourseVertices(const std::vector<SceneVertex>& vertices) { WaitFrame(); PromoteModelTextures(0,vertices); }
@@ -70,8 +71,8 @@ public:
     void CachePaintProbe(int key,const std::array<std::vector<DrawItem>,6>& faces) override;
     void SelectPaintProbe(int key) override;
     void QueueNativeEnvironment(const std::array<std::vector<DrawItem>,3>& faces,
-        const std::array<std::array<float,16>,3>& cameras) override;
-    void SetNativeModelVertices(uint32_t first,const std::vector<NativeModelVertex>& vertices) override;
+        const std::array<std::array<float,16>,3>& cameras, unsigned mask = 7) override;
+    void SetNativeModelVertices(uint32_t first,const std::vector<NativeModelVertex>& vertices,const std::vector<SceneVertex>* mesh=nullptr) override;
     void SetNativeModelMaterials(uint32_t first,const std::vector<NativeModelMaterial>& materials) override;
     void SetNativeSceneLighting(const NativeSceneLighting& light) override;
     void SetCourseLighting(const std::array<float,4>& direction,const std::array<float,4>& specular,const std::array<float,4>& glare) override;
@@ -217,6 +218,7 @@ private:
     bool recordCourseGlare_=false,courseGlareInitialized_=false;
     uint32_t courseGlareBlurCount_=0;
     void DestroyStereoTarget();
+    void CommitDecodedUploads();
     void PrepareDecodedTextures(const std::vector<DrawItem>& items, size_t sceneItems);
     void UploadDecodedTextures();
     void PrepareFrameTextures(const std::vector<DrawItem>& items,size_t sceneItems);
@@ -250,7 +252,7 @@ private:
     // The physical first vertex and the bias back to the virtual index (gl_VertexIndex + bias) for a draw of
     // [first, first+count). False when the range was never uploaded or is not physically contiguous.
     bool VertexRange(uint32_t first, uint32_t count, uint32_t& physicalFirst, int32_t& bias) const;
-    const SceneVertex* VertexAt(uint32_t index) const; // nullptr when the index was never uploaded
+    const SceneVertex* VertexAt(uint32_t index,uint32_t count=1) const; // nullptr when the index was never uploaded
     std::unordered_set<uint64_t> missingVertexRanges_; // warned once each, not every frame
     // What a recorded pass needs beyond the target: resolve attachment, a colour-only MSAA pass, clear value,
     // stereo foveation, and the single-sample stereo depth OpenXR copies to the compositor.
@@ -331,7 +333,12 @@ private:
     VkImageView depthView_ = VK_NULL_HANDLE;
 
     VkCommandPool pool_ = VK_NULL_HANDLE;
-    VkCommandBuffer cmd_ = VK_NULL_HANDLE;
+    VkCommandBuffer cmd_ = VK_NULL_HANDLE, spareCmd_ = VK_NULL_HANDLE;
+    Buffer spareIndices_;
+    bool overlapRecording_=false;
+    bool PrepareOverlap();
+    mutable std::vector<SceneVertex> stagedRange_;
+    std::vector<size_t> stagedVertices_;
     VkFence fence_ = VK_NULL_HANDLE;
     VkQueryPool gpuQueries_ = VK_NULL_HANDLE;
     uint32_t timestampBits_ = 0;
@@ -384,6 +391,7 @@ private:
     bool auditStereoDepthReadback_=false;
     std::array<std::array<float,16>,3> nativeCameraShadow_{};
     bool nativeCameraKnown_=false,nativeCameraActive_=false;
+    unsigned nativeEnvironmentMask_ = 7;
     bool nativeEnvironmentPending_=false,nativeEnvironmentInitialized_=false;
     void RecordNativeEnvironment();
     bool captureEnvironmentReplay_=false;
@@ -423,6 +431,10 @@ private:
     VkPipeline mirrorCoursePipelines_[kPipelineCount] = {};
     VkPipeline environmentCoursePipelines_[kPipelineCount] = {};
     Buffer courseBatchIndices_;
+    std::array<Buffer,kRaceCarSlots> carIndices_{};
+    std::array<uint32_t,kRaceCarSlots> carIndexCount_{};
+    uint32_t courseIndexBase_=0;
+    std::vector<uint32_t> courseIndexMap_;
     Buffer localVertices_;
     static constexpr size_t kVertexPage = 4096;
     std::vector<uint8_t> dirtyVertexPages_;

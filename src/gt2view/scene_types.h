@@ -228,6 +228,9 @@ struct StereoViews {
     float worldVP[2][16] = {}; // reference space (world - refEye) -> clip, per eye
     float hudVP[2][16] = {};
     float skyVP[2][16] = {};   // the same with the eye translation removed
+    float eyeBasis[2][3][4] = {};
+    float eyeRay[2][4] = {};
+    float invForward[4] = {};
 };
 
 // Modern presentation options (ours; docs/formats/modern_graphics.md). They change only how the frame is drawn, never
@@ -308,13 +311,14 @@ public:
     virtual void BeginModelTextures() {}
     // Optional modern paint probe; unsupported backends keep their studio fallback.
     virtual void BakePaintEnvironment(const std::array<std::vector<DrawItem>,6>&) {}
+    virtual void IndexCourse(uint32_t,const std::vector<SceneVertex>&) {}
     virtual void ClearPaintProbes() {}
     virtual void CachePaintProbe(int, const std::array<std::vector<DrawItem>,6>& faces) { BakePaintEnvironment(faces); }
     virtual void SelectPaintProbe(int) {}
     virtual void QueueNativeEnvironment(const std::array<std::vector<DrawItem>,3>&,
-        const std::array<std::array<float,16>,3>&) {}
+        const std::array<std::array<float,16>,3>&, unsigned = 7) {}
     static constexpr uint32_t kNativeMaterialsPerSlot=2048;
-    virtual void SetNativeModelVertices(uint32_t,const std::vector<NativeModelVertex>&) {}
+    virtual void SetNativeModelVertices(uint32_t,const std::vector<NativeModelVertex>&,const std::vector<SceneVertex>* = nullptr) {}
     virtual void SetNativeModelMaterials(uint32_t,const std::vector<NativeModelMaterial>&) {}
     virtual void SetNativeSceneLighting(const NativeSceneLighting&) {}
     virtual void SetCourseLighting(const std::array<float,4>&,const std::array<float,4>&,const std::array<float,4>&) {}

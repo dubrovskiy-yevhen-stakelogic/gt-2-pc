@@ -15,6 +15,7 @@ struct CockpitSettings {
     int mirrorScalePercent = 100;
     int seatHeightCm = 0;
     int seatBackCm = 0;
+    bool clearGlass = false;
 };
 
 inline float CockpitSeatBack(const CockpitSettings& settings, bool desktop = false) {

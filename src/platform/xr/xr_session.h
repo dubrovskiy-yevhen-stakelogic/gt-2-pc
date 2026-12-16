@@ -118,6 +118,9 @@ public:
 #ifdef __ANDROID__
     bool AcquireWarp(gt2view::warp::Target& out,const gt2view::warp::PoseD& delta,bool skip,float nearMetres);
 #endif
+#ifdef __ANDROID__
+    bool WarpAvailable() const;
+#endif
     bool DirectStereo() const { return directStereo_; }
     bool StereoReady() const { return stereoReady_; }
     uint32_t StereoWidth() const { return stereoWidth_; }

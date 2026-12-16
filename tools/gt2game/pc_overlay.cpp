@@ -1,6 +1,10 @@
 #include "game/shell/race_field.h"
 #include "online_controls.h"
 #include "pc_overlay.h"
+#ifdef __ANDROID__
+#include "quest_refresh_profiles.h"
+#endif
+#include "game/audio/music_player.h"
 #include "gt2_version.h"
 #include "gt2formats/generated_world.h"
 #include "gt2formats/hd_media.h"
@@ -39,6 +43,9 @@ namespace gt2game {
 namespace {
 std::string settingsPath, baseSettingsPath;
 gt2::shell::VrSettings baseVrSettings;
+#ifdef __ANDROID__
+QuestRefreshProfiles refreshProfiles;
+#endif
 int adaptive = 60, rumble = 50, vrScale = -1, vrRefresh = 72;
 bool profiler = false;
 bool playStationIntro = true;
@@ -188,7 +195,7 @@ void Save() {
         for(const auto& [key,height]:carSeatHeights) out << "cockpit_car_height_" << key << '=' << height << '\n';
         out << "cockpit=" << int(cockpitSettings.enabled) << "\ncockpit_wheel=" << int(cockpitSettings.steeringWheel)
             << "\ncockpit_seat_height=" << cockpitSettings.seatHeightCm << "\ncockpit_seat_back=" << cockpitSettings.seatBackCm
-            << "\ncockpit_side_mirrors=" << int(cockpitSettings.sideMirrors) << "\ncockpit_mirror=" << int(cockpitSettings.mirror) << "\ncockpit_mirror_scale=" << cockpitSettings.mirrorScalePercent << '\n';
+            << "\ncockpit_clear_glass=" << int(cockpitSettings.clearGlass) << "\ncockpit_side_mirrors=" << int(cockpitSettings.sideMirrors) << "\ncockpit_mirror=" << int(cockpitSettings.mirror) << "\ncockpit_mirror_scale=" << cockpitSettings.mirrorScalePercent << '\n';
         out << "adaptive=" << adaptive << "\nrumble=" << rumble << "\nunlock_courses=" << int(gt2::pc::unlockCourses)
             << "\nunlock_cars=" << int(gt2::pc::unlockCars) << "\n";
         if (metricUnits >= 0) out << "units=" << (metricUnits ? "kmh" : "mph") << '\n';
@@ -209,7 +216,13 @@ void Save() {
         for (const auto& setting : hudSettings) out << setting.key << '=' << int(hudVisibility.*setting.member) << '\n';
         out << "profiler=" << int(profiler) << "\n";
         out << "vr_foveation=" << foveation << "\n";
-        out << "vr_refresh=" << vrRefresh << "\nunlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
+#ifdef __ANDROID__
+        refreshProfiles.Save(out);
+#else
+        out << "vr_refresh=" << vrRefresh << '\n';
+#endif
+        out << "unlock_sim_events=" << int(gt2::pc::unlockSimulationEvents)
+            << "\ngt4_music=" << int(gt2::audio::useGt4Music.load())
             << "\nengine_audio=" << engineAudioMode
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
@@ -234,6 +247,9 @@ void LoadOverlaySettings(const std::string& basePath) {
     const auto wheelDirectory = gt2::shell::sharedVrSettingsPath.empty() ? std::filesystem::path(basePath).parent_path()
         : std::filesystem::path(gt2::shell::sharedVrSettingsPath).parent_path();
     gt2::input::wheel::LoadSettings((wheelDirectory / "wheel-settings.txt").string());
+#ifdef __ANDROID__
+    refreshProfiles = {};
+#endif
     adaptive = 60; rumble = 50; vrScale = -1; vrRefresh = 72; profiler = false; foveation = 2;
     hudVisibility = kDefaultHudVisibility; drivingSettings = {}; controlBindings = {}; introLowerCm = 200;
     cockpitSettings = {};
@@ -259,6 +275,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::generated::categories=gt2::generated::allCategories;
     gt2::pc::SetUnlocks(false, false);
     gt2::pc::unlockSimulationEvents = false;
+    gt2::audio::useGt4Music = false;
     engineAudioMode = 0;
     gt2::pc::simulationDamage = false;
     gt2::pc::skipRaceReplays = false;
@@ -300,6 +317,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "cockpit_wheel") cockpitSettings.steeringWheel = value == "1";
         else if (key == "cockpit_seat_height") cockpitSettings.seatHeightCm = std::clamp(std::atoi(value.c_str()), CockpitSettings::kMinHeightCm, CockpitSettings::kMaxHeightCm);
         else if (key == "cockpit_seat_back") cockpitSettings.seatBackCm = std::clamp(std::atoi(value.c_str()), CockpitSettings::kMinBackCm, CockpitSettings::kMaxBackCm);
+        else if (key == "cockpit_clear_glass") cockpitSettings.clearGlass = value == "1";
         else if (key == "cockpit_side_mirrors") cockpitSettings.sideMirrors = value == "1";
         else if (key == "cockpit_mirror") cockpitSettings.mirror = value == "1";
         else if (key == "cockpit_mirror_scale") cockpitSettings.mirrorScalePercent = std::clamp(std::atoi(value.c_str()), CockpitSettings::kMinMirrorScalePercent, CockpitSettings::kMaxMirrorScalePercent);
@@ -330,16 +348,17 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "rumble") { const int v = std::atoi(value.c_str()); rumble = v < 0 ? 50 : std::clamp(v, 0, 100); }
         else if (key == "vr_foveation") foveation = std::clamp(std::atoi(value.c_str()), 0, 3);
         else if (key == "profiler") profiler = value == "1";
-        else if (key == "vr_refresh") {
-            int hz=std::atoi(value.c_str());
 #ifdef __ANDROID__
-            if(hz==36 || hz==45) vrRefresh=hz;
-            else
-#endif
-            vrRefresh=std::clamp(hz,72,120);
+        else if (key == "vr_refresh" || key == "vr_appsw_gt2" || key == "vr_appsw_gt4") {
+            refreshProfiles.Load(key, value);
+            vrRefresh = refreshProfiles.native;
         }
+#else
+        else if (key == "vr_refresh") vrRefresh = std::clamp(std::atoi(value.c_str()), 72, 120);
+#endif
         else if (key == "vr_render_scale") vrScale = std::clamp(std::atoi(value.c_str()), 50, 200);
         else if (key == "unlock_sim_events") gt2::pc::unlockSimulationEvents = value == "1";
+        else if (key == "gt4_music") gt2::audio::useGt4Music = value == "1";
         else if (key == "engine_audio") engineAudioMode = value == "1" ? 1 : value == "2" ? 2 : 0;
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
@@ -392,6 +411,19 @@ bool OverlayMetricUnits(bool fallback) { return metricUnits < 0 ? fallback : met
 int OverlayVrScale() { return vrScale; }
 int OverlayFoveation() { return foveation; }
 int OverlayRefreshRate() { return vrRefresh; }
+#ifdef __ANDROID__
+void SelectRaceRefresh(GameWindow& window, bool imported) {
+    refreshProfiles.imported = imported;
+    const auto rates = window.RefreshRates();
+    const int rate = refreshProfiles.Rate(rates);
+    if (rate && window.SetRefreshRate(rate)) vrRefresh = rate;
+    else {
+        // A rejected request must not carry the previous race's AppSW into this one.
+        vrRefresh = refreshProfiles.native;
+        window.SetRefreshRate(vrRefresh);
+    }
+}
+#endif
 bool OverlayRightStickPedals() { return rightStickPedals; }
 int AdaptivePedalStrength() { return adaptive; }
 int OverlayRumbleStrength() { return rumble; }
@@ -1161,7 +1193,11 @@ gt2::shell::GraphicsSettings CycleGraphicsPreset(gt2::shell::GraphicsSettings g,
 
 // The port menu's graphics page, top to bottom: the preset first, so one row changes everything. The panel paginates
 // the list, so every option fits on the page instead of a "More graphics" sub-page.
-enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit, kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
+enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit,
+#if defined(__ANDROID__)
+             kGfxAppSWGT2, kGfxAppSWGT4,
+#endif
+             kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
              kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxSceneScale, kGfxStaticCache, kGfxBack };
 
 void ShowSettingsMenu(GameWindow& window) {
@@ -1203,7 +1239,8 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Reset default cockpit settings",
                 std::string("Side mirrors: ") + (cockpitSettings.sideMirrors ? "ON" : "OFF"),
                 cockpitCar.empty() ? "This car seat height: enter a race" : std::string("This car seat height (") + (CockpitCarGt4()?"GT4): ":"GT2): ") + std::to_string(OverlayCockpitSettings(cockpitCar,CockpitCarGt4()).seatHeightCm) + " cm" + (carSeatHeights.contains(CarSeatKey(cockpitCar,CockpitCarGt4()))?"":" (default)"),
-                "Reset this car height to default", "Back"};
+                "Reset this car height to default",
+                std::string("Window glass: ") + (cockpitSettings.clearGlass ? "Clear" : "Original"), "Back"};
         }
         if (page == 9) {
             title = "GT2 VR / CHANGE GAME";
@@ -1222,12 +1259,23 @@ void ShowSettingsMenu(GameWindow& window) {
         if (page == 1) {
             title = "GT2 VR / GRAPHICS";
             rows.push_back(std::string("Preset: ") + GraphicsPresetName(graphics));
+#if defined(__ANDROID__)
+            const auto rates = window.RefreshRates();
+            rows.push_back("Eye resolution: " + std::to_string(vrScale) + "%");
+            rows.push_back("Native refresh: " + std::to_string(refreshProfiles.native) + " Hz");
+            auto modeName = [&](int mode) -> std::string {
+                if (!mode) return "Off";
+                if (std::find(rates.begin(), rates.end(), mode) == rates.end()) return "Unavailable";
+                return std::to_string(mode) + " -> " + std::to_string(2 * mode);
+            };
+            rows.push_back("AppSW GT2: " + modeName(refreshProfiles.gt2));
+            rows.push_back("AppSW GT4: " + modeName(refreshProfiles.gt4));
+#else
             rows.push_back(vr ? std::string("Eye resolution: ") + std::to_string(vrScale) + "% (restart)"
                               : std::string("Resolution: ") + (graphics.outputHeight ? std::to_string(graphics.outputHeight) + "p" : std::string("Display")));
-            rows.push_back(vr ? (vrRefresh==36 || vrRefresh==45 ?
-                                   "AppSW (experimental): " + std::to_string(vrRefresh) + " -> " + std::to_string(2*vrRefresh) :
-                                   std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz")
+            rows.push_back(vr ? std::string("Refresh rate: ") + std::to_string(vrRefresh) + " Hz"
                               : std::string("Frame limit: ") + (graphics.frameCap ? std::to_string(graphics.frameCap) + " FPS" : std::string("Display")));
+#endif
             rows.push_back("MSAA: " + std::to_string(graphics.msaa) + "x" +
                 (vr && window.Renderer().EffectiveMsaa() != uint32_t(graphics.msaa) ?
                  " (active " + std::to_string(window.Renderer().EffectiveMsaa()) + "x)" : ""));
@@ -1272,6 +1320,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
             rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
+            rows.push_back(gt2::audio::useGt4Music ? "Music: GT4" : "Music: GT2");
             rows.push_back("Back");
         }
         if (page == 3) {
@@ -1398,7 +1447,8 @@ void ShowSettingsMenu(GameWindow& window) {
                         carSeatHeights[CarSeatKey(cockpitCar,gt4)]=std::clamp(OverlayCockpitSettings(cockpitCar,gt4).seatHeightCm+direction*2,CockpitSettings::kMinHeightCm,CockpitSettings::kMaxHeightCm);
                     }
                     if (selected == 8 && accept && !cockpitCar.empty()) carSeatHeights.erase(CarSeatKey(cockpitCar,CockpitCarGt4()));
-                    if (selected == 9 && accept) { page = 0; selected = kMainCockpit; }
+                    if (selected == 9 && direction) cockpitSettings.clearGlass = !cockpitSettings.clearGlass;
+                    if (selected == 10 && accept) { page = 0; selected = kMainCockpit; }
                     if (selected == 6 && direction) cockpitSettings.sideMirrors = !cockpitSettings.sideMirrors;
                     status = "Saved. Applies to Driver camera when you resume.";
                     if (page == 10 && (selected == 3 || selected == 4) && cockpitSettings.mirror && !hudVisibility.mirror)
@@ -1426,6 +1476,35 @@ void ShowSettingsMenu(GameWindow& window) {
                     const std::string prior = status;
                     const auto before = std::make_tuple(graphics, rumble, profiler, playStationIntro, gt4ModelSet, gt2::hd::Enabled(), vrScale, vrRefresh, foveation);
                     if (selected == kGfxPreset && direction) { graphics = CycleGraphicsPreset(graphics, direction); status = "Preset saved."; }
+#if defined(__ANDROID__)
+                    if (selected == kGfxResolution) {
+                        const int scale = std::clamp(vrScale + direction * 5, 50, 200);
+                        if (scale != vrScale) {
+                            if (window.SetEyeScale(scale)) vrScale = scale;
+                            else status = "Eye resolution unavailable. Previous size kept.";
+                        }
+                    }
+                    if (selected == kGfxAppSWGT2 || selected == kGfxAppSWGT4 || selected == kGfxFrameLimit) {
+                        const auto offered = window.RefreshRates();
+                        auto next = refreshProfiles;
+                        const bool native = selected == kGfxFrameLimit;
+                        int& setting = native ? next.native : selected == kGfxAppSWGT4 ? next.gt4 : next.gt2;
+                        if (!next.Cycle(setting, !native, offered, direction)) {
+                            status = "Mode unavailable on this headset.";
+                        } else {
+                            const int rate = next.Rate(offered);
+                            const bool active = native ? vrRefresh >= 72
+                                                       : (selected == kGfxAppSWGT4) == next.imported;
+                            if (active && (!rate || !window.SetRefreshRate(rate))) {
+                                status = "Headset refused refresh rate. Previous mode kept.";
+                            } else {
+                                refreshProfiles = next;
+                                if (active) vrRefresh = rate;
+                                status = active ? "Saved." : native ? "Saved. Used when AppSW is off." : "Saved for that track type.";
+                            }
+                        }
+                    }
+#else
                     if (vr && selected == kGfxResolution) { vrScale = std::clamp(vrScale + direction * 5, 50, 200); status = "Eye resolution saved. Restart to apply."; }
                     if (vr && selected == kGfxFrameLimit) {
                         const auto rates = window.RefreshRates();
@@ -1436,6 +1515,7 @@ void ShowSettingsMenu(GameWindow& window) {
                             if (window.SetRefreshRate(rate)) vrRefresh = rate; else status = "Headset refused refresh rate; unchanged.";
                         } else status = "Headset does not offer refresh-rate selection.";
                     }
+#endif
                     if (!vr && selected == kGfxResolution) {
                         const int outputs[] = {720, 900, 1080, 0}; // output height; 0 = the display
                         graphics.outputHeight = Cycle(graphics.outputHeight, outputs, direction);
@@ -1540,6 +1620,14 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
                     else if (selected == int(rows.size()) - 2 && direction) {
+                        gt2::audio::useGt4Music = !gt2::audio::useGt4Music;
+                        std::error_code error;
+                        const bool available = !gt2::gt4ModelSetRoot.empty() &&
+                            std::filesystem::is_regular_file(gt2::gt4ModelSetRoot / "music/0.ads", error);
+                        status = gt2::audio::useGt4Music && !available
+                            ? "GT2 music until you export GT4 USA v1.01 again." : "Music preference saved.";
+                    }
+                    else if (selected == int(rows.size()) - 3 && direction) {
                         engineAudioMode = (engineAudioMode + direction + 3) % 3;
                         status = "Saved. Cars without imported sounds use GT2 audio.";
                     }
@@ -1683,7 +1771,8 @@ void PrepareNativeUi(gt2view::SceneRenderer& renderer) { UploadFont(renderer); }
 bool FrameProfilerEnabled() { return profiler; }
 void AppendFrameProfiler(gt2view::SceneRenderer& renderer, std::vector<gt2view::DrawItem>& items, const FrameProfiler& stats) {
     NativeCanvas canvas;
-    canvas.Quad(492, 4, 284, 101, 0x101c2a);
+    const float offsetY = VrMode() ? 128.f : 0.f;
+    canvas.Quad(492, offsetY + 4, 284, 101, 0x101c2a);
     char fps[48], timing[64];
     if (stats.fps > 0) {
         std::snprintf(fps, sizeof(fps), "APP %.1f FPS", stats.fps);
@@ -1692,20 +1781,20 @@ void AppendFrameProfiler(gt2view::SceneRenderer& renderer, std::vector<gt2view::
         std::snprintf(fps, sizeof(fps), "APP -- FPS");
         std::snprintf(timing, sizeof(timing), "-- MS / MAX -- MS");
     }
-    canvas.Text(534, 7, fps, 0x8ed8f8, 0.7f);
-    canvas.Text(534, 26, timing, 0xe2e8f0, 0.65f);
+    canvas.Text(534, offsetY + 7, fps, 0x8ed8f8, 0.7f);
+    canvas.Text(534, offsetY + 26, timing, 0xe2e8f0, 0.65f);
     const auto& cull = renderer.LastCulling();
     char geometry[64];
     std::snprintf(geometry, sizeof(geometry), "CULL %u / %u DRAWS", cull.culled, cull.tested);
-    canvas.Text(534, 45, geometry, 0xe2e8f0, 0.65f);
+    canvas.Text(534, offsetY + 45, geometry, 0xe2e8f0, 0.65f);
     char gpu[64];
     const uint32_t cached = renderer.CachedMaterials(), total = cached + renderer.UncachedMaterials();
     if (renderer.GpuMilliseconds() >= 0) std::snprintf(gpu, sizeof(gpu), "GPU %.2f MS / TEX %u%%", renderer.GpuMilliseconds(), total ? cached * 100 / total : 0);
     else std::snprintf(gpu, sizeof(gpu), "GPU -- MS");
-    canvas.Text(534, 64, gpu, 0x8ed8f8, 0.65f);
+    canvas.Text(534, offsetY + 64, gpu, 0x8ed8f8, 0.65f);
     char low[64];
     std::snprintf(low, sizeof(low), "1%% LOW %.0f / PEAK %.0f MS", stats.lowFps, stats.recentMaxMs);
-    canvas.Text(534, 83, low, stats.recentMaxMs > 22.3 ? 0xff9866 : 0xe2e8f0, 0.65f);
+    canvas.Text(534, offsetY + 83, low, stats.recentMaxMs > 22.3 ? 0xff9866 : 0xe2e8f0, 0.65f);
     canvas.Append(renderer, items, gt2view::SceneRenderer::kProfilerVertexBase, 1, -1);
 }
 void AppendSkipHint(gt2view::SceneRenderer& renderer, std::vector<gt2view::DrawItem>& items) {

@@ -1,6 +1,9 @@
 #include "game/audio/music_player.h"
 
+#include "gt2formats/model_set.h"
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include <stdexcept>
 
 namespace gt2::audio {
@@ -31,6 +34,19 @@ void MusicPlayer::Open(const std::string& discPath, const GuestImage& exe) {
         t.end=std::min(t.end,sectors);
     }
     std::lock_guard<std::mutex> lock(mutex_);
+    songs_.clear();
+    if (song_.is_open()) song_.close();
+    if (!gt4ModelSetRoot.empty()) {
+        const auto folder = gt4ModelSetRoot / "music";
+        std::error_code error;
+        if (std::filesystem::is_directory(folder, error)) {
+            for (int i = 0; i < 65; ++i) {
+                const auto fileName = folder / (std::to_string(i) + ".ads");
+                if (std::filesystem::is_regular_file(fileName, error)) songs_.push_back(fileName);
+            }
+        }
+    }
+    if (!songs_.empty()) nextSong_ = size_t(std::chrono::steady_clock::now().time_since_epoch().count()) % songs_.size();
     disc_ = std::move(disc);
     tracks_ = std::move(tracks);
     musicLba_ = file->lba;
@@ -81,12 +97,70 @@ void MusicPlayer::Start(int id, bool loop) {
     sourcePos_ = 0;
     phase_ = 0;
     for (auto& h : history_) h[0] = h[1] = 0;
+    if (song_.is_open()) song_.close();
+    if (loop && gt4Requested_ && !songs_.empty()) StartSong();
     state_ = State::kPlaying;
     fade_ = 0;
     fadeRate_ = kFadeStep; // script op 6 after ReadS: fade in
 }
 
+bool MusicPlayer::StartSong() {
+    for (size_t attempt = 0; attempt < songs_.size(); ++attempt) {
+        const auto& path = songs_[nextSong_];
+        nextSong_ = (nextSong_ + 1) % songs_.size();
+        std::ifstream input(path, std::ios::binary | std::ios::ate);
+        const auto length = input.tellg();
+        uint32_t header[10]{};
+        if (!input.seekg(0) || !input.read(reinterpret_cast<char*>(header), sizeof(header))) continue;
+        if (std::memcmp(header, "SShd", 4) || std::memcmp(header + 8, "SSbd", 4) ||
+            header[1] != 24 || header[2] != 16 || (header[3] != 44100 && header[3] != 48000) ||
+            header[4] != 2 || header[5] != 1024 || !header[9] || header[9] % 2048 ||
+            std::streamoff(length) != std::streamoff(header[9]) + 40) continue;
+        song_ = std::move(input);
+        songBytes_ = header[9];
+        step_ = double(header[3]) / kSampleRate;
+        for (auto& channel : predictors_) channel[0] = channel[1] = 0;
+        return true;
+    }
+    return false;
+}
+
+bool MusicPlayer::ReadSongBlock() {
+    uint8_t chunk[2048];
+    if (!songBytes_ || !song_.read(reinterpret_cast<char*>(chunk), sizeof(chunk))) return false;
+    songBytes_ -= uint32_t(sizeof(chunk));
+    sourcePos_ = 0;
+    source_.resize(2 * 64 * 28);
+    // Each channel keeps its own ADPCM history across 1 KiB interleaves.
+    constexpr int coefficients[5][2] = {{0,0}, {60,0}, {115,-52}, {98,-55}, {122,-60}};
+    for (int c = 0; c < 2; ++c) {
+        auto& h = predictors_[c];
+        for (int block = 0; block < 64; ++block) {
+            const auto* data = chunk + c * 1024 + block * 16;
+            const int filter = data[0] >> 4, shift = data[0] & 15;
+            if (filter > 4 || shift > 12) { source_.clear(); return false; }
+            for (int i = 0; i < 28; ++i) {
+                const int nibble = (data[2 + i / 2] >> ((i & 1) * 4)) & 15;
+                const int delta = ((nibble ^ 8) - 8) * (4096 >> shift);
+                const int prediction = (h[0] * coefficients[filter][0] + h[1] * coefficients[filter][1] + 32) >> 6;
+                h[1] = h[0];
+                h[0] = std::clamp(delta + prediction, -32768, 32767);
+                source_[size_t((block * 28 + i) * 2 + c)] = int16_t(h[0]);
+            }
+        }
+    }
+    return true;
+}
+
 bool MusicPlayer::DecodeNext() {
+    if (song_.is_open()) {
+        if (!songBytes_) return false;
+        if (ReadSongBlock()) return true;
+        // A damaged stream must not keep restarting at the same invalid block.
+        song_.close();
+        source_.clear();
+        sourcePos_ = 0;
+    }
     while (lba_ < endLba_) {
         // XA channels are interleaved. Read ahead once for a block instead of
         // seeking through every other channel on the audio callback thread.
@@ -122,6 +196,12 @@ void MusicPlayer::SetPaused(bool paused) {
 void MusicPlayer::MixStream(float* output, size_t frames) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!disc_ || paused_) return;
+    const bool selected = useGt4Music.load(std::memory_order_relaxed);
+    if (selected != gt4Requested_) {
+        gt4Requested_ = selected;
+        if (!songs_.empty() && loop_ && state_ != State::kIdle && !request_.pending)
+            request_ = {true, id_, true};
+    }
     for (size_t f = 0; f < frames; f++) {
         // Requests: the running track fades out first (script op 7 waits for level 0), then the new one starts.
         if (request_.pending) {

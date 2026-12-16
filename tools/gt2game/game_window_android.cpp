@@ -185,7 +185,15 @@ public:
         value=driving_.Angle();return true;
     }
     void AppendDrivingVisuals(std::vector<gt2view::DrawItem>& items, const float* vehicleFrame) override {
-        if (stereoFrame_ && !vrMenuActive_ && drivingActive_) hands_->Append(items, tracking_, driving_, EffectiveDrivingSettings(OverlayDrivingSettings()), vehicleFrame ? vehicleFrame : drivingMatrix_);
+        if (!stereoFrame_ || vrMenuActive_ || !drivingActive_) return;
+        const auto settings=EffectiveDrivingSettings(OverlayDrivingSettings());
+        const auto first=items.size();
+        hands_->Append(items, tracking_, driving_, settings, vehicleFrame ? vehicleFrame : drivingMatrix_);
+        if(!vehicleFrame && renderer_->warpFrame.time && first<items.size()) {
+            // The interactive rim precedes the gloves. Its transform includes steering.
+            const bool rim=settings.mode==1 && !settings.authoredWheel;
+            renderer_->warpFrame.wheel=gt2view::warp::fromFloat(rim ? items[first].mvp : drivingMatrix_);
+        }
     }
     bool TakeTimingReset() override { const bool reset = timingReset_; timingReset_ = false; return reset; }
     void BeginRenderFrame() override;
@@ -201,13 +209,38 @@ public:
     std::vector<int> RefreshRates() const override {
         std::vector<int> rates;
         for (double rate : session_->Info().refreshRates) rates.push_back(int(rate + 0.5));
-        if (session_->Info().warpSize.width && session_->DirectStereo() && renderer_->UsesDynamicRendering()) {
+        if (session_->WarpAvailable() && !warpBlocked_ && renderer_->UsesDynamicRendering()) {
             for(int half:{36,45})
                 if(std::find(rates.begin(),rates.end(),2*half)!=rates.end()) rates.push_back(half);
         }
         return rates;
     }
     static int DisplayHz(int rate) { return (rate==36 || rate==45)?2*rate:rate; }
+    bool SetEyeScale(int percent) override {
+        if (!stereo_ || stereoFrame_ || percent < 50 || percent > 200) return false;
+        const auto& info = session_->Info();
+        const VkExtent2D old{session_->StereoWidth(), session_->StereoHeight()};
+        const VkExtent2D next{uint32_t(std::lround(info.viewWidth * percent / 100.0)),
+                              uint32_t(std::lround(info.viewHeight * percent / 100.0))};
+        if (old.width == next.width && old.height == next.height) return true;
+        const auto format = session_->StereoRenderFormat();
+        const auto resize = [&](VkExtent2D size) {
+            renderer_->CreateStereoTarget(size, format, VrOptionsInUse().multiview);
+            session_->CreateStereoSwapchains(size.width, size.height, true);
+        };
+        lastStereo_ = directFrame_ = false;
+        warpHistory_ = {};
+        renderer_->warpFrame = {};
+        try {
+            resize(next);
+            std::printf("xr: resized eyes to %ux%u\n", next.width, next.height);
+            return true;
+        } catch (const std::exception& error) {
+            std::printf("xr: restoring previous eye size after %s\n", error.what());
+            resize(old);
+            return false;
+        }
+    }
     bool SetRefreshRate(int hz) override {
         if (!session_->SetRefreshRate(float(DisplayHz(hz)))) return false;
         warpHistory_={};
@@ -237,13 +270,23 @@ public:
             gt2view::warp::PoseD delta{};
             gt2view::warp::Target output{};
             const bool continuous=gt2view::warp::prepare(frame,warpHistory_,data,delta);
+            if(!continuous) ++warpCuts_;
+            if(++warpSamples_==180) {
+                std::printf("AppSW history: %u/180 continuous, view=%d, player=%d, delta=%.3fm, dt=%.2fms\n",
+                    180-warpCuts_,frame.camera,data.player,gt2view::warp::translationMetres(delta),
+                    warpHistory_.time ? (frame.time-warpHistory_.time)*1e-6 : 0.);
+                warpCuts_=warpSamples_=0;
+            }
             if(session_->AcquireWarp(output,delta,!continuous,rig_.nearZ/frame.scale)) {
                 renderer_->SetWarp(output,data);
                 if(!warpHistory_.time) std::printf("AppSW: %dx%d per eye at %d -> %d\n",int(output.extent.width),int(output.extent.height),
                                                   OverlayRefreshRate(),DisplayHz(OverlayRefreshRate()));
                 warpHistory_=frame;
             } else { warpHistory_={}; warpBlocked_=true; }
-        } else warpHistory_={};
+        } else {
+            warpHistory_={};
+            if (request) warpBlocked_=true;
+        }
         renderer_->DrawStereo(items, shotPath, sceneItems);
     }
     void CancelStereoScene() override { stereoFrame_ = false; }
@@ -287,6 +330,7 @@ private:
     bool lastStereo_ = false;
     gt2view::warp::Frame warpHistory_{};
     bool warpBlocked_=false;
+    unsigned warpSamples_=0,warpCuts_=0;
     gt2::vr::Recenter recenter_;
     gt2::vr::Settings rig_;
     gt2::vr::EyeView eyes_[2];
