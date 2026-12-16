@@ -124,6 +124,10 @@ def export_music(read_bgm, output):
     print(f'GT4 music: {count} racing tracks', flush=True)
 
 
+EXHAUST_FOLDERS = tuple(f'{kind}{i}' for kind in ('normal', 'turbo') for i in range(4))
+SOUND_PREFIXES = tuple(f'sound/{folder}/' for folder in ('engine', *EXHAUST_FOLDERS))
+
+
 def extract_gt4(iso, vol, profiles, needed_codes=None, music=None):
     with iso.open('rb') as stream:
         index = inventory(stream)
@@ -147,8 +151,9 @@ def extract_gt4(iso, vol, profiles, needed_codes=None, music=None):
         if music is not None and disc.get('core', True):
             bgm = {path.lower(): entry for path, entry in entries.items() if path.lower().startswith('bgm/us/')}
             export_music(lambda name: extract(stream, bgm['bgm/us/'+name]), music)
+        prefixes = ('car/lod/', 'car/open/', 'car/menu/', specdb, *SOUND_PREFIXES)
         for path, entry in entries.items():
-            if not path.startswith(('car/lod/', 'car/open/', 'car/menu/', 'sound/engine/', 'sound/normal0/', 'sound/turbo0/', specdb)):
+            if not path.startswith(prefixes):
                 continue
             if needed_codes is not None and path.startswith('car/') and Path(path).name.removesuffix('.pat') not in needed_codes:
                 continue
@@ -183,14 +188,17 @@ def export_engine_audio(vol, tables, pack, manifest, added):
         muffler = mufflers.get(key(defaults, 19))
         number = int.from_bytes(engine[24:26], 'little')
         variant = (4 if turbine and turbine[9] else 0) + (muffler[6] if muffler else 0)
-        exhaust = ('turbo' if variant >= 4 else 'normal') + str(variant % 4)
+        if variant >= len(EXHAUST_FOLDERS):
+            raise ValueError(f"Invalid GT4 exhaust variant {variant} for {car['code']}")
+        exhaust = EXHAUST_FOLDERS[variant]
         paths = [Path(folder)/f'{number:05}' for folder in ('engine', exhaust)]
-        if not all((vol/'sound'/path).is_file() for path in paths):
-            continue
         for path in paths:
             if path in copied:
                 continue
-            data = (vol/'sound'/path).read_bytes()
+            bank = vol/'sound'/path
+            if not bank.is_file():
+                raise ValueError(f"Missing GT4 sound bank {path} for {car['code']}")
+            data = bank.read_bytes()
             if data[:4] != b'ENGN' or len(data) > 262144:
                 raise ValueError('Invalid GT4 sound bank '+str(path))
             (output/path).parent.mkdir(parents=True, exist_ok=True)
