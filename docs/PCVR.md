@@ -18,7 +18,7 @@ A Windows x64 PC and a Vulkan 1.3-capable graphics driver are required. An OpenX
 
 The packaged action bindings target Touch controllers. Other controller layouts may need runtime bindings or a gamepad; they have not been validated on hardware.
 
-New profiles start at 100% eye resolution with the instrument HUD and profiler off. Physical cockpit gauges remain visible, and saved preferences survive updates. Eye resolution and other VR preferences are saved locally. Refresh-rate requests apply only if the runtime exposes the corresponding extension; otherwise change refresh rate in your PCVR software. Runtime render scaling also affects the resulting resolution. Use the in-game profiler when adjusting settings.
+New profiles start at 100% eye resolution with the instrument HUD on and the profiler off. Physical cockpit gauges remain visible, and saved preferences survive updates. Eye resolution and other VR preferences are saved locally. Refresh-rate requests apply only if the runtime exposes the corresponding extension; otherwise change refresh rate in your PCVR software. Runtime render scaling also affects the resulting resolution. Use the in-game profiler when adjusting settings.
 
 Set `GT2_XR_MIRROR=1` before launching to display the headset image in the PC window (extra GPU work). Without it, the desktop window handles keyboard/gamepad input while the headset displays the game.
 

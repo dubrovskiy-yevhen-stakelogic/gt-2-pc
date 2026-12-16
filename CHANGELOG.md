@@ -12,6 +12,7 @@
 
 ### Quest and VR
 
+- New profiles show speed, RPM and gear by default on desktop and in VR. To enable them on an existing profile, open **HUD elements → Speed / RPM / gear**.
 - Use separate AppSW settings for each track family. GT2 defaults to **45 → 90 Hz** and GT4 to **36 → 72 Hz** on supported Quest headsets. Change either profile or eye resolution during play. New profiles start at **100%** eye resolution with **Static course cache** enabled. Updates preserve explicit preferences.
 - Correct motion vectors for cockpit, wheel and HUD layers, reset frame history on camera cuts and improve the transition from the intro to the driving view. Add clear cockpit glass and lower the profiler.
 - Use the same redesigned pause and disc menus on desktop and in VR. The pause menu shows the current race. Press X on the left Touch controller to change the GT4 replay view.

@@ -62,7 +62,7 @@ bool discImportAvailable = false, discImportRequested = false;
 int foveation = 2;
 int metricUnits = -1;
 bool baseMetricUnits = true;
-constexpr gt2view::HudVisibility kDefaultHudVisibility{.gauges = false};
+constexpr gt2view::HudVisibility kDefaultHudVisibility{};
 gt2view::HudVisibility hudVisibility = kDefaultHudVisibility;
 gt2::vr::DrivingSettings drivingSettings;
 gt2::vr::ControlBindings controlBindings;

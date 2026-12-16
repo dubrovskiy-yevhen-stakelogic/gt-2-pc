@@ -45,7 +45,7 @@ For a single large window scene dump, set `GT2_AUDIT_CAPTURE_SCENE` to a
 
 **This car seat height (GT2/GT4)** saves an absolute height override for the current car and model family, independently of the default height. The same car can have different heights with GT2 and GT4 models. **Reset this car height to default** removes only that override. Both settings use the same -20 to +20 cm range.
 
-Settings save automatically across Arcade and Simulation. **Reset default cockpit settings** restores the visible decorative wheel, enabled full-size mirror and zero default seat adjustments; individual car heights and the selected camera remain saved. The instrument HUD starts **OFF** for new profiles; the physical dashboard instruments remain visible. Updates preserve saved preferences.
+Settings save automatically across Arcade and Simulation. **Reset default cockpit settings** restores the visible decorative wheel, enabled full-size mirror and zero default seat adjustments; individual car heights and the selected camera remain saved. New profiles show speed, RPM and gear in the HUD alongside the physical dashboard instruments. Updates preserve saved preferences.
 
 ## Seating and visibility
 
