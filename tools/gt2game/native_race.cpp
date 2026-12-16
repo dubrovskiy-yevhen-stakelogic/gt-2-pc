@@ -27,7 +27,7 @@ void AttachNativeRace(gt2::sim::RaceSim& race,const gt2::DiscImage& disc,const g
     using namespace gt2::sim;
     if(mode==SimulationMode::Gt2){race.SetExternalDynamics(nullptr);return;}
 #ifndef GT2_NATIVE_GT4
-    (void)race;(void)disc;(void)vol;
+    (void)disc; (void)vol; (void)data; (void)preserveMotion;
     throw std::runtime_error("GT4 physics is unavailable in this build.");
 #else
     std::vector<std::string> labels(race.CarCount());bool any=false;

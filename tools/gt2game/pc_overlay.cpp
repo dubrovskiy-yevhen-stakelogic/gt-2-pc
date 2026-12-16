@@ -1963,6 +1963,8 @@ void ShowPcOverlay(GameWindow& window, const std::vector<gt2view::DrawItem>& las
         window.Renderer().CapturePauseStrip(last,scene,pauseStrip.data(),VrMode());
         if(!pauseStrip.front())pauseStrip.clear();
     }
+#else
+    (void)last; (void)scene;
 #endif
     ShowSettingsMenu(window);
     pauseStrip.clear();
