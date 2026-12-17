@@ -1,5 +1,3 @@
-[![Release binaries](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml/badge.svg)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/actions/workflows/release.yml)
-
 # Gran Turismo 2 PC, VR & Browser
 
 A native C++ port with Arcade and Simulation, cockpit driving, desktop and VR
