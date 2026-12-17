@@ -1224,7 +1224,11 @@ enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit,
              kGfxAppSWGT2, kGfxAppSWGT4,
 #endif
              kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
-             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxSceneScale, kGfxStaticCache, kGfxBack };
+             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxEdgeSmoothing, kGfxBloom,
+#ifndef __EMSCRIPTEN__
+             kGfxDepthOfField,
+#endif
+             kGfxSceneScale, kGfxStaticCache, kGfxBack };
 
 void ShowSettingsMenu(GameWindow& window) {
     const gt2::audio::ScopedMixPause pause;
@@ -1314,6 +1318,12 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Frame presentation: " + std::string(graphics.frameRate ? "Display rate" : "Original"));
             rows.push_back("Scenery detail: " + std::string(graphics.maxDetail ? "Max" : "Original"));
             rows.push_back("Texture mapping: " + std::string(graphics.affine ? "Affine PS1" : "Perspective"));
+            rows.push_back("Distance Fade: " + std::string(graphics.distanceFade ? "ON" : "OFF"));
+            rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
+            rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
+#ifndef __EMSCRIPTEN__
+            rows.push_back("Depth of Field: " + std::string(graphics.depthOfField ? "ON" : "OFF"));
+#endif
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
             rows.push_back("Static course cache: " + std::string(graphics.staticCourseCache ? "ON" : "OFF"));
@@ -1576,6 +1586,12 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == kGfxPresentation && direction) graphics.frameRate = !graphics.frameRate;
                     if (selected == kGfxScenery && direction) graphics.maxDetail = !graphics.maxDetail;
                     if (selected == kGfxMapping && direction) graphics.affine = !graphics.affine;
+                    if (selected == kGfxDistanceFade) graphics.distanceFade = !graphics.distanceFade;
+                    if (selected == kGfxEdgeSmoothing) graphics.edgeSmoothing = !graphics.edgeSmoothing;
+                    if (selected == kGfxBloom) graphics.bloom = !graphics.bloom;
+#ifndef __EMSCRIPTEN__
+                    if (selected == kGfxDepthOfField) graphics.depthOfField = !graphics.depthOfField;
+#endif
                     if (vr && selected == kGfxSceneScale && direction) {
                         foveation = (foveation + direction + 4) % 4;
                         window.Renderer().SetFoveation(foveation);

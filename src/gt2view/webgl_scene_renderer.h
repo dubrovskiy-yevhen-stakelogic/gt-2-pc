@@ -21,6 +21,8 @@ public:
     void UploadExternalTexture(uint32_t first, uint32_t count, const uint32_t* rgba) override;
     void Draw(const std::vector<DrawItem>& items, const std::string& shot = {}, size_t sceneItems = 0);
     void SetOptions(const RenderOptions& value) { options_ = value; }
+    // Depth of field is Vulkan-only (WebGL2 has no readable scene depth); the shared SceneRenderer alias needs it.
+    void SetDepthOfFieldFocus(float, float) {}
     const RenderOptions& Options() const { return options_; }
     Size Extent() const { return extent_; }
     Size StereoExtent() const { return {}; }
@@ -52,8 +54,19 @@ private:
     GLuint program_ = 0, vao_ = 0, vertices_ = 0, rects_ = 0;
     GLuint vram_ = 0, external_ = 0, materials_ = 0, pages_ = 0, black_ = 0;
     GLint mvp_ = -1, paint_ = -1, brake_ = -1, stp_ = -1, optionsUniform_ = -1, farClip_ = -1;
+    GLint fadeSky_ = -1, fadeParams_ = -1;
+    // The edge-smoothing composite (composite.vert/.frag): a second program that replaces the blit with a
+    // fullscreen triangle drawn from an empty VAO.
+    GLuint compositeProgram_ = 0, compositeVao_ = 0;
+    GLint postTexel_ = -1, postFxaa_ = -1, postSharpen_ = -1, postBloomStrength_ = -1;
+    // The bloom chain feeding the composite (bloom.frag): a third program drawing the same triangle into two
+    // half-res targets (the BloomPass uniforms select the pass: 0 = bright-pass + downsample into bloomB_,
+    // 1 = horizontal Gaussian into bloomA_, 2 = vertical Gaussian into bloomB_, whose texture the composite
+    // binds when the option is on).
+    GLuint bloomProgram_ = 0;
+    GLint bloomTexel_ = -1, bloomMode_ = -1, bloomThreshold_ = -1;
     Size extent_;
-    Target scene_, resolve_, mirror_;
+    Target scene_, resolve_, mirror_, bloomA_, bloomB_;
     uint32_t samples_ = 1;
     int maxSamples_ = 1, maxTexture_ = 0;
     std::vector<SceneVertex> shadow_;

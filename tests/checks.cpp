@@ -269,25 +269,25 @@ static void CheckPcChanges(const char* discPath) {
 
     // The PC SETTINGS page derives every row from the settings: stepping the preset updates the rows it changes.
     shell::PcSettings preset;
-    Check(shell::PcRowOf(preset, 12).index == 2, "the preset row starts Custom");
-    Check(shell::StepPcRow(preset, 12, -1) && preset.graphics == shell::GraphicsSettings::Vanilla(), "the preset steps left to Vanilla");
+    Check(shell::PcRowOf(preset, shell::kPcRowCount - 1).index == 2, "the preset row starts Custom");
+    Check(shell::StepPcRow(preset, shell::kPcRowCount - 1, -1) && preset.graphics == shell::GraphicsSettings::Vanilla(), "the preset steps left to Vanilla");
     Check(shell::PcRowOf(preset, 1).index == 0 && shell::PcRowOf(preset, 5).index == 0 && shell::PcRowOf(preset, 6).index == 0,
           "the Vanilla preset updates frame rate, anti-aliasing and textures immediately");
-    Check(shell::StepPcRow(preset, 12, -1) && preset.graphics == shell::GraphicsSettings::LowSpec(), "the preset steps left to Low spec");
+    Check(shell::StepPcRow(preset, shell::kPcRowCount - 1, -1) && preset.graphics == shell::GraphicsSettings::LowSpec(), "the preset steps left to Low spec");
     Check(shell::PcRowOf(preset, 4).index == 0, "the Low spec preset sets Resolution to 720p immediately");
     Check(shell::PcRowOf(preset, 4).values.size() == 4 && shell::PcRowOf(preset, 4).values[3] == "Display",
           "the Resolution row offers Display as the sharpest option");
     Check(shell::StepPcRow(preset, 4, 1) && preset.graphics.outputHeight == 900, "the Resolution row steps up to 900p");
     shell::PcSettings stepping;
     stepping.graphics = shell::GraphicsSettings::Modern();
-    Check(shell::StepPcRow(stepping, 12, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "the preset row steps left from Modern");
-    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "the preset row steps right back to Modern");
+    Check(shell::StepPcRow(stepping, shell::kPcRowCount - 1, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "the preset row steps left from Modern");
+    Check(shell::StepPcRow(stepping, shell::kPcRowCount - 1, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "the preset row steps right back to Modern");
     stepping.graphics = shell::GraphicsSettings{};
-    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "Custom steps right to Modern");
+    Check(shell::StepPcRow(stepping, shell::kPcRowCount - 1, 1) && stepping.graphics == shell::GraphicsSettings::Modern(), "Custom steps right to Modern");
     stepping.graphics = shell::GraphicsSettings{};
-    Check(shell::StepPcRow(stepping, 12, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Custom steps left to Vanilla");
+    Check(shell::StepPcRow(stepping, shell::kPcRowCount - 1, -1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Custom steps left to Vanilla");
     stepping.graphics = shell::GraphicsSettings::LowSpec();
-    Check(shell::StepPcRow(stepping, 12, 1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Low spec steps right to Vanilla");
+    Check(shell::StepPcRow(stepping, shell::kPcRowCount - 1, 1) && stepping.graphics == shell::GraphicsSettings::Vanilla(), "Low spec steps right to Vanilla");
     stepping.powerUnits = gt2::PowerUnits::kHp;
     stepping.graphics.mirrorDrawDistance = 0;
     Check(shell::StepPcRow(stepping, 10, 1) && stepping.graphics.mirrorDrawDistance == 500,

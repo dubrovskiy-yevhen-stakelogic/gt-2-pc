@@ -189,6 +189,7 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
 
     gt2view::SceneRenderer& renderer = window.Renderer();
     renderer.SetOptions(gt2game::RenderOptionsOf(gt2game::CurrentGraphics()));
+    renderer.SetDepthOfFieldFocus(0.0f, 0.0f); // no followed car in the menus
     renderer.clearColor[0] = renderer.clearColor[1] = renderer.clearColor[2] = 0.0f;
     gt2view::MenuView view(renderer);
     auto carView = std::make_unique<gt2view::MenuCarView>(renderer, vol);

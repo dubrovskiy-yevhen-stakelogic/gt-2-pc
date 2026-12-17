@@ -92,7 +92,7 @@ bool StepPcRow(PcSettings& pc, int row, int step) {
     GraphicsSettings& g = pc.graphics;
     const PcSettings before = pc;
     int index = r.index;
-    if (row == 12) { // presets are Low spec / Vanilla / Modern; Custom is derived, never stepped onto
+    if (row == kPcRowCount - 1) { // presets are Low spec / Vanilla / Modern; Custom is derived, never stepped onto
         static constexpr int kPresets[] = {0, 1, 3};
         if (index == 2) index = step < 0 ? 1 : 3; // Custom -> the preset in that direction
         else index = kPresets[std::clamp((index == 0 ? 0 : index == 1 ? 1 : 2) + step, 0, 2)];

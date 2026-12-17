@@ -131,6 +131,10 @@ bool GraphicsSettings::Parse(const std::string& key, const std::string& value) {
     else if (key == "scenery_detail") maxDetail = value == "max";
     else if (key == "draw_distance") drawDistance = value == "all" ? -1 : value == "original" ? 0 : clamp(v, 0, 100000);
     else if (key == "mirror_draw_distance") mirrorDrawDistance = value == "all" ? -1 : value == "original" ? 0 : clamp(v, 0, 100000);
+    else if (key == "distance_fade") distanceFade = v != 0;
+    else if (key == "edge_smoothing") edgeSmoothing = v != 0;
+    else if (key == "bloom") bloom = v != 0;
+    else if (key == "depth_of_field") depthOfField = v != 0;
     else return false;
     return true;
 }
@@ -160,6 +164,10 @@ std::string GraphicsSettings::Serialize() const {
     else if (mirrorDrawDistance == 0) o << "original";
     else o << mirrorDrawDistance;
     o << "\n";
+    o << "distance_fade=" << int(distanceFade) << "\n";
+    o << "edge_smoothing=" << int(edgeSmoothing) << "\n";
+    o << "bloom=" << int(bloom) << "\n";
+    o << "depth_of_field=" << int(depthOfField) << "\n";
     return o.str();
 }
 

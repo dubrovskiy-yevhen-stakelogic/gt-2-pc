@@ -3,19 +3,25 @@ set(GT2_GLSLC ${Vulkan_GLSLC_EXECUTABLE})
 set(GT2VK_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${GT2VK_SHADER_DIR}")
 set(GT2VK_SHADER_OUTPUTS)
-foreach(shader scene.vert scene_environment.vert scene.frag scene_course.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag scene_controls.frag)
+foreach(shader warp.vert warp.frag scene.vert scene_environment.vert scene.frag scene_course.frag scene_cached.frag scene_cached_blend.frag scene_model.frag scene_model_diffuse.frag scene_model_glass.frag scene_ui.frag scene_controls.frag composite.vert composite.frag bloom.frag dof.frag)
   set(out "${GT2VK_SHADER_DIR}/${shader}.inc")
   add_custom_command(OUTPUT "${out}"
     COMMAND Vulkan::glslc -O -mfmt=c -o "${out}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/${shader}"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/texture_mips.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_cached_common.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/paint_clearcoat.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/authored_glass.glsl"
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/distance_fade.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/scene_model_common.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_vertex.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/native_model_fragment.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/scene_vertex_layout.h" VERBATIM)
   list(APPEND GT2VK_SHADER_OUTPUTS "${out}")
 endforeach()
+set(dof_ms "${GT2VK_SHADER_DIR}/dof_ms.frag.inc")
+add_custom_command(OUTPUT "${dof_ms}"
+  COMMAND Vulkan::glslc -DGT2_MS_DEPTH -O -mfmt=c -o "${dof_ms}" "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/dof.frag"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/gt2view/shaders/dof.frag" VERBATIM)
+list(APPEND GT2VK_SHADER_OUTPUTS "${dof_ms}")
 include(cmake/stereo-shaders.cmake)
 add_library(gt2vk STATIC
   src/gt2view/vk_context_sdl.cpp src/gt2view/vk_capabilities.cpp src/gt2view/vk_scene_renderer.cpp src/gt2view/render_capture.cpp

@@ -215,6 +215,14 @@ struct FrameParams {
     std::array<float,4> nativeModelRotation{0,0,0,1};
 };
 static_assert(offsetof(FrameParams, hudClip) == 96 && sizeof(FrameParams) == 128);
+
+// The distance fade UBO (set 0, binding 15; distance_fade.glsl): the sky colour to fade into and the
+// enable flag in params.x. Uploaded every frame from VkSceneRenderer/WebGlSceneRenderer::clearColor.
+struct SceneFadeUniform {
+    float skyColor[4];
+    float params[4];
+};
+static_assert(sizeof(SceneFadeUniform) == 32);
 constexpr uint32_t kOptionSmoothTextures = 1, kOptionAffine = 2, kOptionMipmaps = 8;
 // Mirror cars keep the stock reflection's light but only part of its hue (scene.frag).
 constexpr uint32_t kOptionMirrorStockReflection = 32;
@@ -247,6 +255,10 @@ struct RenderOptions {
     bool smoothTextures = false; // bilinear filtering of the decoded PS1 texels (CLUT-aware, inside the polygon's UV
                                  // rectangle, STP class kept); false = the PS1's nearest texel (exact)
     bool affine = false;         // screen-linear (PS1 GPU) texture / colour interpolation; false = perspective-correct
+    bool distanceFade = false;   // the new effects default off here (default-constructed == vanilla); GraphicsSettings
+    bool edgeSmoothing = false;  // turns them on per user settings
+    bool bloom = false;
+    bool depthOfField = false;
     bool vsync = true;           // FIFO presentation; false = MAILBOX (or IMMEDIATE when the surface has no MAILBOX)
     float farClip = 0.0f;        // camera Draw Distance in metres; 0 = no clip (Original / Entire course)
     float mirrorFarClip = 0.0f;  // the same for the central and side mirrors

@@ -569,6 +569,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
 
     shell::GraphicsSettings graphics = CurrentGraphics();
     renderer.SetOptions(RenderOptionsOf(graphics));
+    renderer.SetDepthOfFieldFocus(0.0f, 0.0f); // two cameras in one target: no single focus distance
     const bool deterministicRun = config.deterministic || !config.shotPath.empty();
     bool highRate = graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay && !deterministicRun && window.Pacing();
     bool interpolating = highRate || config.interpAlpha >= 0;
@@ -605,6 +606,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
         if (!(graphics == CurrentGraphics())) {
             graphics = CurrentGraphics();
             renderer.SetOptions(RenderOptionsOf(graphics));
+            renderer.SetDepthOfFieldFocus(0.0f, 0.0f); // two cameras in one target: no single focus distance
             highRate = graphics.frameRate == shell::GraphicsSettings::kFrameRateDisplay && !deterministicRun && window.Pacing();
             interpolating = highRate || config.interpAlpha >= 0;
         }
