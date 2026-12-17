@@ -12,8 +12,8 @@
 // LoadArcadeRaceMenuAssets copies the arcade member 0 / EXE images to their Simulation places through the build profile
 // (gt2formats/exe_profile.h: every byte whose address a profile range maps), translates the pointers inside them back
 // (an arcade image address -> the Simulation address that maps to it; an arcade race-text address -> the text copy's
-// extension area) and builds the race text of `.text/data-race.txd` (arcade: block language x 0x167F at RAM 0x801C6940,
-// member 0 0x80028C4C) at the Simulation string addresses of the profile's reference runs. The frames are drawn with the
+// extension area) and builds the race text of `.text/data-race.txd`
+// from the active revision at the Simulation string addresses of the profile's reference runs. The frames are drawn with the
 // GT-mode menus' MenuView / MenuCarView (the 3D car of RESULTS and the menu).
 #include <array>
 #include <cstdint>

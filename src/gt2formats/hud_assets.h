@@ -92,9 +92,8 @@ HudStrings LoadHudStrings(const GtfsVolume& vol);
 // ("FAIL" / "FAILED", ...); the HUD captions it serves are equal in both.
 constexpr uint32_t kRaceTextBlockSize = 0x1915;
 HudStrings LoadHudStrings(const GtfsVolume& vol, uint8_t language);
-// US Arcade v1.1 (SCUS_944.55, EXE SHA-1 231f9dba...): its race overlay's loader (member 0 0x80028C4C: slot 8 = file 0x0C,
-// offset language * 5759 computed as ((3 l * 16 - 3 l) << 7) - l) copies blocks of 0x167F bytes (7 in the file) to 0x801C6940.
-constexpr uint32_t kArcadeRaceTextBlockSize = 0x167F;
+// US Arcade revisions share a serial but use different language strides and RAM addresses.
+HudStrings ArcadeRaceStrings(std::span<const uint8_t> file, uint8_t language, const ExeProfile& profile);
 // The block of `language` in blocks of `blockSize` bytes (the build's; base = HudStrings::kBase, set by the caller).
 HudStrings LoadHudStrings(const GtfsVolume& vol, uint8_t language, uint32_t blockSize);
 

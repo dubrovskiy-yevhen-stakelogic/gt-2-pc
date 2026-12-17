@@ -37,8 +37,6 @@ namespace pad = gt2::menu_list_pad;
 namespace gt2game {
 namespace {
 
-// Arcade v1.1: the race overlay's copy of .text/data-race.txd (member 0 0x80028C4C: block language * 0x167F -> 0x801C6940).
-constexpr uint32_t kArcadeRaceText = 0x801C6940u, kArcadeRaceTextStride = 0x167F;
 // Where the arcade text block sits in the Simulation-layout copy (behind the Simulation block's 0x1915 bytes).
 constexpr uint32_t kExtensionOffset = 0x2000;
 
@@ -79,7 +77,7 @@ uint32_t SimRamAddress(const ExeProfile& p, uint32_t build) {
 // The pointers of a Simulation-layout copy back to Simulation addresses: every aligned word that is the address of a mapped
 // byte of one of the build images, of the arcade race text, or of RAM a profile range maps.
 void TranslatePointers(GuestImage& image, const GuestImage& ovl0, const std::vector<uint32_t>& ovl0Inverse, const GuestImage& exe,
-                       const std::vector<uint32_t>& exeInverse, uint32_t textSize, const ExeProfile* profile) {
+                       const std::vector<uint32_t>& exeInverse, const HudStrings& strings, const ExeProfile* profile) {
     const uint32_t ovl0End = ovl0.End();
     for (size_t o = 0; o + 4 <= image.bytes.size(); o += 4) {
         uint32_t w;
@@ -87,7 +85,7 @@ void TranslatePointers(GuestImage& image, const GuestImage& ovl0, const std::vec
         uint32_t t = 0;
         if (w >= ovl0.base && w < ovl0End) t = ovl0Inverse[w - ovl0.base];      // member 0 (below its end: the race map)
         else if (w >= ovl0End && w >= exe.base && w < exe.End()) t = exeInverse[w - exe.base]; // the resident executable
-        else if (w >= kArcadeRaceText && w < kArcadeRaceText + textSize) t = RaceMenuAssets::kRaceTextBase + kExtensionOffset + (w - kArcadeRaceText);
+        else if (w >= strings.base && w < strings.base + strings.bytes.size()) t = RaceMenuAssets::kRaceTextBase + kExtensionOffset + (w - strings.base);
         else if (w >= exe.End() && w < 0x80200000u) t = SimRamAddress(*profile, w); // RAM / BSS (e.g. the font descriptors 0x801C91xx)
         if (t) std::memcpy(image.bytes.data() + o, &t, 4);
     }
@@ -232,10 +230,9 @@ RaceMenuAssets LoadArcadeRaceMenuAssets(const DiscImage& disc, const GtfsVolume&
 
     // The race text: the arcade block of the language, placed at the Simulation string addresses of the reference runs
     // (each run's bytes plus the string at its last reference), and as a whole behind them (the pointers of the images).
-    const std::vector<uint8_t> txd = vol.Read(".text/data-race.txd");
-    if (txd.size() < size_t(a.language + 1) * kArcadeRaceTextStride) throw std::runtime_error("arcade race menus: data-race.txd has no language block");
-    const std::span<const uint8_t> text(txd.data() + size_t(a.language) * kArcadeRaceTextStride, kArcadeRaceTextStride);
-    a.raceText.assign(kExtensionOffset + kArcadeRaceTextStride + 1, 0);
+    const auto strings = ArcadeRaceStrings(vol.Read(".text/data-race.txd"), a.language, p);
+    const auto& text = strings.bytes;
+    a.raceText.assign(kExtensionOffset + text.size() + 1, 0);
     std::copy(text.begin(), text.end(), a.raceText.begin() + kExtensionOffset);
     const uint32_t simText = RaceMenuAssets::kRaceTextBase, simTextEnd = simText + RaceMenuAssets::kRaceTextStride;
     size_t placed = 0;
@@ -244,7 +241,7 @@ RaceMenuAssets LoadArcadeRaceMenuAssets(const DiscImage& disc, const GtfsVolume&
         uint32_t s = std::max(r.simStart, simText);
         auto arcadeByte = [&](uint32_t sim) -> int {
             const uint32_t at = uint32_t(int64_t(sim) + r.delta);
-            return at >= kArcadeRaceText && at - kArcadeRaceText < text.size() ? text[at - kArcadeRaceText] : -1;
+            return at >= strings.base && at - strings.base < text.size() ? text[at - strings.base] : -1;
         };
         for (; s < std::min(r.simEnd, simTextEnd); s++) {
             const int b = arcadeByte(s);
@@ -258,8 +255,8 @@ RaceMenuAssets LoadArcadeRaceMenuAssets(const DiscImage& disc, const GtfsVolume&
         }
         placed++;
     }
-    TranslatePointers(a.ovl0, ovl0, ovl0Inverse, exe, exeInverse, kArcadeRaceTextStride, &p);
-    TranslatePointers(a.exe, ovl0, ovl0Inverse, exe, exeInverse, kArcadeRaceTextStride, &p);
+    TranslatePointers(a.ovl0, ovl0, ovl0Inverse, exe, exeInverse, strings, &p);
+    TranslatePointers(a.exe, ovl0, ovl0Inverse, exe, exeInverse, strings, &p);
     RestoreChangePartsFields(a.ovl0, ovl0, p);
     // data-global.txd of the arcade title is another build (docs/formats/title.md section 8; member 1 copies its block to
     // 0x801EF0E0): its strings at the Simulation addresses the profile maps (the reference runs of the EXE's code, e.g. the

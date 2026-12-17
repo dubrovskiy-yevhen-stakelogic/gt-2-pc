@@ -43,8 +43,7 @@ struct RaceOverlayAssets {
     HudFont bigFont;    // 0x8009313C: the START / Finish / prize font
     // .text/data-race.txd: 0x80028CC0 reads file id 8 and copies the block of the career's language (career + 0,
     // 1 = USA) at file offset language * 0x1915 to RAM 0x801C6C50; the code refers to the strings by those addresses
-    // (hud_assets.h LoadHudStrings(vol, language): the copied block, not block 0). Arcade v1.1: blocks of 0x167F at
-    // 0x801C6940 (strings.base = the build's address of 0x801C6C50).
+    // (hud_assets.h LoadHudStrings(vol, language): the copied block, not block 0).
     HudStrings strings;
     // VRAM words (1024 x 512) of the console while these screens are up (checked word for word against the captures):
     //   (384, 0)   font/racefont.dat (tpages 6 / 7, the text CLUTs in its row 0)

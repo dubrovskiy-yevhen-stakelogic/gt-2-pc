@@ -273,27 +273,27 @@
   kind: data
   status: mapped
   evidence: "Rev1 Arcade: exe-map range delta -0x242 for the reference fact global_text_kind_race"
-- address: 0x801C750C
+- address: 0x801C75E0
   name: race_text_player2_wins_rev1
   sim_address: 0x801C782B
   size: 0x11
   kind: data
   status: mapped
-  evidence: "Rev1 Arcade: old delta delta -0x31f for the reference fact race_text_player2_wins"
-- address: 0x801C6B30
+  evidence: "Rev1 data-race.txd language block at 0x801C69F0, unique string at offset 0xBF0."
+- address: 0x801C6BE1
   name: race_text_2player_battle_rev1
   sim_address: 0x801C6E3D
   size: 0xF
   kind: data
   status: mapped
-  evidence: "Rev1 Arcade: old delta delta -0x30d for the reference fact race_text_2player_battle"
-- address: 0x801C6E79
+  evidence: "Rev1 data-race.txd language block at 0x801C69F0, unique string at offset 0x1F1."
+- address: 0x801C6F35
   name: race_text_torque_figures_rev1
   sim_address: 0x801C7185
   size: 0xF
   kind: data
   status: mapped
-  evidence: "Rev1 Arcade: old delta delta -0x30c for the reference fact race_text_torque_figures"
+  evidence: "Rev1 data-race.txd language block at 0x801C69F0, unique string at offset 0x545."
 - address: 0x8002F85C
   name: race_hud_frame_counter_rev1
   sim_address: 0x8002F864

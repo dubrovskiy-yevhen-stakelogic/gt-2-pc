@@ -232,8 +232,8 @@ RaceOverlayAssets RaceOverlayAssets::Load(const DiscImage& disc, const GtfsVolum
     a.largeFont = LoadHudFont(a.exe, a.exe.Sim(HudFont::kLargeFont));
     a.bigFont = LoadHudFont(a.exe, a.exe.Sim(0x8009313Cu));
     const bool arcade = a.exe.profile && a.exe.profile->build == ExeBuild::kArcadeUs11;
-    a.strings = arcade ? LoadHudStrings(vol, language, kArcadeRaceTextBlockSize) : LoadHudStrings(vol, language);
-    a.strings.base = a.exe.Sim(HudStrings::kBase);
+    a.strings = arcade ? ArcadeRaceStrings(vol.Read(".text/data-race.txd"), language, *a.exe.profile) : LoadHudStrings(vol, language);
+    if (!arcade) a.strings.base = a.exe.Sim(HudStrings::kBase);
     const RaceFont font = LoadRaceFont(vol, a.exe);
     for (int y = 0; y < RaceFont::kRows; y++)
         for (int x = 0; x < RaceFont::kWords; x++) a.vram[size_t(RaceFont::kVramY + y) * 1024 + size_t(RaceFont::kVramX + x)] = font.words[size_t(y) * RaceFont::kWords + size_t(x)];
