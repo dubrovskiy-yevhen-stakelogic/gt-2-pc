@@ -789,9 +789,12 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
             // the frame's sound (0x80015DF4, before the frame's draw: the previous draw's view values): split - each player's car against its
             // camera (0x80014ED0), else every car against player 1's camera (0x80014E6C)
             if (raceAudio) raceAudio->SetEngineMode(engineAudioMode);
-            if (raceAudio)
+            if (raceAudio) {
+                // The player's car volume gains: live races only, the battle's replay keeps the original mix.
+                raceAudio->SetPlayerGainEnabled(gt2::pc::carSoundGain && !replaying && data.constants.flag800A951C == 0);
                 raceAudio->StepTwoPlayer(race, {ListenerOf(cameras[0].Camera()), ListenerOf(cameras[1].Camera())}, viewSplit != 0,
                                          data.constants.flag800A951C != 0);
+            }
             stepMusic();
             if (!finishLogged && !replaying && (race.CarAt(0).body.finishFlag != 0 || race.CarAt(1).body.finishFlag != 0)) {
                 PrintStandings(race, shellLog, data.carIds);

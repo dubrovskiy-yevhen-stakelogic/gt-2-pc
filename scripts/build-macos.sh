@@ -34,6 +34,7 @@ cmake --build "$gt2_build" --parallel "$(sysctl -n hw.logicalcpu)" --target \
     gt2game gt2install gt2media gt2maclauncher gt2checks gt2disclaunchchecks gt2assetchecks gt2hdchecks gt2wheelchecks gt2tyrewearscalechecks \
     gt2cpuvariationchecks gt2visualdamagechecks gt2netcheck gt2profilechecks gt2vrchecks gt2drivingchecks gt2questchecks gt2sdlchecks gt2surfacechecks \
     gt2menushortcutchecks gt2menuwheelchecks gt2audioclockchecks gt2expansionchecks gt2modelsetchecks \
+    gt2voicegainchecks \
     gt2sdlaudiochecks gt2paintdeltachecks gt2hduipolicychecks gt2msaa2daudit gt2vertexarenachecks \
     gt2lobbychecks gt2networkchecks gt2privatechecks gt2hydrogenchecks gt2transportcheck gt2generatedtexturechecks \
     gt2expandedgaragechecks gt2coursefilterchecks gt2expandedcontactchecks gt4aikernelchecks gt4physicskernelchecks gt2paintdepthaudit \

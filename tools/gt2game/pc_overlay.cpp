@@ -241,6 +241,7 @@ void Save() {
             << "\nengine_audio=" << engineAudioMode
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
             << "\nvisual_damage=" << int(gt2::pc::visualDamage)
+            << "\ncar_sound_gain=" << int(gt2::pc::carSoundGain)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
             << "\nskip_race_replays=" << int(gt2::pc::skipRaceReplays)
             << "\nturbo_section=" << int(gt2::pc::turboSectionFix) << "\n";
@@ -297,6 +298,7 @@ void LoadOverlaySettings(const std::string& basePath) {
     gt2::pc::simulationDamage = false;
     gt2::pc::visualDamage = false;
     gt2::pc::skipRaceReplays = false;
+    gt2::pc::carSoundGain = false;
     gt2::pc::expandedGarage = false;
     gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix::kAuto;
     settingsPath = basePath + ".overlay";
@@ -381,6 +383,7 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "engine_audio") engineAudioMode = value == "1" ? 1 : value == "2" ? 2 : 0;
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
         else if (key == "visual_damage") gt2::pc::visualDamage = value == "1";
+        else if (key == "car_sound_gain") gt2::pc::carSoundGain = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
         else if (key == "skip_race_replays") gt2::pc::skipRaceReplays = value == "1";
         else if (key == "turbo_section") gt2::pc::turboSectionFix = gt2::pc::TurboSectionFix(std::clamp(std::atoi(value.c_str()), 0, 2));
@@ -1189,7 +1192,7 @@ std::string MainHint(int selected) {
     case kMainContent: return "The current game - packs and intro.";
     case kMainControls: return "Bindings - steering and vibration.";
     case kMainCockpit: return "Seat - wheel and mirror.";
-    case kMainRace: return "Offline Arcade / GT Mode grid size; Arcade opponent catalogue.";
+    case kMainRace: return "Offline Arcade / GT Mode grid size; Arcade opponent catalogue; player car sound.";
     case kMainCampaign: return "Campaign saves and backups.";
     case kMainResume: return "Back to the game - Start opens the PS1 pause.";
     case kMainQuit: return "Close the game completely.";
@@ -1359,6 +1362,7 @@ void ShowSettingsMenu(GameWindow& window) {
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
             rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
             rows.push_back(gt2::audio::useGt4Music ? "Music: GT4" : "Music: GT2");
+            rows.push_back(std::string("Car sound: ")+(gt2::pc::carSoundGain ? "Gain" : "Original"));
             rows.push_back("Back");
         }
         if (page == 3) {
@@ -1668,6 +1672,7 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
                     const int physicsRow = racePhysicsLabel ? 7 : -1;
+                    const int carSoundRow = int(rows.size()) - 2; // the row above Back
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
                     if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
@@ -1679,7 +1684,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         status = std::string("Saved. Visual car damage: ") + (gt2::pc::visualDamage ? "ON." : "OFF.") + " Applies from the next race.";
                     }
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
-                    else if (selected == int(rows.size()) - 2 && direction) {
+                    else if (selected == carSoundRow - 1 && direction) {
                         gt2::audio::useGt4Music = !gt2::audio::useGt4Music;
                         std::error_code error;
                         const bool available = !gt2::gt4ModelSetRoot.empty() &&
@@ -1687,7 +1692,13 @@ void ShowSettingsMenu(GameWindow& window) {
                         status = gt2::audio::useGt4Music && !available
                             ? "GT2 music until you export GT4 USA v1.01 again." : "Music preference saved.";
                     }
-                    else if (selected == int(rows.size()) - 3 && direction) {
+                    else if (selected==carSoundRow) {
+                        if (direction) {
+                            gt2::pc::carSoundGain = !gt2::pc::carSoundGain;
+                            status = std::string("Saved. Car sound: ") + (gt2::pc::carSoundGain ? "Gain." : "Original.") + " Live races only.";
+                        }
+                    }
+                    else if (selected == carSoundRow - 2 && direction) {
                         engineAudioMode = (engineAudioMode + direction + 3) % 3;
                         status = "Saved. Cars without imported sounds use GT2 audio.";
                     }

@@ -27,6 +27,8 @@
 - Bloom: soft glow around the brightest lit surfaces ("bloom", on by default).
 - Edge smoothing: FXAA composite with sharpening when the scene is upsampled ("edge_smoothing", on by default).
 - Distance fade: scene geometry fades into the sky colour near the draw distance ("distance_fade", on by default; active when Draw Distance is a metre value).
+- Boost the player's car sound in live races (engine and exhaust + 30%, turbo and blow-off + 20%, tyres + 10%). Replays and the attract demo keep the original mix; the port menu's Race settings turns the boost off with Car sound: Original.
+
 - Add an optional right-stick throttle/brake control with analog travel, a centre deadzone and shared settings between discs.
 - Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))
 - Ignore stale start-grid rows beyond the original six and keep expanded grids on the road. ([#214](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/214))
