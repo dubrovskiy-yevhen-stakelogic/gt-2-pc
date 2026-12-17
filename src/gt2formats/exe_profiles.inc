@@ -281,9 +281,9 @@ constexpr std::array<ProfileRange, 214> kArcadeUs11Rev1Ranges{{
     {-1, ProfileRange::kFact, 0x801EFB8Bu, 0x801EFB9Au, -0x24A}, // global_text_need_sectors_rev1
     {-1, ProfileRange::kFact, 0x801EFD16u, 0x801EFD1Cu, -0x242}, // global_text_kind_ghost_rev1
     {-1, ProfileRange::kFact, 0x801EFD26u, 0x801EFD2Bu, -0x242}, // global_text_kind_race_rev1
-    {-1, ProfileRange::kFact, 0x801C782Bu, 0x801C783Cu, -0x31F}, // race_text_player2_wins_rev1
-    {-1, ProfileRange::kFact, 0x801C6E3Du, 0x801C6E4Cu, -0x30D}, // race_text_2player_battle_rev1
-    {-1, ProfileRange::kFact, 0x801C7185u, 0x801C7194u, -0x30C}, // race_text_torque_figures_rev1
+    {-1, ProfileRange::kFact, 0x801C782Bu, 0x801C783Cu, -0x24B}, // race_text_player2_wins_rev1
+    {-1, ProfileRange::kFact, 0x801C6E3Du, 0x801C6E4Cu, -0x25C}, // race_text_2player_battle_rev1
+    {-1, ProfileRange::kFact, 0x801C7185u, 0x801C7194u, -0x250}, // race_text_torque_figures_rev1
     {-1, ProfileRange::kFact, 0x8002F864u, 0x8002F865u, -0x8}, // race_hud_frame_counter_rev1
     {-1, ProfileRange::kFact, 0x80052214u, 0x80052268u, 0x88}, // view_mode_v11
     {-1, ProfileRange::kFact, 0x80052268u, 0x800522BCu, 0x88}, // view_game_v11

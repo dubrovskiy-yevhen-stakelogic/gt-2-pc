@@ -7,6 +7,7 @@
 #include "gt2formats/overlay_data.h"
 #include "gt2formats/gt_menu.h"
 #include "gt2formats/exe_profile.h"
+#include "gt2formats/hud_assets.h"
 #include "gt2formats/race_menu_assets.h"
 #include "gt2formats/str_video.h"
 #include "game/menu/menu_car.h"
@@ -907,6 +908,25 @@ int main(int argc, char** argv) {
             record.races = 10; // a save from before the writer was ported: total races behind the ranked races
             gt2::career::AddRaceEntry(record);
             Check(record.word48 == 11, "the first race repairs a total below the ranked races");
+        }
+        for (const auto& profile : gt2::KnownProfiles()) {
+            if (profile.build != gt2::ExeBuild::kArcadeUs11) continue;
+            const bool rev1 = profile.Data(gt2::HudStrings::kBase, -1) == 0x801C69F0u;
+            const size_t stride = rev1 ? 6467 : 5759;
+            std::vector<uint8_t> file(7 * stride);
+            std::memcpy(file.data(), "Lap", 4);
+            std::memcpy(file.data() + stride + (rev1 ? 412 : 411), "Continue\0\0Exit", 15);
+            if (rev1) {
+                std::memcpy(file.data() + stride + 497, "2PLAYER BATTLE", 15);
+                std::memcpy(file.data() + stride + 1349, "%d.%dkgm/%drpm", 15);
+                std::memcpy(file.data() + stride + 3056, "PLAYER 2 WINS !!", 17);
+            }
+            const auto strings = gt2::ArcadeRaceStrings(file, 1, profile);
+            if (rev1) Check(strings.At(profile.Data(0x801C6E3Du, -1)) == "2PLAYER BATTLE" &&
+                            strings.At(profile.Data(0x801C7185u, -1)) == "%d.%dkgm/%drpm" &&
+                            strings.At(profile.Data(0x801C782Bu, -1)) == "PLAYER 2 WINS !!", "Rev1 Arcade race text facts");
+            Check(strings.At(profile.Data(0x801C6DE8u, -1)) == "Continue" &&
+                  strings.At(profile.Data(0x801C6DF2u, -1)) == "Exit", "US Arcade pause labels by revision");
         }
         { // US Arcade v1.1 moved the revisionMenu text block and its strings; reference constants map to the new offsets.
             gt2::ArcadeMenuData revisionMenu;

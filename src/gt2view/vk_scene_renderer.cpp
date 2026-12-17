@@ -2133,7 +2133,8 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
             rect.layerCount = recordLayers_;
             if (rect.rect.extent.width && rect.rect.extent.height) vkCmdClearAttachments(cmd_, 1, &clear, 1, &rect);
         }
-        const bool mirrorCar = recordMirror_ && item.firstVertex >= kModelSetVertexBase;
+        // The HUD mirror draws into the main pass with reversed winding. Cockpit mirrors use a separate target.
+        const bool mirrorCar = (recordMirror_ || item.mirrorView == 3) && item.firstVertex >= kModelSetVertexBase;
         // Car mirror-mask glass samples the HUD hand texture in the mirror source
         // pass (the pass cannot sample its own target); that read shows up as
         // pink reflections. The car body already carries the solid coverage.
@@ -2253,7 +2254,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         }
         const bool cachedWorld = generatedWorld && cached && !auditGeneralCachedWorld;
         if (cachedWorld) ++cachedWorldDraws_;
-        const bool hardwareCull=(runCull || (item.brakeLit & 0x80000000u)!=0) && !(recordMirror_ && item.firstVertex >= kModelSetVertexBase);
+        const bool hardwareCull=(runCull || (item.brakeLit & 0x80000000u)!=0) && !mirrorCar;
         const uint32_t pipelineKey = (controlsOnly?8192u:0u)+(cachedWorld?4096u:0u)+(modelCoverage?2048u:0u)+(authoredOnly?1024u:0u)+(hardwareCull?256u:0u)+which + (courseOnly ? 320 : generatedWorld && !cached ? 192 : uiOnly ? 160 : modelOnly ? 128 : cachedMenu ? 96 : cached ? (hud ? 64 : 32) : 0);
         if (pipelineKey != boundPipeline) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, controlsOnly ? stereoControlsPipelines_[which] : cachedWorld ? stereoCachedWorldPipelines_[which] : courseOnly ? (recordCourseGlare_ ? courseGlareStereoPipelines_[which] : recordNativeEnvironment_ ? environmentCoursePipelines_[which] : recordMirror_ ? mirrorCoursePipelines_[which] : monoCourse ? monoCoursePipelines[which] : stereoCoursePipelines_[which]) : generatedWorld && !cached ? stereoWorldPipelines_[which] : uiOnly ? (recordStereo_?stereoUiPipelines_[which]:uiPipelines_[which]) : authoredOnly ? (recordStereo_ ? stereoAuthoredPipelines_[which] : pipelines==msaaPipelines_ ? msaaAuthoredPipelines_[which] : authoredPipelines_[which]) : modelOnly ? (recordStereo_ ? (hardwareCull?stereoModelCullPipelines_[which]:stereoModelPipelines_[which]) : pipelines==msaaPipelines_ ? (hardwareCull?msaaModelCullPipelines_[which]:msaaModelPipelines_[which]) : hardwareCull?modelCullPipelines_[which]:modelPipelines_[which]) : cachedMenu ? cachedMenuPipelines_[which] : cached ? (recordNativeEnvironment_ ? environmentPipelines_[which] : recordStereo2D_ ? (hud ? stereo2dCachedHudPipelines_[which] : stereo2dPipelines_[which]) : hud ? cachedHudPipelines_[which] : cachedPipelines_[which]) : pipelines[which]);

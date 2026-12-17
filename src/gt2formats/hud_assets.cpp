@@ -1,3 +1,4 @@
+#include "gt2formats/exe_profile.h"
 #include "gt2formats/hud_assets.h"
 
 #include <algorithm>
@@ -165,6 +166,19 @@ HudStrings LoadHudStrings(const GtfsVolume& vol) {
     s.bytes = vol.Read(".text/data-race.txd");
     if (s.bytes.size() < 16 || std::memcmp(s.bytes.data(), "Lap\0", 4) != 0) throw std::runtime_error(".text/data-race.txd: unexpected content");
     return s;
+}
+
+HudStrings ArcadeRaceStrings(std::span<const uint8_t> file, uint8_t language, const ExeProfile& profile) {
+    constexpr size_t languages = 7;
+    const size_t stride = file.size() / languages;
+    if (language >= languages || file.size() % languages || stride < 4 || stride > 0x2000 ||
+        std::memcmp(file.data(), "Lap\0", 4) != 0)
+        throw std::runtime_error("arcade: invalid data-race.txd language block");
+    const auto block = file.subspan(language * stride, stride);
+    HudStrings strings;
+    strings.base = profile.Data(HudStrings::kBase, -1);
+    strings.bytes.assign(block.begin(), block.end());
+    return strings;
 }
 
 HudStrings LoadHudStrings(const GtfsVolume& vol, uint8_t language) { return LoadHudStrings(vol, language, kRaceTextBlockSize); }
