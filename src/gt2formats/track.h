@@ -6,6 +6,16 @@
 
 namespace gt2 {
 
+// A 64 m cell in signed 16.16 covers 2^22 units. Clearing the low bits
+// rounds toward negative infinity, including just below zero.
+constexpr int32_t TrackCellOrigin(int32_t centre) {
+    return centre & ~((int32_t{1} << 22) - 1);
+}
+static_assert(TrackCellOrigin(-1) == -4194304 && TrackCellOrigin(-4194304) == -4194304 &&
+              TrackCellOrigin(-4194305) == -8388608 && TrackCellOrigin(4194303) == 0 &&
+              TrackCellOrigin(4194304) == 4194304);
+
+
 // GT2 course geometry (.tro, magic "@(#)GT-PS"). Container skeleton follows Nenkai's MIT 010
 // template; vertex blocks, polygon bit layout, strides and the world placement rule were
 // derived from the US v1.2 corpus (see docs/formats/track_tro.md).

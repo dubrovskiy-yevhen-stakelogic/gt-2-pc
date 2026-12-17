@@ -111,12 +111,6 @@ void WarnUnknownKeys(const Value& obj, const std::set<std::string>& known, const
 int32_t CellX(const TrackChunk& c) { return c.cellOrigin[0] / 1024; }
 int32_t CellZ(const TrackChunk& c) { return c.cellOrigin[1] / 1024; }
 
-int32_t FloorCell(int32_t v) { // track.cpp: floor(centre / 64 m) * 64 m in 16.16
-    constexpr int64_t kCell = 64 * 65536;
-    int64_t q = v / kCell;
-    if (v % kCell < 0) q--;
-    return int32_t(q * kCell);
-}
 
 int16_t LocalS16(int64_t world, int32_t cell, const std::string& where) {
     const int64_t l = world - cell;
@@ -307,7 +301,7 @@ TrackChunk ChunkFromJson(const Value& o, const std::string& where, std::vector<s
         for(size_t k=0;k<3;++k){c.routeLeft[k]=FromMetres16(left.At(k),where);c.routeRight[k]=FromMetres16(right.At(k),where);}
         c.hasRouteEdges=true;
     }
-    c.cellOrigin = {FloorCell(c.centre[0]), FloorCell(c.centre[2])};
+    c.cellOrigin = {TrackCellOrigin(c.centre[0]), TrackCellOrigin(c.centre[2])};
     c.sceneryMask = uint32_t(IntIn(Req(o, "sceneryMask", where), 0, 0xFFFFFFFFll, where + ".sceneryMask"));
     const Value& render = ArrayOf(Req(o, "renderList", where), where + ".renderList");
     for (size_t k = 0; k < render.Size(); k++) c.renderList.push_back(uint16_t(IntIn(render.At(k), 0, 0xFFFF, where + ".renderList")));
@@ -634,7 +628,7 @@ void ValidateTrack(const Track& t) {
             if ((e & 0x3FFF) >= t.chunks.size()) throw std::runtime_error(w + ": render list chunk out of range");
         for (const TrackBillboard& b : c.billboards)
             if (b.uvIndex >= t.uvTable.size()) throw std::runtime_error(w + ": billboard UV index out of range");
-        const std::array<int32_t, 2> cell = {FloorCell(c.centre[0]), FloorCell(c.centre[2])};
+        const std::array<int32_t, 2> cell = {TrackCellOrigin(c.centre[0]), TrackCellOrigin(c.centre[2])};
         if (cell != c.cellOrigin) throw std::runtime_error(w + ": cell origin does not follow the centre");
     }
     for (size_t i = 0; i < t.sceneryModels.size(); i++) {

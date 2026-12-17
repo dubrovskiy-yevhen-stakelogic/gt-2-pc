@@ -9,7 +9,6 @@
 namespace gt2 {
 namespace {
 
-constexpr int64_t kCellSize = 64 * 65536; // 64 m in 16.16
 constexpr size_t kChunkShapeOffset = 0xA4;
 
 struct Reader {
@@ -328,12 +327,7 @@ Track ParseTrack(std::span<const uint8_t> data) {
             chunk.bounds[b].yLow = r.S32(o + 0x20);
             chunk.bounds[b].yHigh = r.S32(o + 0x24);
         }
-        auto floorCell = [](int32_t v) {
-            int64_t q = v / kCellSize;
-            if (v % kCellSize < 0) q--;
-            return int32_t(q * kCellSize);
-        };
-        chunk.cellOrigin = {floorCell(chunk.centre[0]), floorCell(chunk.centre[2])};
+        chunk.cellOrigin = {TrackCellOrigin(chunk.centre[0]), TrackCellOrigin(chunk.centre[2])};
         const size_t boundaryBlock = r.U32(c + 0x98);
         const int32_t boundaryCount = r.S32(boundaryBlock);
         if (boundaryCount < 0 || boundaryCount > 4096) throw std::runtime_error("track: bad boundary count");
