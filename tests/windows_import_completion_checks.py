@@ -1,5 +1,7 @@
 """Check Windows import completion/error handling without converting game data."""
 import os
+import runpy
+from unittest.mock import patch
 from pathlib import Path
 import shutil
 import subprocess
@@ -63,7 +65,13 @@ class ImportCompletionChecks(unittest.TestCase):
         env['PATH'] = r'C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'
         env['GT2_IMPORT_NO_PAUSE'] = '1'
         args = [r'C:\Windows\System32\cmd.exe', '/d', '/c', 'call', str(root/'EXPORT-GT4-DATA.bat')]
-        if existing_bundle:
+        if existing_bundle == 'resume':
+            stage = root/'work/gt4-import-20261216-202831.preparing'
+            for marker in ('expansions/simulation/catalogue.version', 'modelsets/gt4/native-v16/wheels.json',
+                           'modelsets/gt4/gt4-tracks/IMPORT.json', 'modelsets/gt4/physics/COMPONENTS.json'):
+                (stage/marker).parent.mkdir(parents=True, exist_ok=True)
+                (stage/marker).touch()
+        elif existing_bundle:
             prepared = root/('work/gt4-import-existing/gt4-models.tar' if existing_bundle == 'discover' else 'work/completed/gt4-models.tar')
             prepared.parent.mkdir(parents=True)
             prepared.write_bytes(b'fixture')
@@ -80,12 +88,47 @@ class ImportCompletionChecks(unittest.TestCase):
             args += ['-Iso', str(iso), '-Simulation', str(simulation), '-Build', str(root), '-Output', 'work/completed']
         if not interactive:
             args += ['-Target', target]
-        run = subprocess.run(args, env=env, capture_output=True, input='\n' if interactive or existing_bundle == 'discover' else None,
+        run = subprocess.run(args, env=env, capture_output=True, input='\n' if interactive or existing_bundle in ('discover', 'resume') else None,
             text=True, encoding='utf-8', errors='replace', timeout=30)
         logs = list((root/'work/import-logs').glob('*.log'))
         self.assertEqual(len(logs), 1, run.stdout+run.stderr)
         log = logs[0].read_text(encoding='utf-8-sig')
         return root, run, log
+
+    def test_publish_locked_directory(self):
+        import ctypes
+        from ctypes import wintypes
+        with patch.object(sys, 'path', [str(ROOT/'scripts'), *sys.path]):
+            publish = runpy.run_path(str(ROOT/'scripts/prepare-gt4-release.py'))['publish']
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        create = kernel.CreateFileW
+        create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                           wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+        create.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        with tempfile.TemporaryDirectory() as folder:
+            stage = Path(folder)/'test.preparing'
+            stage.mkdir()
+            output = Path(folder)/'test'
+            # Open the directory without FILE_SHARE_DELETE.
+            handle = create(str(stage), 0x80000000, 3, None, 3, 0x02000000, None)
+            self.assertNotEqual(handle, wintypes.HANDLE(-1).value)
+            try:
+                with patch('time.sleep') as sleep:
+                    publish(stage, output, {'complete': True})
+                self.assertEqual(sleep.call_count, 5)
+                self.assertTrue((stage/'READY.json').is_file())
+                self.assertFalse(output.exists())
+            finally:
+                kernel.CloseHandle(handle)
+
+    def test_resume_legacy_locked_directory(self):
+        root, run, log = self.run_import(target='PC', existing_bundle='resume')
+        self.assertEqual(run.returncode, 0, run.stdout+run.stderr)
+        self.assertNotIn('PREPARE_STAGE', log)
+        self.assertIn('PACKAGE_STAGE', log)
+        self.assertIn('PC_INSTALL_CALLED', log)
+        self.assertTrue((root/'work/gt4-import-20261216-202831.preparing/gt4-models.tar').is_file())
 
     def test_disc_detection_preserves_custom_install_directory(self):
         root, run, _ = self.run_import(target='PC', detect_disc=True)

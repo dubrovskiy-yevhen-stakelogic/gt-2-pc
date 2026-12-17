@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
 #include <optional>
@@ -61,6 +62,7 @@ int Usage() {
               "  gt2tool import-car <disc.bin> <car.json>                          validates a car file, prints the record diff against stock\n"
               "  gt2tool export-tracks <disc.bin> <out-dir> [--course NAME] [--no-gltf]   one <name>.json (+ .gltf/.bin/.png) per course, round trip checked\n"
               "  gt2tool import-track <disc.bin> <track.json>                      validates a course file, prints the diff against its base course\n"
+              "  gt2tool extract-list <disc.bin> <list.txt> <new-directory>      inflate selected VOL files in one session\n"
               "  gt2tool extract <disc.bin> <vol-path> <out-file>                  one VOL file (inflated) to a local file (work\\ only)\n"
               "  gt2tool used-cars <disc.bin> [period 0..59] [--all]              used-car lots of a period (--all: also the cars hidden in the US)\n"
               "  gt2tool events <disc.bin> [event-name]                           GT-mode event table (carparam/usa_gtmode_race.dat)\n"
@@ -1389,6 +1391,37 @@ int main(int argc, char** argv) {
             if (cmd == "career-buy" && argc >= 6) return CmdCareerBuy(vol, d, argc, argv);
             if (cmd == "career-part" && argc >= 7) return CmdCareerPart(vol, d, argc, argv);
             if (cmd == "career-set" && argc >= 9) return CmdCareerSet(vol, d, argc, argv);
+        }
+        if (cmd == "extract-list" && argc == 5) {
+            namespace fs = std::filesystem;
+            std::ifstream list(argv[3]);
+            if (!list) throw std::runtime_error("cannot read extraction list");
+            std::set<std::string> names;
+            for (std::string name; std::getline(list, name);) {
+                if (!name.empty() && name.back() == '\r') name.pop_back();
+                const fs::path relative(name);
+                if (name.empty() || relative.is_absolute() || relative.has_root_name() ||
+                    name.find_first_of("\\:\0", 0, 3) != std::string::npos || relative.generic_string() != name)
+                    throw std::runtime_error("invalid extraction path");
+                for (const auto& part : relative)
+                    if (part == ".." || part == ".") throw std::runtime_error("invalid extraction traversal");
+                if (!names.insert(name).second || !vol.Has(name)) throw std::runtime_error("duplicate or absent extraction member: " + name);
+            }
+            if (names.empty() || !list.eof()) throw std::runtime_error("empty or unreadable extraction list");
+            const fs::path output = fs::absolute(argv[4]);
+            fs::create_directories(output.parent_path());
+            if (!fs::create_directory(output)) throw std::runtime_error("extraction output must be a new directory");
+            for (const auto& name : names) {
+                const auto data = vol.Read(name);
+                const auto target = output / fs::path(name);
+                fs::create_directories(target.parent_path());
+                std::ofstream file(target, std::ios::binary);
+                file.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+                file.close();
+                if (!file) throw std::runtime_error("cannot write extracted member: " + name);
+            }
+            std::printf("Extracted %zu VOL files in one session\n", names.size());
+            return 0;
         }
         if (cmd == "extract" && argc == 5) {
             // One VOL file (gzip members inflated) -> a local file; for inspection under work\ only.

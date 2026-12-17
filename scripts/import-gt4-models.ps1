@@ -39,6 +39,7 @@ function Invoke-Gt4Python([string[]]$Arguments) {
     & $Python -E -s @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
     return $global:LASTEXITCODE
 }
+$resumeStage = $null
 $result = 1
 $transcribing = $false
 $log = $null
@@ -60,6 +61,31 @@ if (!$PrepareToolsOnly) {
             '2' { $Target = 'PC' }
             '3' { $Target = 'BundleOnly' }
             default { throw 'Unknown destination. Rerun the importer and choose 1, 2 or 3; the bundle is retained.' }
+        }
+    }
+    if (!$Bundle -and !$Iso -and !$Output) {
+        # 1.2.0 could fail after conversion but before writing READY.json.
+        $pending = Get-ChildItem -LiteralPath (Join-Path $gt4Repo 'work') -Directory -Filter 'gt4-import-*.preparing' |
+            Where-Object {
+                !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                !(Test-Path -LiteralPath (Join-Path $_.FullName 'gt4-models.tar')) -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName 'expansions/simulation/catalogue.version')) -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName 'modelsets/gt4/native-v16/wheels.json')) -and
+                ((Test-Path -LiteralPath (Join-Path $_.FullName 'READY.json')) -or
+                 (Test-Path -LiteralPath (Join-Path $_.FullName 'modelsets/gt4/gt4-tracks/IMPORT.json'))) -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName 'modelsets/gt4/physics/COMPONENTS.json'))
+            } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($pending) {
+            Write-Host "Interrupted GT4 export found: $($pending.FullName)"
+            $resume = Read-Host 'Validate and package these files without converting again? [Y/n]'
+            if ($resume -notmatch '^(n|no)$') {
+                $resumeStage = $pending.FullName
+                $Output = $resumeStage
+                $Arcade = $null
+                if (Test-Path -LiteralPath (Join-Path $Output 'expansions/arcade/catalogue.version')) {
+                    $Arcade = Join-Path $Output 'expansions/arcade'
+                }
+            }
         }
     }
     if (!$Bundle -and !$Iso -and !$Output) {
@@ -85,7 +111,7 @@ if (!$PrepareToolsOnly) {
         }
     }
 }
-if (!$PrepareToolsOnly -and !$Bundle) {
+if (!$PrepareToolsOnly -and !$Bundle -and !$resumeStage) {
     Write-Host 'GT4 import: first select the GT4 USA v1.01 or Spec II v1.10 ISO, then the GT2 USA Simulation v1.2 disc.'
     if (!$Iso) { $Iso = Select-Gt4Disc 'Select Gran Turismo 4 USA v1.01 or Spec II v1.10 ISO' 'GT4 ISO (*.iso)|*.iso' }
     $runtimeCandidates = @((Join-Path $gt4Repo 'runtime'), (Join-Path $gt4Repo 'data'), (Join-Path $env:LOCALAPPDATA 'GT2-VR/runtime'))
@@ -119,7 +145,7 @@ if (!$PrepareToolsOnly -and !$Bundle) {
     }
 }
 $Python = Get-Gt2Python -Python $Python -ToolsRoot $ToolsRoot -Offline:$Offline
-if (!$Bundle) {
+if (!$Bundle -and !$resumeStage) {
     $dotnet = Get-Gt2DotNet -ToolsRoot $ToolsRoot -Offline:$Offline
     $env:DOTNET_ROOT = Split-Path $dotnet
     $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT
@@ -132,26 +158,40 @@ $env:PYTHONNOUSERSITE = '1'
 Write-Host "Python ready: $Python"
 if ($PrepareToolsOnly) { return }
 if (!$Bundle) {
-if (!$Output) { $Output = Join-Path $gt4Repo ('work\gt4-import-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
-if (![IO.Path]::IsPathRooted($Output)) { $Output = Join-Path $gt4Repo $Output }
-$Output = [IO.Path]::GetFullPath($Output)
-$gt4Args = @((Join-Path $PSScriptRoot 'prepare-gt4-release.py'), '--iso', $Iso, '--simulation', $Simulation, '--output', $Output)
-if ($Arcade) { $gt4Args += @('--arcade', $Arcade) }
-if ($WithTracks) { $gt4Args += '--with-tracks' }
-if ($Build) { $gt4Args += @('--build', $Build) }
-if ($ModelTool) { $gt4Args += @('--model-tool', $ModelTool) }
-if ($CatalogTool) { $gt4Args += @('--catalog-tool', $CatalogTool) }
-if ($PdtoolsRoot) { $gt4Args += @('--pdtools-root', $PdtoolsRoot) }
-if ($Offline) { $gt4Args += '--offline' }
 Push-Location $gt4Repo
 try {
-    $result = Invoke-Gt4Python $gt4Args
+    if ($resumeStage) {
+        $result = 0
+    } else {
+        if (!$Output) { $Output = Join-Path $gt4Repo ('work\gt4-import-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+        if (![IO.Path]::IsPathRooted($Output)) { $Output = Join-Path $gt4Repo $Output }
+        $Output = [IO.Path]::GetFullPath($Output)
+        $gt4Args = @((Join-Path $PSScriptRoot 'prepare-gt4-release.py'), '--iso', $Iso, '--simulation', $Simulation, '--output', $Output)
+        if ($Arcade) { $gt4Args += @('--arcade', $Arcade) }
+        if ($WithTracks) { $gt4Args += '--with-tracks' }
+        if ($Build) { $gt4Args += @('--build', $Build) }
+        if ($ModelTool) { $gt4Args += @('--model-tool', $ModelTool) }
+        if ($CatalogTool) { $gt4Args += @('--catalog-tool', $CatalogTool) }
+        if ($PdtoolsRoot) { $gt4Args += @('--pdtools-root', $PdtoolsRoot) }
+        if ($Offline) { $gt4Args += '--offline' }
+        $result = Invoke-Gt4Python $gt4Args
+        if ($result -eq 0 -and !(Test-Path -LiteralPath $Output) -and
+            (Test-Path -LiteralPath (Join-Path "$Output.preparing" 'READY.json'))) {
+            $Output = "$Output.preparing"
+        }
+    }
     if ($result -eq 0) {
         $bundle = Join-Path $Output 'gt4-models.tar'
+        $partial = "$bundle.$([guid]::NewGuid().ToString('N')).partial"
         $bundleArgs = @((Join-Path $PSScriptRoot 'package-quest-gt4.py'), '--pack', (Join-Path $Output 'modelsets/gt4'),
-            '--native', (Join-Path $Output 'modelsets/gt4/native-v16'), '--simulation-expansion', (Join-Path $Output 'expansions/simulation'), '--output', $bundle)
+            '--native', (Join-Path $Output 'modelsets/gt4/native-v16'), '--simulation-expansion', (Join-Path $Output 'expansions/simulation'), '--output', $partial)
         if ($Arcade) { $bundleArgs += @('--arcade-expansion', (Join-Path $Output 'expansions/arcade')) }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         $result = Invoke-Gt4Python $bundleArgs
+        if ($result -eq 0 -and (Test-Path -LiteralPath $partial -PathType Leaf)) {
+            [IO.File]::Move($partial, $bundle)
+            Write-Host ("Packaging and verification took {0:N1}s" -f $timer.Elapsed.TotalSeconds)
+        }
     }
 } finally { Pop-Location }
 } else {

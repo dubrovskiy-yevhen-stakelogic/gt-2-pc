@@ -5,6 +5,8 @@ model-tool source; --offline requires an already built tool. The output is a new
 directory, and no installed game, disc image or save is modified.
 """
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+import time
 import hashlib
 import json
 import os
@@ -68,13 +70,17 @@ def finalize_evidence(output, previous):
     shutil.copyfile(output/'native/native-v16/wheels.json',output/'modelsets/gt4/native-v16/wheels.json')
 
 
-def command(args, log, *, capture=False):
+def command(args, log, *, capture=False, quiet=False):
     log.parent.mkdir(parents=True, exist_ok=True)
-    print('Running:', ' '.join(map(str, args[:3])), flush=True)
+    start = time.monotonic()
+    if not quiet:
+        print('Running:', ' '.join(map(str, args[:3])), flush=True)
     with log.open('w', encoding='utf-8') as output:
         result = subprocess.run(list(map(str, args)), cwd=ROOT, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
         output.write(result.stdout)
+    if not quiet:
+        print(f'{log.stem}: {time.monotonic()-start:.1f}s', flush=True)
     if result.returncode:
         raise RuntimeError(f'Command failed ({result.returncode}); see {log}')
     return result.stdout if capture else None
@@ -237,7 +243,35 @@ def install_physics(vol, pack, disc):
     write(root/'COMPONENTS.json', dict(format='gt4-native-source-data', version=3, components=['physics']))
 
 
-def build_models(pack, vol, profiles, added, policies, tool, selected=None, source=None):
+def convert_group(group):
+    # Profiles that share a CAR4 source also share its writable OBJ dump.
+    results = []
+    for parent, job, vol, tool, pack in group:
+        profile, code = job['profile'], job['code']
+        raw = vol/'car'/job['directory']/code
+        if not raw.is_file():
+            raise ValueError('Missing CAR4 source: '+str(raw))
+        dump = raw.with_name(code+'_dump')
+        if not (dump/'texture_addressing.json').is_file():
+            command([*model_command(tool), 'dump', '-i', raw], pack.parent/'logs'/f'obj-{parent}.log', quiet=True)
+        if not (dump/'texture_addressing.json').is_file():
+            raise ValueError('Model tool lacks TEX0/CLAMP metadata; rebuild the pinned adapter')
+        stats = {}
+        for part, file, seated in [('exterior', 'body.gltf', False), ('cockpit', 'cockpit.gltf', True)]:
+            include = (profile.get('cockpitIncludeShapes', profile.get('includeShapes', []) if profile.get('nativeInterior') else [])
+                       if seated else profile.get('includeShapes', []))
+            stats[part] = convert(dump, pack/parent/file, cockpit=seated, include_shapes=include,
+                cockpit_skip_textures=[f'0.{i}.png' for i in profile.get('cockpitSkipTextures', [])],
+                opaque_textures=[f'0.{i}.png' for i in profile.get('opaqueTextures', [])],
+                mirror_textures=[f'0.{i}.png' for i in profile.get('mirrorTextures', [])])
+        if 3*sum(s['triangles'] for s in stats.values()) > 65536:
+            raise ValueError('Model exceeds runtime vertex budget: '+parent)
+        write(pack/parent/'conversion.json', stats)
+        results.append(dict(mesh=parent+'/body.gltf', dump=str(dump), sourceSha256=sha(raw)))
+    return results
+
+
+def build_models(pack, vol, profiles, added, policies, tool, selected=None, source=None, workers=1):
     """Reproduce replacement profiles, then add each named GT4 catalogue record."""
     rows = profiles['cars']
     manifest = dict(format='gt2-model-set', version=1, id='gt4',
@@ -277,31 +311,19 @@ def build_models(pack, vol, profiles, added, policies, tool, selected=None, sour
             raise ValueError('Unknown model IDs: '+', '.join(sorted(unknown)))
         manifest['cars'] = {k: v for k, v in manifest['cars'].items() if k in selected}
     active = {Path(e['mesh']).parent.as_posix() for e in manifest['cars'].values()}
-    provenance = []
-    for number, parent in enumerate(sorted(active), 1):
+    groups = {}
+    for parent in sorted(active):
         job = jobs[parent]
-        profile, code = job['profile'], job['code']
-        raw = vol/'car'/job['directory']/code
-        if not raw.is_file():
-            raise ValueError('Missing CAR4 source: '+str(raw))
-        dump = raw.with_name(code+'_dump')
-        if not (dump/'texture_addressing.json').is_file():
-            command([*model_command(tool), 'dump', '-i', raw], pack.parent/'logs'/f'obj-{parent}.log')
-        if not (dump/'texture_addressing.json').is_file():
-            raise ValueError('Model tool lacks TEX0/CLAMP metadata; rebuild the pinned adapter')
-        stats = {}
-        for part, file, seated in [('exterior', 'body.gltf', False), ('cockpit', 'cockpit.gltf', True)]:
-            include = (profile.get('cockpitIncludeShapes', profile.get('includeShapes', []) if profile.get('nativeInterior') else [])
-                       if seated else profile.get('includeShapes', []))
-            stats[part] = convert(dump, pack/parent/file, cockpit=seated, include_shapes=include,
-                cockpit_skip_textures=[f'0.{i}.png' for i in profile.get('cockpitSkipTextures', [])],
-                opaque_textures=[f'0.{i}.png' for i in profile.get('opaqueTextures', [])],
-                mirror_textures=[f'0.{i}.png' for i in profile.get('mirrorTextures', [])])
-        if 3*sum(s['triangles'] for s in stats.values()) > 65536:
-            raise ValueError('Model exceeds runtime vertex budget: '+parent)
-        write(pack/parent/'conversion.json', stats)
-        provenance.append(dict(mesh=parent+'/body.gltf', dump=str(dump), sourceSha256=sha(raw)))
-        print(f'Converted {number}/{len(active)}: {parent}', flush=True)
+        key = vol/'car'/job['directory']/job['code']
+        groups.setdefault(key, []).append((parent, job, vol, tool, pack))
+    provenance = []
+    count = min(workers, max(1,len(groups)))
+    print(f'Converting {len(active)} models from {len(groups)} sources with {count} workers', flush=True)
+    with ProcessPoolExecutor(max_workers=count) as pool:
+        for batch in pool.map(convert_group, groups.values()):
+            provenance.extend(batch)
+            print(f'Converted {len(provenance)}/{len(active)}: {batch[-1]["mesh"]}', flush=True)
+    provenance.sort(key=lambda row: row['mesh'])
     reviewed = read(ROOT/'db/gt4-native-interiors.json')['cars'] if manifest['source'].get('core', True) else {}
     manifest['source']['authoredInteriorMappings'] = sum(
         bool(entry.get('nativeInterior')) or entry.get('gt4Model') in reviewed
@@ -327,10 +349,40 @@ def extract_gt2(tool, disc, directory, catalog, logs):
         if (plain in wanted or path.startswith('.carinfo') or path in ('.carcolor', '.cclatain') or
             plain in [f'carparam/{locale}_{kind}.dat' for locale in ('usa','eng') for kind in ('unistrdb','gtmode_data')]):
             chosen.append(path)
+    members = logs/'gt2-extract-list.txt'
+    members.write_text(''.join(path+'\n' for path in chosen), encoding='utf-8')
+    usage = subprocess.run([str(tool)], capture_output=True)
+    if b'extract-list' in usage.stdout + usage.stderr:
+        command([tool, 'extract-list', disc, members, directory], logs/'gt2-extract-batch.log')
+        return
+    print('Legacy gt2tool: extracting individual files', flush=True)
     for number, path in enumerate(chosen):
         output = directory/path
         output.parent.mkdir(parents=True, exist_ok=True)
-        command([tool, 'extract', disc, path, output], logs/f'gt2-extract-{number}.log')
+        command([tool, 'extract', disc, path, output], logs/f'gt2-extract-{number}.log', quiet=True)
+
+
+def publish(stage, output, ready):
+    # A scanner or open handle can prevent Windows from renaming a complete tree.
+    for delay in (0, .25, .5, 1, 2, 4):
+        if delay:
+            time.sleep(delay)
+        try:
+            stage.rename(output)
+        except PermissionError:
+            if output.exists() or not stage.is_dir():
+                raise
+            print('Directory still locked:', stage, flush=True)
+        else:
+            finalize_evidence(output, stage)
+            break
+    else:
+        if os.name != 'nt':
+            raise PermissionError(f'Cannot publish {stage}')
+        output = stage
+        print('Packaging directly from the validated staging directory.', flush=True)
+    write(output/'READY.json', ready)
+    print('GT4 expansion prepared:', output, flush=True)
 
 
 def main():
@@ -391,8 +443,10 @@ def main():
                  '-p:PDToolsRoot='+str(pdtools),'-p:NuGetAudit=false'], logs/'build-catalog.log')
         catalog_tool = target/'gt4catalog.dll'
     profiles = read(ROOT/'scripts/gt4_profiles.json')
+    start = time.monotonic()
     source, source_disc = extract_gt4(args.iso, stage/'vol', profiles,
                                       music=None if args.models else stage/'music')
+    print(f'GT4 disc extraction: {time.monotonic()-start:.1f}s', flush=True)
     specdb = stage/'vol/specdb'/source_disc['specdb']
     command([*model_command(catalog_tool),specdb,stage/'catalog.json','american','--physics'], logs/'catalog.log')
     added_catalog = read(stage/'catalog.json')
@@ -407,8 +461,10 @@ def main():
             '--maker-names',ROOT/'db/gt4-maker-map.json','--output',stage/'expansions'/mode],logs/f'expansion-{mode}.log')
     added = read(stage/'expansions/simulation/assets/carparam/gt4_expansion.json')['cars']
     pack = stage/'modelsets/gt4'
+    start = time.monotonic()
     manifest = build_models(pack,stage/'vol',profiles,added,read(ROOT/'db/gt4-expansion-models.json')['cars'],
-                            model_tool,args.models,source)
+                            model_tool,args.models,source,args.workers)
+    print(f'Model conversion: {time.monotonic()-start:.1f}s', flush=True)
     script('build_gt4_materials.py',['--pack',pack,'--output',stage/'alignment','--tool',tools['gt4materialmetadata'],
                                   '--workers',args.workers],logs/'alignment.log')
     alignment = read(stage/'alignment/report.json')
@@ -463,10 +519,7 @@ def main():
     ready = dict(version='0.9.0',source=source,complete=not bool(args.models),
         modelMappings=len(manifest['cars']),authoredInteriorMappings=authored,
         expansionCars=len(added) if not args.models else 0,discs=['simulation']+(['arcade'] if args.arcade else []))
-    stage.rename(args.output)
-    finalize_evidence(args.output, stage)
-    write(args.output/'READY.json', ready)
-    print('GT4 expansion prepared:',args.output,flush=True)
+    publish(stage, args.output, ready)
 
 
 if __name__ == '__main__':
