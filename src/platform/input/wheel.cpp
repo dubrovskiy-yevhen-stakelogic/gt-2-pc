@@ -149,7 +149,7 @@ State Resolve(const Settings& settings, const std::vector<DeviceState>& devices,
     }
     for (int i = 0; i < ButtonCount; ++i) {
         const auto& b = settings.buttons[i]; const auto* d = Find(devices, b.device);
-        if (settings.gearbox == 2 && (i >= Gear1 || i == Reverse) && !b.device.empty() && b.button >= 0 && !d)
+        if (settings.gearbox == 2 && ((i >= Gear1 && i <= Gear7) || i == Reverse) && !b.device.empty() && b.button >= 0 && !d)
             state.shifterDisconnected = true;
         state.held[i] = d && b.button >= 0 && b.button < kButtons && d->buttons[b.button];
     }

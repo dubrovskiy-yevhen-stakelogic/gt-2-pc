@@ -45,6 +45,7 @@ int main(){
     other.softParticle=2;check(!gt2view::SameCourseDrawState(base,other,true));check(gt2view::SameCourseDrawState(base,other,false));
     const auto separate=[&](auto change){auto modified=base;change(modified);check(!gt2view::SameCourseDrawState(base,modified,false));};
     separate([](auto& d){d.mvp[0]=1;});separate([](auto& d){d.space=gt2view::kSpaceWorld;});
+    separate([](auto& d){d.headlightReceiver=1;});
     separate([](auto& d){d.paint=1;});separate([](auto& d){d.brakeLit=1;});
     separate([](auto& d){d.blend=gt2view::kBlendAlpha;});separate([](auto& d){d.stpPass=3;});
     separate([](auto& d){d.scissor[2]=1;});separate([](auto& d){d.clearDepth=1;});

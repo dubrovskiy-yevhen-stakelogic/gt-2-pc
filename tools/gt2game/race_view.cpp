@@ -586,6 +586,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // between the last two 30 Hz steps (frame_interp.h); the steps themselves are unchanged. Scripted / shot / --fast runs
     // keep the original's frame-locked presentation (their frames must be reproducible), unless --interp-alpha asks for a
     // fixed in-between state.
+    bool headlights = false;
+    bool lightsHeld = false;
     shell::GraphicsSettings graphics = CurrentGraphics();
     renderer.SetOptions(RenderOptionsOf(graphics));
     const bool deterministicRun = config.deterministic || !config.shotPath.empty();
@@ -1376,6 +1378,16 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     pauseMenu.Open();
                 }
             }
+            const int lightKey = kb[input::KeyboardAction::kHeadlights];
+            const bool desktopLight = (!VrMode() || window.SeparateVrInput()) &&
+                gt2::vr::DesktopControlValue(window.RacePad(), OverlayDesktopBindings().source[gt2::vr::kHeadlights]) > 30;
+            const bool touchLight = window.XrPaced() && gt2::vr::ControlValue(
+                window.SeparateVrInput() ? window.VrPad() : window.Pad(), OverlayControlBindings().source[gt2::vr::kHeadlights]) > 30;
+            const bool lightButton = !replaying && (desktopLight || touchLight);
+            if ((lightKey && window.KeyPressed(lightKey)) || (lightButton && !lightsHeld) ||
+                (!replaying && window.Input().Wheel().Pressed(input::wheel::Headlights)))
+                headlights = !headlights;
+            lightsHeld = lightButton;
             if (window.KeyPressed(kb[input::KeyboardAction::kCamera]) || (!replaying && window.Input().Wheel().Pressed(input::wheel::Camera))) {
                 cameraMode = (cameraMode + 1) % 3;
                 cameraPressed = true;
@@ -2100,7 +2112,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             assets.SetCoursePreparation(graphics.staticCourseCache);
             assets.SetCourseBatching(graphics.staticCourseCache);
+            const auto solidStart = items.size(), blendStart = blended.size();
             assets.AppendTrackItems(items, blended, vp, view);
+            if (headlights) {
+                std::copy_n(model, 16, renderer.lightModel.begin());
+                for (size_t j=solidStart; j<items.size(); ++j) items[j].headlightReceiver=true;
+                for (size_t j=blendStart; j<blended.size(); ++j) blended[j].headlightReceiver=true;
+            }
         }
         AppendCourseObjects(assets, items, vp, courseObjects); // a mod course's glTF objects (mod_scene.h)
         float carMvp[16];

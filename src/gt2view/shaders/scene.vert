@@ -157,4 +157,5 @@ void main() {
     vec4 screen = pc.mvp * vec4(inPos, 1.0);
     outScreen = vec3(screen.xy, screen.w);
     if((pc.paint&0x00400000u)!=0u)gl_Position=vec4(inPos,1.);
+    if ((pc.options & 0x80000000u) != 0u) outPaintView = inPos;
 }

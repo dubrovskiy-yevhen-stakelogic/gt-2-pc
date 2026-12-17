@@ -407,6 +407,9 @@ In menus, use the arrow keys to move, **Enter** (Cross) to confirm and **Backspa
 In a race, steer with **Left/Right**, accelerate with **Up** and brake with **Down**.
 Use **Space** for the handbrake, **R** for reverse, **Q/A** to shift up/down,
 **C** to change camera, **V** to look back and **Esc** to pause.
+On Vulkan, press **H** to toggle the road beams on any player car in a single-screen race.
+Headlights start off. Open **F10 → Controls** to rebind **Headlights** on the keyboard or assign a controller button.
+Wheel and VR controller bindings are also available in their respective controls menus.
 With automatic transmission, holding the brake after stopping engages reverse unless disabled in Controls.
 Desktop graphics settings offer 5% scale steps.
 

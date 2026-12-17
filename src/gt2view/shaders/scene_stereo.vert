@@ -166,4 +166,5 @@ void main() {
     // HUD plane's own w, which the fragment shader's hudClip uses.
     outScreen = vec3(screen.xy, pc.space < 2u ? gl_Position.w : screen.w);
     if((pc.paint&0x00400000u)!=0u)gl_Position=vec4(inPos,1.);
+    if ((pc.options & 0x80000000u) != 0u) outPaintView = inPos;
 }

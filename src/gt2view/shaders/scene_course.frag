@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // Imported GT4 course contract only. Preserve GS alpha/fog and atlas filtering
 // without the car, UI, VRAM, room or hand paths of the general scene shader.
 layout(std430,set=0,binding=1) readonly buffer External {uint texels[];} ext;
@@ -7,6 +8,8 @@ layout(set=0,binding=14) uniform sampler2D generatedAtlas;
 layout(set=0,binding=15) uniform sampler2DArray courseGlare;
 layout(set=0,binding=13) uniform NativeEnvironmentViews {mat4 camera[3];vec4 enabled;vec4 lightDirection;vec4 lightAmbient;vec4 lightDiffuse;vec4 lightSpecular;vec4 stockSky;vec4 courseLight;vec4 courseSpecular;vec4 courseGlare;} nativeViews;
 layout(push_constant) uniform Push {mat4 mvp;uint paint;uint brakeLit;uint stpPass;uint options;uint space;uint eye;int vertexBias; float farClip;vec4 hudClip;vec4 nativeModelRotation;} pc;
+#include "distance_fade.glsl"
+layout(location=10) in vec3 inPaintView;
 layout(location=0) in vec2 inTexel;
 layout(location=1) in vec3 inColor;
 layout(location=2) flat in uint inPage;
@@ -118,4 +121,5 @@ void main(){shadeCourse();
         outColor.rgb=((f*min(outColor.rgb/max(gain,1e-5),vec3(1))+(255.-f)*pc.nativeModelRotation.rgb)/256.)*gain;
     }
 
+    if ((pc.options & 0x80000000u) != 0u) outColor.rgb = lightRoad(outColor.rgb, inPaintView);
 }

@@ -24,10 +24,11 @@ public:
 // Menu/system buttons and grips remain reserved; these bindings affect driving only.
 inline constexpr const char* controlSources[] = {"Off", "Right trigger", "Left trigger", "A", "B", "X", "Y", "Left stick click", "Right stick click"};
 inline constexpr const char* controlNames[] = {"Accelerator", "Brake", "Handbrake", "Reverse", "Shift up", "Shift down", "Camera", "Look back",
-    "Steer left", "Steer right"};
+    "Steer left", "Steer right", "Headlights"};
+inline constexpr int kHeadlights = 10;
 inline constexpr int kDrivingActions = 8; // the first eight map to held bits 2..9
 struct ControlBindings {
-    std::array<int,10> source{1,2,8,4,3,5,6,7,0,0};
+    std::array<int,std::size(controlNames)> source{1,2,8,4,3,5,6,7,0,0};
     bool brakeReverse = true;
     int steeringStick = 0; // left / right
 };
@@ -71,15 +72,16 @@ inline void ApplyControlBindings(LogicalPad& logical, uint32_t& held, const inpu
     logical.buttons |= held & 0x3fcu;
     ApplySteeringActions(logical, held, ControlValue(raw, bindings.source[8]), ControlValue(raw, bindings.source[9]));
 }
-inline void ApplyDesktopControlBindings(LogicalPad& logical, uint32_t& held, const input::Ps1PadFrame& raw, const ControlBindings& bindings) {
+inline uint16_t DesktopControlValue(const input::Ps1PadFrame& raw, int source) {
     constexpr uint16_t buttons[] = {0,input::ps1::kR2,input::ps1::kL2,input::ps1::kCross,input::ps1::kCircle,
         input::ps1::kSquare,input::ps1::kTriangle,input::ps1::kL3,input::ps1::kR3,input::ps1::kL1,input::ps1::kR1,
         input::ps1::kUp,input::ps1::kDown,input::ps1::kLeft,input::ps1::kRight};
-    auto value = [&](int source) -> uint16_t {
-        if (raw.pressure && source == 1) return raw.pressureR2;
-        if (raw.pressure && source == 2) return raw.pressureL2;
-        return source > 0 && source < int(std::size(buttons)) && (raw.buttons & buttons[source]) ? 255 : 0;
-    };
+    if (raw.pressure && source == 1) return raw.pressureR2;
+    if (raw.pressure && source == 2) return raw.pressureL2;
+    return source > 0 && source < int(std::size(buttons)) && (raw.buttons & buttons[source]) ? 255 : 0;
+}
+inline void ApplyDesktopControlBindings(LogicalPad& logical, uint32_t& held, const input::Ps1PadFrame& raw, const ControlBindings& bindings) {
+    auto value = [&](int source) { return DesktopControlValue(raw, source); };
     held &= ~(0x3fcu | kPadLeft | kPadRight);
     logical.buttons &= ~(0x3fcu | kPadLeft | kPadRight);
     logical.analog |= 1|4|8;

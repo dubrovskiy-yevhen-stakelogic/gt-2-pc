@@ -249,6 +249,13 @@ int main(){try{
     ApplyDesktopControlBindings(mapped,held,raw,desktop);
     Check(mapped.throttle==255,"D-pad left drives a non-steering action");
     gt2::input::KeyboardBindings keyboard;
+    using Action = gt2::input::KeyboardAction;
+    Check(keyboard[Action::kHeadlights]=='H',"headlights default to H");
+    auto rebound = keyboard;
+    gt2::input::AssignKeyboardKey(rebound,Action::kCamera,'H');
+    Check(!rebound[Action::kHeadlights],"existing H binding takes precedence over new default");
+    gt2::input::AssignKeyboardKey(rebound,Action::kHeadlights,'B');
+    Check(rebound[Action::kHeadlights]=='B' && rebound[Action::kCamera]=='H',"headlights can be rebound");
     Check(keyboard[gt2::input::KeyboardAction::kAccelerate]==gt2::keys::kUp &&
           keyboard[gt2::input::KeyboardAction::kHandbrake]==gt2::keys::kSpace &&
           keyboard[gt2::input::KeyboardAction::kCamera]=='C',"keyboard defaults keep the original driving keys");

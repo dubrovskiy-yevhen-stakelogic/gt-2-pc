@@ -143,7 +143,8 @@ struct DrawItem {
     uint32_t cabinDepth = 0;
     // Shading policy: 1 = soft additive particles may shade 2x2 pixels;
     // 2 = imported alpha-tested cutouts require full-rate shading.
-    uint32_t softParticle = 0;
+    uint16_t softParticle = 0;
+    uint16_t headlightReceiver = 0;
     std::array<float,4> nativeModelRotation{0,0,0,1};
     uint32_t courseState=0; float courseGain=1;
     // A rear-view mirror item drawn inside the main pass: uses RenderOptions::mirrorFarClip instead of farClip.
@@ -154,6 +155,7 @@ struct DrawItem {
 // match before concatenating their triangles. Mono reflection passes never
 // consume the peripheral shading policy, so that field need not split them.
 inline bool SameCourseDrawState(const DrawItem& a,const DrawItem& b,bool shadingRateMatters) {
+    if(a.headlightReceiver != b.headlightReceiver) return false;
     return (!shadingRateMatters || a.softParticle==b.softParticle) &&
         std::memcmp(&a.mvp,&b.mvp,offsetof(DrawItem,softParticle)-offsetof(DrawItem,mvp))==0 &&
         std::memcmp(&a.nativeModelRotation,&b.nativeModelRotation,sizeof(DrawItem)-offsetof(DrawItem,nativeModelRotation))==0;
@@ -221,8 +223,9 @@ static_assert(offsetof(FrameParams, hudClip) == 96 && sizeof(FrameParams) == 128
 struct SceneFadeUniform {
     float skyColor[4];
     float params[4];
+    std::array<float,16> lightModel;
 };
-static_assert(sizeof(SceneFadeUniform) == 32);
+static_assert(sizeof(SceneFadeUniform) == 96);
 constexpr uint32_t kOptionSmoothTextures = 1, kOptionAffine = 2, kOptionMipmaps = 8;
 // Mirror cars keep the stock reflection's light but only part of its hue (scene.frag).
 constexpr uint32_t kOptionMirrorStockReflection = 32;
@@ -268,6 +271,7 @@ struct RenderOptions {
 // Shared resource addresses and HD UI preparation for every graphics backend.
 class SceneRendererState {
 public:
+    std::array<float,16> lightModel{};
     virtual ~SceneRendererState() = default;
     // The native Vulkan renderer can put the menu/showroom 3D car through its own MSAA target.
     virtual bool MenuCarMsaaTarget() const { return false; }

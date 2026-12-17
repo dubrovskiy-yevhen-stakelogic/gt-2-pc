@@ -13,10 +13,10 @@ namespace gt2::input::wheel {
 constexpr int kAxes = 8, kButtons = 144;
 enum Axis { Steering, Throttle, Brake, Clutch, AxisCount };
 enum Button { ShiftUp, ShiftDown, Reverse, Handbrake, Camera, LookBack, Menu,
-              Gear1, Gear2, Gear3, Gear4, Gear5, Gear6, Gear7, ButtonCount };
+              Gear1, Gear2, Gear3, Gear4, Gear5, Gear6, Gear7, Headlights, ButtonCount };
 inline constexpr const char* axisLabels[] = {"Steering", "Accelerator", "Brake", "Clutch"};
 inline constexpr const char* buttonLabels[] = {"Shift up", "Shift down", "Reverse", "Handbrake", "Change view", "Look back", "Open settings",
-    "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5", "Gear 6", "Gear 7"};
+    "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5", "Gear 6", "Gear 7", "Headlights"};
 inline constexpr const char* rawAxisLabels[] = {"X", "Y", "Z", "RX", "RY", "RZ", "Slider 1", "Slider 2"};
 struct AxisBinding {
     std::string device;

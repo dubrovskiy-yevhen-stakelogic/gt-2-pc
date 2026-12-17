@@ -135,6 +135,9 @@ void main() {
     // The mirror is a reflected camera, not a translucent material. Car coverage
     // alpha would otherwise make the body see-through in the mirror target.
     if (((pc.options >> 6u) & 3u) >= 2u) outColor.a = 1.0;
+#ifndef GT2_WEBGL
+    if ((pc.options & 0x80000000u) != 0u) outColor.rgb = lightRoad(outColor.rgb, inPaintView);
+#endif
     outColor.rgb = applyDistanceFade(outColor.rgb, inScreen.z);
     // Apply diagnostic colour after all coverage tests, including rim alpha.
     if ((inFlags & 128u) != 0u) outColor.rgb = vec3(1,0,1);

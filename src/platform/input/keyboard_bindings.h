@@ -12,18 +12,18 @@
 namespace gt2::input {
 
 enum class KeyboardAction : int {
-    kLeft, kRight, kAccelerate, kBrake, kHandbrake, kReverse, kShiftUp, kShiftDown, kCamera, kLookBack, kCount
+    kLeft, kRight, kAccelerate, kBrake, kHandbrake, kReverse, kShiftUp, kShiftDown, kCamera, kLookBack, kHeadlights, kCount
 };
 
 inline constexpr const char* kKeyboardActionNames[] = {
-    "Steer left", "Steer right", "Accelerator", "Brake", "Handbrake", "Reverse", "Shift up", "Shift down", "Camera", "Look back",
+    "Steer left", "Steer right", "Accelerator", "Brake", "Handbrake", "Reverse", "Shift up", "Shift down", "Camera", "Look back", "Headlights",
 };
 static_assert(std::size(kKeyboardActionNames) == std::size_t(KeyboardAction::kCount));
 
 struct KeyboardBindings {
     // 0 = unbound. A key code of platform/os/keys.h (Win32 virtual-key numbers on every platform).
     std::array<int, std::size_t(KeyboardAction::kCount)> key{
-        gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kSpace, 'R', 'Q', 'A', 'C', 'V'};
+        gt2::keys::kLeft, gt2::keys::kRight, gt2::keys::kUp, gt2::keys::kDown, gt2::keys::kSpace, 'R', 'Q', 'A', 'C', 'V', 'H'};
     int& operator[](KeyboardAction action) { return key[std::size_t(action)]; }
     int operator[](KeyboardAction action) const { return key[std::size_t(action)]; }
 };

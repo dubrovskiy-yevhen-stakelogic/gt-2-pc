@@ -2,6 +2,7 @@
 #include "online_controls.h"
 #include <cmath>
 #include "pc_overlay.h"
+#include <charconv>
 #ifdef __ANDROID__
 #include "quest_refresh_profiles.h"
 #include "android_host.h"
@@ -348,14 +349,24 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "pc_custom_bindings") desktopCustom = value == "1";
         else if (key == "pc_brake_reverse") desktopBindings.brakeReverse = value == "1";
         else if (key == "pc_steering_stick") desktopBindings.steeringStick = std::clamp(std::atoi(value.c_str()),0,1);
-        else if (key.size()==12 && key.starts_with("pc_binding_") && key[11]>='0' && key[11]<='9') desktopBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,int(std::size(gt2::vr::desktopControlSources))-1);
-        else if (key.size()==12 && key.starts_with("kb_binding_") && key[11]>='0' && key[11]<='9') {
-            const int binding = std::atoi(value.c_str());
-            if (gt2::input::KeyboardKeyAllowed(binding)) keyboardBindings.key[size_t(key[11]-'0')] = binding;
-        }
         else if (key == "vr_brake_reverse") controlBindings.brakeReverse = value == "1";
         else if (key == "vr_steering_stick") controlBindings.steeringStick = std::clamp(std::atoi(value.c_str()),0,1);
-        else if (key.size()==12 && key.substr(0,11)=="vr_binding_" && key[11]>='0' && key[11]<='9') controlBindings.source[size_t(key[11]-'0')] = std::clamp(std::atoi(value.c_str()),0,int(std::size(gt2::vr::controlSources))-1);
+        else if (key.starts_with("pc_binding_") || key.starts_with("kb_binding_") || key.starts_with("vr_binding_")) {
+            size_t index = 0;
+            const auto end = key.data() + key.size();
+            const auto parsed = std::from_chars(key.data() + 11, end, index);
+            if (parsed.ec != std::errc{} || parsed.ptr != end) continue;
+            const int binding = std::atoi(value.c_str());
+            if (key.starts_with("kb_")) {
+                if (index < keyboardBindings.key.size())
+                    gt2::input::AssignKeyboardKey(keyboardBindings, gt2::input::KeyboardAction(index), binding);
+            } else {
+                const bool touch = key.starts_with("vr_");
+                auto& bindings = touch ? controlBindings : desktopBindings;
+                const int count = touch ? int(std::size(gt2::vr::controlSources)) : int(std::size(gt2::vr::desktopControlSources));
+                if (index < bindings.source.size()) bindings.source[index] = std::clamp(binding, 0, count - 1);
+            }
+        }
         else if (key == "vr_driving_mode") drivingSettings.mode = std::clamp(std::atoi(value.c_str()),0,2);
         else if (key == "vr_motion_hand") drivingSettings.motionHand = std::clamp(std::atoi(value.c_str()),0,1);
         else if (key == "vr_steering_sensitivity") drivingSettings.sensitivity = std::clamp(std::atoi(value.c_str()),50,200);
@@ -1775,7 +1786,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         auto& binding=(vr ? controlBindings : desktopBindings).source[size_t(selected)];
                         const int sources = vr ? int(std::size(gt2::vr::controlSources)) : int(std::size(gt2::vr::desktopControlSources));
                         binding=(binding+direction+sources)%sources;
-                        if (!vr) desktopCustom = true;
+                        if (!vr && selected != gt2::vr::kHeadlights) desktopCustom = true;
                         status="Saved. Bindings affect driving; menu controls stay fixed.";
                     } else if (selected == int(std::size(gt2::vr::controlNames))) {page=6;selected=0;}
                 } else if (page == 14) {

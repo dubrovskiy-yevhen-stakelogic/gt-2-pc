@@ -1509,7 +1509,7 @@ void VkSceneRenderer::WriteBuffer(Buffer& buffer, size_t offset, const void* dat
 
 void VkSceneRenderer::UploadSceneFade() {
     const SceneFadeUniform fade{{clearColor[0], clearColor[1], clearColor[2], 1.0f},
-                                {options_.distanceFade ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}};
+                                {options_.distanceFade ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}, lightModel};
     WriteBuffer(fadeBuffer_, 0, &fade, sizeof(fade));
 }
 void VkSceneRenderer::WriteVertices(Buffer& buffer, uint32_t first, uint32_t count, size_t elementSize, const void* data) {
@@ -2679,6 +2679,7 @@ void VkSceneRenderer::RecordItems(const std::vector<DrawItem>& items, size_t fir
         params.stpPass = (mirrorCar && item.blend == kBlendAlpha) ? 0u : item.stpPass;
         const bool sceneLike = i < sceneItems || item.space == kSpaceMenuCar || importedModel;
         params.options = sceneLike ? sceneOptions : 0u;
+        if(item.headlightReceiver && !recordMirror_ && !recordCourseGlare_ && !recordNativeEnvironment_) params.options |= 0x80000000u;
         if(modelCoverage)params.options|=256u;
         // The stock reflection pass reads the game's blue chrome env map. In the
         // mirror that hue repaints car bodies (red reads as pink), so flag it.
