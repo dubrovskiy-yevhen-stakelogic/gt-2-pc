@@ -72,6 +72,12 @@ Press **R2** for grid size, **Select** for race mode and **Cross / Enter** to st
 
 ![Circuit de Paris selected in Arcade, with the circuit map, surface and grid size](docs/images/gt4-course-selection.png)
 
+### Replay camera
+
+During a single-player replay, press **O** (letter O) or **Square** from the trackside view to see the car head-on. The camera travels ahead of the selected car so you can inspect the bonnet, headlights and front bumper. Press the same button again to cycle through the other onboard views.
+
+Use **Up / Down** to follow another car in a race. Press **C** (default camera key) to return to the trackside view.
+
 ### Race settings
 
 Open **F10 > Race settings** during an offline race. Physics, engine sound and music default to **GT2**.
@@ -316,7 +322,7 @@ installed build; older releases do not include all of these features. See
 
 ## Features
 
-- A fitted cockpit for live single-player Driver view, with moving steering wheel and hands, speed/RPM needles, seat adjustments and a central rear-view mirror. Replays and split-screen retain their existing views. See [cockpit controls](docs/COCKPIT.md).
+- A fitted cockpit for live single-player Driver view, with moving steering wheel and hands, speed/RPM needles, seat adjustments and a central rear-view mirror. See [replay controls](#replay-camera) for external views. See [cockpit controls](docs/COCKPIT.md).
 - Native PC/Quest startup and a saved disc preference. Arcade and Simulation share graphics, HUD and control preferences while keeping separate memory cards. Desktop settings include HD media, intro visibility, all HUD switches, a profiler, gamepad bindings, keyboard bindings, DualSense pedals and both Arcade/Simulation cheats.
 - **Expanded garage** in Options and Cheats raises the Simulation garage to **4,096 cars**. Switching it off never removes owned cars; it only restores the 100-car purchase limit. **Add all cars to garage** works in both Arcade and Simulation and skips cars already owned. Existing saves load without conversion. Expanded saves keep additional cars in a checked native extension in the same file, with a backup before the first expanded write; keep that backup for older builds or PS1 tools.
   Keyboard bindings keep Escape, Enter, Backspace, F5, F8, F10 and G reserved for existing menu/save/reset/ghost commands; rejected assignments leave the previous binding intact.

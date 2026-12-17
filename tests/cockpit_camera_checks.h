@@ -56,6 +56,31 @@ void CockpitCameraChecks(Check check) {
     introWorld.cars = std::span<const gt2::camera::CameraCar>(&introCar, 1);
     introWorld.constants = &cameraConstants;
     introWorld.holdInitial = 180;
+    {
+        using namespace gt2::camera;
+        CameraWorld replay = introWorld;
+        OnboardView views[13]{};
+        replay.onboard = views;
+        replay.replay = 1;
+        replay.gameMode = 2;
+        RaceCamera cam{};
+        CameraPad cycle{};
+        cycle.replayPressed = kCycleReplayView;
+        UpdateCamera(cam, cycle, replay);
+        check(cam.replayMode == 1 && cam.onboardView == kFrontReplayView && !cam.hideTarget && !cam.mirror,
+              "replay shortcut shows the followed car");
+        check(cam.view.t[2] < -4 * 65536 && cam.view.t[1] > 65536 && cam.backAxis[2] < -3900 && cam.backAxis[1] > 0,
+              "front replay looks back and down at the car");
+        introCar.pose.t[0] = 12 * 65536;
+        UpdateCamera(cam, {}, replay);
+        check(cam.view.t[0] == introCar.pose.t[0], "front view travels with the car");
+        introCar.pose.t[0] = 0;
+        UpdateCamera(cam, cycle, replay);
+        check(cam.onboardView == 0 && cam.hideTarget, "front view cycles to driver");
+        cam.onboardView = 8;
+        UpdateCamera(cam, cycle, replay);
+        check(cam.onboardView == kFrontReplayView, "front view follows the last original camera");
+    }
     for (uint8_t position : {uint8_t(0),uint8_t(1),uint8_t(2),uint8_t(3)}) {
         gt2::camera::RaceCamera introCamera{};
         introCamera.position = position;

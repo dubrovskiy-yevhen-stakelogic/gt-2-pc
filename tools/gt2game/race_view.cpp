@@ -1387,7 +1387,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     // Latch Touch edges at field rate, including short taps between physics ticks.
                     if(window.PadPressed(input::ps1::kR1)) replayButtons |= 0x800;
                     else if(window.PadPressed(input::ps1::kSquare))
-                        replayButtons |= raceCamera.Camera().replayMode==1 ? 0x400 : 0x800;
+                        replayButtons |= 0x400;
                 }
                 if (window.Pressed('O')) replayButtons |= 0x400;
                 if (window.Pressed('I')) replayButtons |= 0x200;
@@ -1659,6 +1659,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     cameraPad.replayPressed |= 0x800; // replays: the replay camera mode
                 }
                 cameraPad.replayPressed |= replayButtons;
+                if (replaying && (cameraPad.replayPressed & input::generic::kSquare)) {
+                    cameraPad.replayPressed &= ~input::generic::kSquare;
+                    cameraPad.replayPressed |= camera::kCycleReplayView;
+                }
                 replayButtons = 0;
                 if (config.lookBack || window.KeyHeld(kb[input::KeyboardAction::kLookBack]) || (padLogicalHeld & camera::kButtonLookBack) || (!replaying && window.Input().Wheel().Current().held[input::wheel::LookBack])) cameraPad.held |= camera::kButtonLookBack;
                 raceCamera.Update(race, cameraPad);

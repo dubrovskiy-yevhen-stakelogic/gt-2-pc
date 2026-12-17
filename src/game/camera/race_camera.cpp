@@ -680,6 +680,14 @@ void OnboardCamera(RaceCamera& camera, int32_t view, const CameraWorld& world) {
 void OnboardSet(RaceCamera& camera, const CameraWorld& world) { // 0x80011704
     SetViewAngleProjection(camera, world);
     switch (camera.onboardView) {
+    case kFrontReplayView:
+        // Stay ahead of the selected car, looking down at the grille and bonnet.
+        LoadTarget(camera, world);
+        Translate(camera.view, 0, 0x1A000, -0x54000); // 1.625 m up, 5.25 m ahead
+        RotateY(camera.view, 0x800);
+        Rotate(camera.view, 0, 148, 0);
+        SetProjection(camera, 300, 0, 0);
+        return;
     case 1: RaceView(camera, 1, world); return;
     case 2: RaceView(camera, 2, world); return;
     case 3: OnboardCamera(camera, 12, world); return;
@@ -723,7 +731,11 @@ void ReplayCamera(RaceCamera& camera, const CameraPad& pad, const CameraWorld& w
         }
         camera.target = CarAtPosition(position, world);
     }
-    if (buttons & 0x400) {
+    if ((buttons & kCycleReplayView) && !modePressed) {
+        camera.onboardView = camera.replayMode != 1 ? kFrontReplayView
+            : uint8_t((camera.onboardView + 1) % (kFrontReplayView + 1));
+        camera.replayMode = 1;
+    } else if (buttons & 0x400) {
         camera.onboardView = uint8_t(camera.onboardView + 1);
         if (camera.onboardView == 9) camera.onboardView = 0;
     }

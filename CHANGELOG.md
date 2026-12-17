@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-All new options start disabled. Open the in-game menu to enable them.
+Single-player replays now have a front tracking camera. Press **O** or **Square** from the trackside view.
+
+All new race and graphics options start disabled. Open the in-game menu to enable them.
 
 - **Race settings > CPU Skill > Advanced** varies offline GT2 drivers' pace, braking and cornering. Half the opponents with worse tyres on both axles also get the player's compound. Replays retain the setting. (#234)
 - **Race settings > Visual car damage** adds dents, impact smoke and debris. Pit repairs clear dents. (#235)

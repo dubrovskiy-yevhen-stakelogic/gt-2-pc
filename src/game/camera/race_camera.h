@@ -69,7 +69,7 @@ struct RaceCamera {
     uint8_t split;                            // 0x103  half-height view (two players)
     uint8_t reserved104;
     uint8_t replayMode;                       // 0x105  replays: 0 trackside, 1 onboard set, 2 trackside following the leader
-    uint8_t onboardView;                      // 0x106  replays: onboard set entry 0..8
+    uint8_t onboardView;                      // 0x106  replays: onboard set entry 0..8, 9 front tracking
     uint8_t replayInfo;                       // 0x107  Replay Info option (career + 0xAE; 2 in licence replays)
     uint8_t hideTarget;                       // 0x108  the followed car is not drawn (driver / onboard views)
     uint8_t mirror;                           // 0x109  rear-view mirror drawn (driver view, not looking back)
@@ -180,6 +180,8 @@ struct CameraWorld {
 };
 
 // The pad object's logical buttons (+ 0x8C held, + 0x90 pressed, + 0x6C pressed for the replay controls).
+constexpr uint32_t kCycleReplayView = 1u << 16; // extended single-player replay controls
+constexpr uint8_t kFrontReplayView = 9;
 struct CameraPad {
     uint32_t held = 0, pressed = 0, replayPressed = 0;
 };
