@@ -86,7 +86,7 @@ public:
     // One vertex range of the backdrop with its PS1 blend mode (kBlendOpaque for the opaque polygons).
     struct BackdropRange { uint32_t first, count, blend; };
 
-    SceneAssets(SceneRenderer& renderer, const GtfsVolume& vol,bool cockpit=true) : renderer_(renderer), vol_(vol), ownRows_(size_t(512) * 1024, 0), loadCockpit_(cockpit) { renderer_.BeginModelTextures(); }
+    SceneAssets(SceneRenderer& renderer, const GtfsVolume& vol,bool cockpit=true, bool damage=false) : renderer_(renderer), vol_(vol), ownRows_(size_t(512) * 1024, 0), loadCockpit_(cockpit), keepDamageMeshes_(damage || std::getenv("GT2_DEBUG_DAMAGE")) { renderer_.BeginModelTextures(); }
 
     void SetOriginalOpponentModels(bool enabled) { originalOpponentModels_=enabled; }
     void SetGt4Enabled(bool enabled) {
@@ -828,7 +828,7 @@ public:
         slots_.push_back({key, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, std::move(texture), std::move(model)});
         slots_.back().decalOutsets = std::move(decalOutsets);
         // SetCarDamage rebuilds the uploaded car range (body incl. the generated wheels) from this.
-        slots_.back().pristineBody.assign(vertices.begin(), vertices.begin() + bodyCount);
+        if (keepDamageMeshes_) slots_.back().pristineBody.assign(vertices.begin(), vertices.begin() + bodyCount);
         if(raceWheels) {slots_.back().raceWheels=*raceWheels;slots_.back().hasRaceWheels=true;}
         slots_.back().roadShadow.assign(vertices.begin()+bodyCount,vertices.end());
         {
@@ -882,13 +882,13 @@ public:
             }
             slots_.back().cockpitBodyCount = uint32_t(bodyVertices.size());
             renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase + slot * SceneRenderer::kCockpitBodyVertexStride, bodyVertices);
-            slots_.back().pristineCockpitBody = bodyVertices;
+            if (keepDamageMeshes_) slots_.back().pristineCockpitBody = bodyVertices;
             const auto mirrors=StockSideMirrorGlass(slots_.back().model,slots_.back().texture,slots_.back().cockpit);
             if(mirrors.size()>384)throw std::runtime_error("stock side mirrors exceed reserved range");
             slots_.back().cockpitMirrorCount=uint32_t(mirrors.size());
             FitMirrorSightlines(slots_.back().cockpit,mirrors);
             renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase+(slot+1)*SceneRenderer::kCockpitBodyVertexStride-384,mirrors);
-            slots_.back().pristineCockpitMirrors = mirrors;
+            if (keepDamageMeshes_) slots_.back().pristineCockpitMirrors = mirrors;
         }
         renderer_.UploadVram(kOwnRowsBase, 512, ownRows_.data());
         if (wheelRanges[3][0] + wheelRanges[3][1] <= bodyCount && wheelRanges[0][1] != 0) {
@@ -2255,7 +2255,7 @@ private:
         // receive per-draw matrices; no cuts, refitting, generated liners or seats.
         for(const auto& upload:uploads)renderer_.UploadExternalTexture(upload.base,uint32_t(upload.texels.size()),upload.texels.data());
         renderer_.SetVertices(SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride,geometry.vertices);
-        state.pristineVertices = geometry.vertices;
+        if (keepDamageMeshes_) state.pristineVertices = geometry.vertices;
         gt4TexelsUsed_=cursor;gt4Images_=std::move(cache);
         state.count=state.cockpitCount=state.totalVertices=uint32_t(geometry.vertices.size());
         state.opaqueCount=state.cockpitOpaqueCount=geometry.opaqueCount;
@@ -3918,8 +3918,8 @@ private:
             renderer_.SetVertices(SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride,vertices);
             if(nativeVertices.size()!=vertices.size())throw std::runtime_error("native model attribute alignment");
             renderer_.SetNativeModelVertices(uint32_t(slot)*SceneRenderer::kModelSetVertexStride,nativeVertices,&vertices);
-            state.pristineVertices = vertices;
-            state.pristineNativeVertices = nativeVertices;
+            if (keepDamageMeshes_) state.pristineVertices = vertices;
+            if (keepDamageMeshes_) state.pristineNativeVertices = nativeVertices;
             if(car.nativeMaterials.size()>SceneRenderer::kNativeMaterialsPerSlot)throw std::runtime_error("native material budget");
             renderer_.SetNativeModelMaterials(uint32_t(slot)*SceneRenderer::kNativeMaterialsPerSlot,NativeMaterials(car.nativeMaterials));
             gt4TexelsUsed_=cursor;gt4Images_=std::move(imageCache);
@@ -4542,6 +4542,7 @@ private:
     const GtfsVolume& vol_;
     std::vector<uint16_t> ownRows_;
     bool loadCockpit_ = true;
+    bool keepDamageMeshes_ = false;
     bool originalOpponentModels_ = false;
     std::vector<Slot> slots_;
     ModelSet gt4Set_{gt4ModelSetRoot};

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+All new options start disabled. Open the in-game menu to enable them.
+
+- **Race settings > CPU Skill > Advanced** varies offline GT2 drivers' pace, braking and cornering. Half the opponents with worse tyres on both axles also get the player's compound. Replays retain the setting. (#234)
+- **Race settings > Visual car damage** adds dents, impact smoke and debris. Pit repairs clear dents. (#235)
+- **Graphics** adds distance fade with a finite draw distance, edge smoothing, bloom and depth of field. Post-processing is for flat views. (#236)
+- **Race settings > Car sound > Gain** boosts the player's engine and exhaust by 30%, turbo by 20% and tyres by 10% in live races. (#237)
+
 ## 1.2.0 - 2026-12-16
 
 ### Gran Turismo 4
@@ -23,12 +32,6 @@
 - Expand the Simulation garage to 4,096 cars with the optional **Expanded garage** setting. Disabling it restores the 100-car purchase limit and keeps cars already owned. Back up expanded saves before using older builds.
 - Restore rally opponents on European discs. Keep local Battle controllers on separate ports after reconnecting and handle delayed multiplayer inputs more reliably.
 - Map L1 on Touch and Select on the keyboard. Restore readable tachometer numbers with smooth filtering and correct Skyline rear lamp visibility.
-- Effect settings (distance fade, edge smoothing, bloom) now live in the Shift+Q graphics page; the PC SETTINGS page no longer lists them.
-- Bloom: soft glow around the brightest lit surfaces ("bloom", on by default).
-- Edge smoothing: FXAA composite with sharpening when the scene is upsampled ("edge_smoothing", on by default).
-- Distance fade: scene geometry fades into the sky colour near the draw distance ("distance_fade", on by default; active when Draw Distance is a metre value).
-- Boost the player's car sound in live races (engine and exhaust + 30%, turbo and blow-off + 20%, tyres + 10%). Replays and the attract demo keep the original mix; the port menu's Race settings turns the boost off with Car sound: Original.
-
 - Add an optional right-stick throttle/brake control with analog travel, a centre deadzone and shared settings between discs.
 - Clear the previous D-pad direction on a quick reversal for analogue and digital controllers. ([#215](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/215))
 - Ignore stale start-grid rows beyond the original six and keep expanded grids on the road. ([#214](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/214))
@@ -37,17 +40,12 @@
 - Show GT Mode map Demo races with the original's TV trackside cameras and replay camera controls (the demo's rules: no race music, REPLAY countdown). ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add a Hood camera to the race camera cycle (cockpit -> hood -> chase near -> chase far -> hidden car): the eye rides the car body above the windshield header, pitched over the hood, and stays rigid over curbs. Keep the selected camera when loading older settings. ([#224](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/224))
 - Add CPU Handicap, Career laps and Career tyre wear settings. Preserve recorded options during replay playback, original lap counts at x1 and existing endurance tyre wear. ([#216](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/216))
-- Add an optional CPU Skill layer to the offline AI: each car gets a deterministic persona (pace, brake-point scatter, one-sided cornering feedforward) and a replay re-simulates the recorded setting. Off by default; the port menu's Race settings switches it between Original and Advanced.
-- In CPU Skill: Advanced, half of the CPU cars whose tyre compound is worse than the player's take the player's compound; the draw is deterministic and replays re-simulate it.
 
 ### Installation and builds
 
 - Fix PAL menus and logos, GT2 Plus installation and disc handling.
 - Let Quiver launch the macOS disc importer through GT2.app. ([#211](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/211))
 - Build cleanly with recent Clang versions that warn about memcpy into the career state block. ([#225](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/pull/225))
-- Show subtle collision damage on every car in races: dents at wall and car-to-car impacts, cleared when the car is repaired in the pits. Enabled by default; toggle it in the PC menu's Race settings page (GT2_VISUAL_DAMAGE=0 still forces it off).
-- Show a brief white smoke puff at strong wall and car-to-car impacts, drawn additively from the same sprite pool as the tyre smoke and following the visual damage toggle.
-- Throw a few small dark shards from the same strong impacts; they fly, spin and shrink away, occluded by cars and the road like any other geometry.
 
 Thanks to **@lucianodato** and **@19WAS85** for the contributions linked above.
 

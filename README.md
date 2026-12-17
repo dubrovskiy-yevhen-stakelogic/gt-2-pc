@@ -31,6 +31,13 @@ Use the **arrow keys** to navigate, **Enter** to select and **Esc** to go back. 
 | [![HUD with Speed / RPM / gear switched on](docs/images/settings-hud.png)](docs/images/settings-hud.png) | [![Race settings with grid size, career options, physics, AI and audio](docs/images/settings-race.png)](docs/images/settings-race.png) |
 | **HUD → Speed / RPM / gear → ON** shows the instruments. New profiles start with them on. Change **Speed units** to switch between km/h and mph. | **Race settings** lets you race up to 16 cars in supported events, adjust career laps and tyre wear, and set CPU Handicap. Import [GT4 data](#gran-turismo-4) to choose physics and AI, engine sound and music. |
 
+The following options are off by default in builds after 1.2.0.
+
+- **Race settings > CPU Skill > Advanced** varies braking, cornering and pace for offline GT2 opponents. It also gives half of the opponents with weaker tyres on both axles the player's tyre compound.
+- **Race settings > Visual car damage** adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
+- **Race settings > Car sound > Gain** makes your car louder in live races. Replays keep the original mix.
+- **Graphics > Distance Fade** blends distant objects into the sky when you set a draw distance in metres. Flat views also offer **Edge Smoothing** and **Bloom**. **Depth of Field** is available in the desktop flat view.
+
 | Menu | What you can change |
 | --- | --- |
 | **Graphics** | Set resolution, draw distance, texture filtering and static course caching. Turn on the FPS profiler or set separate Quest AppSW rates for GT2 and GT4 tracks. |

@@ -409,7 +409,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
 
     // The scene: the course, both cars (and their copies for the second view: the reflection pass is written per camera).
     renderer.clearColor[0] = 0.45f; renderer.clearColor[1] = 0.58f; renderer.clearColor[2] = 0.78f;
-    SceneAssets assets(renderer, vol);
+    SceneAssets assets(renderer, vol, true, visualDamageEnabled);
     assets.SetGt4Enabled(OverlayGt4ModelSet());
     if (!assets.ReserveSecondView()) throw std::runtime_error("2 player race: the scene's second view ranges are taken");
     SponsorTable sponsorTable;

@@ -1227,11 +1227,12 @@ enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit,
              kGfxAppSWGT2, kGfxAppSWGT4,
 #endif
              kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
-             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxEdgeSmoothing, kGfxBloom,
+             kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxSceneScale, kGfxStaticCache,
+             kGfxEdgeSmoothing, kGfxBloom,
 #ifndef __EMSCRIPTEN__
              kGfxDepthOfField,
 #endif
-             kGfxSceneScale, kGfxStaticCache, kGfxBack };
+             };
 
 void ShowSettingsMenu(GameWindow& window) {
     const gt2::audio::ScopedMixPause pause;
@@ -1322,14 +1323,16 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back("Scenery detail: " + std::string(graphics.maxDetail ? "Max" : "Original"));
             rows.push_back("Texture mapping: " + std::string(graphics.affine ? "Affine PS1" : "Perspective"));
             rows.push_back("Distance Fade: " + std::string(graphics.distanceFade ? "ON" : "OFF"));
-            rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
-            rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
-#ifndef __EMSCRIPTEN__
-            rows.push_back("Depth of Field: " + std::string(graphics.depthOfField ? "ON" : "OFF"));
-#endif
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
             rows.push_back("Static course cache: " + std::string(graphics.staticCourseCache ? "ON" : "OFF"));
+            if (!vr) {
+                rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
+                rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
+#ifndef __EMSCRIPTEN__
+                rows.push_back("Depth of Field: " + std::string(graphics.depthOfField ? "ON" : "OFF"));
+#endif
+            }
             rows.push_back("Back");
         }
         if(page==15) {
@@ -1523,7 +1526,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         window.Close(); done = true;
                     } else { page = 13; selected = 0; }
                 }
-                else if (page == 1 && (direction || selected == kGfxBack)) {
+                else if (page == 1 && (direction || selected == count - 1)) {
                     const int samples[] = {1,2,4,8}, distances[] = {0,250,500,1000,2000,-1};
                     const std::string prior = status;
                     const auto before = std::make_tuple(graphics, rumble, profiler, playStationIntro, gt4ModelSet, gt2::hd::Enabled(), vrScale, vrRefresh, foveation);
@@ -1591,10 +1594,10 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == kGfxScenery && direction) graphics.maxDetail = !graphics.maxDetail;
                     if (selected == kGfxMapping && direction) graphics.affine = !graphics.affine;
                     if (selected == kGfxDistanceFade) graphics.distanceFade = !graphics.distanceFade;
-                    if (selected == kGfxEdgeSmoothing) graphics.edgeSmoothing = !graphics.edgeSmoothing;
-                    if (selected == kGfxBloom) graphics.bloom = !graphics.bloom;
+                    if (!vr && selected == kGfxEdgeSmoothing) graphics.edgeSmoothing = !graphics.edgeSmoothing;
+                    if (!vr && selected == kGfxBloom) graphics.bloom = !graphics.bloom;
 #ifndef __EMSCRIPTEN__
-                    if (selected == kGfxDepthOfField) graphics.depthOfField = !graphics.depthOfField;
+                    if (!vr && selected == kGfxDepthOfField) graphics.depthOfField = !graphics.depthOfField;
 #endif
                     if (vr && selected == kGfxSceneScale && direction) {
                         foveation = (foveation + direction + 4) % 4;
@@ -1610,7 +1613,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         status = "Applied immediately. Compare FPS profiler in the same view.";
                         std::printf("graphics: static course cache %s\n",graphics.staticCourseCache?"ON":"OFF");
                     }
-                    if (selected == kGfxBack) { page = 0; selected = 0; }
+                    if (selected == count - 1) { page = 0; selected = 0; }
                     SetGraphicsFromOverlay(graphics); window.Renderer().SetOptions(RenderOptionsOf(graphics));
                     window.Input().SetRumbleScale(rumble);
                     const auto after = std::make_tuple(graphics, rumble, profiler, playStationIntro, gt4ModelSet, gt2::hd::Enabled(), vrScale, vrRefresh, foveation);

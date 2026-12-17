@@ -84,7 +84,7 @@ public:
     static void WorldPoint(const CarInput& car, const float localPoint[3], float world[3]) {
         int32_t fixed[3];
         ModelToWorld(car, localPoint, fixed);
-        for (int i = 0; i < 3; i++) world[i] = double(fixed[i]) / 65536.0;
+        for (int i = 0; i < 3; i++) world[i] = float(fixed[i]) / 65536.0f;
     }
 
     // One record at a point of the car's model axes (the same axes as CarInput's wheel records and

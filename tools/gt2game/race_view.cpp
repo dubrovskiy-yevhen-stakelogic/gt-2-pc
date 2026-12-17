@@ -333,7 +333,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
 
     renderer.clearColor[0] = 0.45f; renderer.clearColor[1] = 0.58f; renderer.clearColor[2] = 0.78f;
-    SceneAssets assets(renderer, vol);
+    SceneAssets assets(renderer, vol, true, visualDamageEnabled);
     assets.SetOriginalOpponentModels(data.originalCatalogueOpponents);
     // Post-race previews share the race allocation; a separate slot zero would
     // overwrite geometry/textures still needed when restarting this race.

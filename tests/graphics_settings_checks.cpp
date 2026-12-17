@@ -20,14 +20,14 @@ static void Check(bool value, const char* message) {
 int main() {
     try {
         using gt2::shell::GraphicsSettings;
-        Check(GraphicsSettings{}.distanceFade && GraphicsSettings{}.edgeSmoothing && GraphicsSettings{}.bloom,
-              "the three effects default on");
+        Check(!GraphicsSettings{}.distanceFade && !GraphicsSettings{}.edgeSmoothing && !GraphicsSettings{}.bloom,
+              "the three effects default off");
         const GraphicsSettings vanilla = GraphicsSettings::Vanilla();
         Check(!vanilla.distanceFade && !vanilla.edgeSmoothing && !vanilla.bloom, "vanilla has no effects");
         const GraphicsSettings low = GraphicsSettings::LowSpec();
         Check(!low.distanceFade && !low.edgeSmoothing && !low.bloom, "low spec has no effects");
-        Check(GraphicsSettings::Modern().distanceFade && GraphicsSettings::Modern().edgeSmoothing &&
-              GraphicsSettings::Modern().bloom, "modern keeps the effects");
+        Check(!GraphicsSettings::Modern().distanceFade && !GraphicsSettings::Modern().edgeSmoothing &&
+              !GraphicsSettings::Modern().bloom, "modern keeps effects opt-in");
         // Parse / Serialize round-trip with exact keys and values
         GraphicsSettings g;
         Check(g.Parse("distance_fade", "0") && g.Parse("edge_smoothing", "0") && g.Parse("bloom", "0"), "keys parse");
@@ -54,7 +54,7 @@ int main() {
         Check(gt2::shell::SharedVrKey("depth_of_field"), "depth_of_field survives the VR settings mirror");
         // The PC SETTINGS page keeps no effect rows (they live in the port menu); the preset row stays last
         gt2::shell::PcSettings pc;
-        pc.graphics = GraphicsSettings::Modern(); // all three effects on
+        pc.graphics = GraphicsSettings::Modern();
         Check(gt2::shell::kPcRowCount == 13, "the PC SETTINGS page keeps no effect rows");
         for (int row = 0; row < gt2::shell::kPcRowCount - 1; row++) {
             const std::string label = gt2::shell::PcRowOf(pc, row).label;
@@ -66,6 +66,8 @@ int main() {
         Check(gt2::shell::PcRowOf(pc, gt2::shell::kPcRowCount - 1).index == 2, "flipping one graphics setting shows Custom");
         // The settings.txt writer / reader keeps the toggles across a save round trip.
         pc.graphics.distanceFade = false;
+        pc.graphics.edgeSmoothing = true;
+        pc.graphics.bloom = true;
         pc.graphics.depthOfField = true;
         const std::filesystem::path dir = std::filesystem::temp_directory_path() / "gt2-graphics-settings-checks";
         std::filesystem::create_directories(dir);
