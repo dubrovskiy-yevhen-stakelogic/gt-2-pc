@@ -3,6 +3,8 @@
 #include "network_check.h"
 #include "platform/net/lobby_cars.h"
 #include "gt2formats/course_map.h"
+#include "gt2formats/car_info.h"
+#include "gt2formats/car_params.h"
 #include "gt2formats/exe_profile.h"
 #include "gt2vfs/disc_image.h"
 #include "gt2vfs/gtfs.h"
@@ -12,7 +14,7 @@
 int main(int argc, char** argv) {
     try {
         if (argc < 2 || argc > 7) {
-            std::fprintf(stderr, "usage: gt2netcheck <disc-folder-or-image> [track=seattle] [cars=6] [--room-check | --state-check | --state-export|--state-import path | --listen|--connect|--room-listen|--room-connect|--recovery-listen|--recovery-connect|--view-listen|--view-connect|--view-late-listen|--view-late-connect|--desync-listen|--desync-connect|--desync-repeat-listen|--desync-repeat-connect IPv4 port]\n");
+            std::fprintf(stderr, "usage: gt2netcheck <disc-folder-or-image> [track=seattle] [cars=6] [--online-damage-check | --room-check | --state-check | --state-export|--state-import path | --listen|--connect|--room-listen|--room-connect|--recovery-listen|--recovery-connect|--view-listen|--view-connect|--view-late-listen|--view-late-connect|--desync-listen|--desync-connect|--desync-repeat-listen|--desync-repeat-connect IPv4 port]\n");
             return 2;
         }
         const size_t cars = argc > 3 ? size_t(std::stoul(argv[3])) : 6;
@@ -53,9 +55,18 @@ int main(int argc, char** argv) {
             const auto menu=gt2::ArcadeMenuData::Load(disc,1);std::vector<std::string> ids;for(size_t i=0;i<cars;++i)ids.push_back(menu.classes[6].cars[i%4]);
             gt2game::BuildNetworkCarRecords(volume,ids,data);return gt2game::NetworkRaceCheck(data,cars);
         }
-        gt2game::BuildCarRecords(volume, "us36n", cars, {}, data);
+        // Retail discs carry the attract car "us36n"; mods such as Simulation A-Spec 1.2.1 remove it, so
+        // fall back to the disc's first chassis row (the same rule as gt2game --selftest).
+        const auto carTables = gt2::CarParamTables::Load(volume);
+        bool haveAttractCar = false;
+        try { (void)gt2::StockCarConfig(carTables, gt2::PackCarId("us36n")); haveAttractCar = true; }
+        catch (const std::exception&) {}
+        const std::string carId = haveAttractCar ? std::string("us36n") :
+            gt2::UnpackCarId(carTables.RowAs<gt2::ChassisRow>(gt2::kTableChassis, 0).carId);
+        gt2game::BuildCarRecords(volume, carId, cars, {}, data);
         std::printf("network check disc: %s (%s)\n", profile.name, profile.exeSha1);
         if (argc == 5) {
+            if (std::string(argv[4]) == "--online-damage-check") return gt2game::OnlineDamageFeedCheck(data);
             if (std::string(argv[4]) == "--private-room-check") return gt2game::NetworkPrivateRoomCheck(data);
             if (std::string(argv[4]) == "--state-check") return gt2game::NetworkStateCheck(data, cars);
             if (std::string(argv[4]) != "--room-check" || cars != 6) throw std::invalid_argument("room check requires six cars and --room-check");

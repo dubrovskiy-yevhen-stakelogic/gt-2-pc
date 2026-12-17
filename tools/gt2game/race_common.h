@@ -18,6 +18,7 @@
 #include "gt2formats/replay.h"
 #include "gt2formats/track.h"
 #include "gt2formats/track_json.h"
+#include "gt2view/visual_damage.h"
 
 namespace gt2 {
 class DiscImage;
@@ -174,6 +175,9 @@ struct ShellLog {
     bool quiet = false;
     gt2::audio::RaceAudio* audio = nullptr; // the start-signal beeps (0x800189C4) go to the sound when it is on
     const gt2::sim::RaceSim* race = nullptr;
+    // The race view's dents, one list per car (the driver owns the vector): the shell's pit repair (ShellHooks::repaired)
+    // clears the car's list. Null in online races: their damage comes from the session's confirmed events.
+    std::vector<gt2::VisualDamage>* visualDamage = nullptr;
     std::vector<int32_t> positionsAtPlayerFinish;
     static std::string Time(int32_t ms) { return FormatMs(ms); }
     void Attach(gt2::sim::RaceSim& raceSim);

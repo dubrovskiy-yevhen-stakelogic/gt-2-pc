@@ -7,7 +7,9 @@
 #include "platform/net/enet_transport.h"
 #include "platform/net/lan_room.h"
 #include "gt2formats/exe_profile.h"
+#include "game/sim/impact_events.h"
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <optional>
@@ -55,6 +57,142 @@ std::string StateDigest(const sim::RaceSim& race) {
     std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
     return text;
 }
+size_t CountEvents(const std::vector<net::Event>& events, net::EventKind kind) {
+    size_t count = 0;
+    for (const auto& event : events) count += event.kind == kind ? 1 : 0;
+    return count;
+}
+const net::Event* FindEvent(const std::vector<net::Event>& events, net::EventKind kind) {
+    for (const auto& event : events) if (event.kind == kind) return &event;
+    return nullptr;
+}
+} // namespace
+
+// Online damage feed (Task 5). RaceSession packs one Event per ImpactEventsOf result plus the shell's
+// pit repair; PredictionTimeline delivers them exactly once, only on an authoritative tick. Each
+// required check reports its own result line so a regression is attributable.
+int OnlineDamageFeedCheck(const RaceData& data) {
+    using namespace net;
+    const Roster solo = RoomRoster(1, 1);
+    Inputs crash{};
+    crash.fill(SafeIdleInput());
+    crash[0].throttle = 4096;
+    crash[0].brake = 0;
+    Inputs rest{};
+    rest.fill(SafeIdleInput());
+    // Steps the server wheel with `crash` until that tick produces a wall impact, keeping the client
+    // prediction in lockstep through Confirm. Returns with the client one tick before the hit.
+    auto driveToImpact = [&](RaceSession& server, RaceSession& client,
+                             PredictionTimeline& prediction, Tick& tick, std::vector<Event>& events) {
+        for (tick = client.NextTick(); tick < 3600; ++tick) {
+            events = server.Step(crash);
+            if (CountEvents(events, EventKind::Impact)) return;
+            prediction.Predict(crash);
+            Require(prediction.Confirm(tick, crash) == events, "online damage: lockstep prediction diverged");
+        }
+        throw std::runtime_error("online damage: no wall impact within the scan window");
+    };
+    { // A divergent authoritative input is re-stepped wholesale: one delivery, never a duplicate.
+        sim::RaceSim serverRace, clientRace;
+        SetupNetwork(serverRace, data, 1, solo, false);
+        SetupNetwork(clientRace, data, 1, solo, false);
+        RaceSession server(serverRace, solo), client(clientRace, solo);
+        PredictionTimeline prediction(client, 120);
+        Tick tick = 0;
+        std::vector<Event> authoritative;
+        driveToImpact(server, client, prediction, tick, authoritative);
+        Require(CountEvents(authoritative, EventKind::Impact) == 1, "impact events: authority carried no wall impact");
+        const uint64_t replayed = prediction.ReplayedTicks();
+        prediction.Predict(rest); // speculative A: no wall hit
+        Require(prediction.PendingTicks() == 1, "impact events: divergent frame was not buffered");
+        prediction.StageAuthority(tick, crash); // authoritative B: the crash
+        const auto confirmed = prediction.Confirm(tick, crash);
+        Require(prediction.ReplayedTicks() > replayed, "impact events: divergent input did not re-step the frame");
+        Require(confirmed == authoritative, "impact events: re-step differs from one authoritative step");
+        Require(CountEvents(confirmed, EventKind::Impact) == 1, "impact events: divergent tick delivered an impact twice");
+        Require(prediction.Confirm(tick, crash).empty(), "impact events: the confirmed tick delivered twice");
+        Require(serverRace.Snapshot() == clientRace.Snapshot(), "impact events: divergent confirmation state differs");
+        const auto impacts = sim::ImpactEventsOf(serverRace.CarAt(0).body, serverRace.Contact(), 0);
+        Require(impacts.size() == 1, "impact events: extraction after the step changed");
+        const Event* packed = FindEvent(confirmed, EventKind::Impact);
+        Require(packed && packed->car == 0, "impact events: wrong car index");
+        const auto& source = impacts.front();
+        Require(packed->a == int32_t(std::lround(source.point[0] * 1000.0f)) &&
+                packed->b == int32_t(std::lround(source.point[1] * 1000.0f)) &&
+                packed->c == int32_t(std::lround(source.point[2] * 1000.0f)), "impact events: point not packed in millimetres");
+        Require(packed->e == int32_t(std::lround(source.strength * 1000.0f)) && packed->e > 0,
+                "impact events: strength not packed in thousandths");
+        auto component = [](int32_t normal, int shift) {
+            return int8_t(uint8_t(uint32_t(normal) >> shift)) / 127.0f;
+        };
+        Require(std::abs(component(packed->d, 16) - source.normal[0]) <= 1.0f / 127.0f + 1e-4f &&
+                std::abs(component(packed->d, 8) - source.normal[1]) <= 1.0f / 127.0f + 1e-4f &&
+                std::abs(component(packed->d, 0) - source.normal[2]) <= 1.0f / 127.0f + 1e-4f,
+                "impact events: normal not packed as int8 x 127");
+        std::puts("ImpactEventsDeliveredOnceOnDivergentPrediction: PASS");
+    }
+    { // Speculative steps keep their effects in the frame; the confirmed boundary does not move.
+        sim::RaceSim serverRace, clientRace;
+        SetupNetwork(serverRace, data, 1, solo, false);
+        SetupNetwork(clientRace, data, 1, solo, false);
+        RaceSession server(serverRace, solo), client(clientRace, solo);
+        PredictionTimeline prediction(client, 120);
+        Tick tick = 0;
+        std::vector<Event> authoritative;
+        driveToImpact(server, client, prediction, tick, authoritative);
+        Require(CountEvents(authoritative, EventKind::Impact) == 1, "speculation: authority carried no wall impact");
+        const uint64_t replayed = prediction.ReplayedTicks();
+        prediction.Predict(crash);
+        Require(prediction.PendingTicks() == 1 && prediction.ConfirmedNextTick() == tick &&
+                prediction.ConfirmedState().nextTick == tick, "speculation: events left the confirmed boundary early");
+        const auto confirmed = prediction.Confirm(tick, crash);
+        Require(prediction.ReplayedTicks() == replayed, "speculation: same-input confirmation re-stepped the frame");
+        Require(confirmed == authoritative && CountEvents(confirmed, EventKind::Impact) == 1,
+                "speculation: buffered impact differed from the authority");
+        Require(prediction.Confirm(tick, crash).empty(), "speculation: buffered impact delivered twice");
+        std::puts("ImpactEventsNotDeliveredWhileSpeculative: PASS");
+    }
+    { // The pit box's tyre reset is a Repair event, delivered once on confirmation.
+        sim::RaceSim race;
+        SetupNetwork(race, data, 1, solo, false);
+        RaceSession session(race, solo);
+        PredictionTimeline prediction(session, 120);
+        const Tick tick = session.NextTick();
+        const uint32_t rate = uint32_t(data.constants.step.rate);
+        Require(rate > 1, "repair event: invalid simulation rate");
+        race.CarAt(0).body.raceState = 3; // in the pit box
+        race.CarAt(0).body.penaltyFrames = uint16_t(rate + 1); // the step decrements before the shell
+        prediction.Predict(rest);
+        const auto confirmed = prediction.Confirm(tick, rest);
+        const Event* repair = FindEvent(confirmed, EventKind::Repair);
+        Require(repair && CountEvents(confirmed, EventKind::Repair) == 1, "repair event: not delivered exactly once");
+        Require(repair->car == 0 && repair->a == 0 && repair->b == 0 && repair->c == 0 && repair->d == 0 && repair->e == 0,
+                "repair event: unexpected payload");
+        Require(prediction.Confirm(tick, rest).empty(), "repair event: delivered twice");
+        std::puts("RepairEventDeliveredOnce: PASS");
+    }
+    { // A restored authority snapshot drops the speculative frames and their pending effects.
+        sim::RaceSim serverRace, clientRace;
+        SetupNetwork(serverRace, data, 1, solo, false);
+        SetupNetwork(clientRace, data, 1, solo, false);
+        RaceSession server(serverRace, solo), client(clientRace, solo);
+        PredictionTimeline prediction(client, 120);
+        Tick tick = 0;
+        std::vector<Event> authoritative;
+        driveToImpact(server, client, prediction, tick, authoritative);
+        const auto boundary = client.Capture();
+        prediction.Predict(crash);
+        Require(prediction.PendingTicks() == 1, "restore: speculative frame was not buffered");
+        client.Restore(boundary); // Poll's restored authority snapshot
+        prediction.AcceptRestoredState();
+        Require(prediction.PendingTicks() == 0 && prediction.ConfirmedNextTick() == tick && client.NextTick() == tick,
+                "restore: pending prediction survived the restored state");
+        bool delivered = false;
+        try { delivered = !prediction.Confirm(tick, crash).empty(); } catch (const std::exception&) { delivered = false; }
+        Require(!delivered, "restore: pending impact events were delivered after the restore");
+        std::puts("RestoredStateDropsPendingEvents: PASS");
+    }
+    return 0;
 }
 
 int NetworkStateCheck(const RaceData& data, size_t carCount, const std::string& input, const std::string& output) {
@@ -139,6 +277,7 @@ int NetworkRaceCheck(const RaceData& data, size_t carCount) {
         const int64_t dx=int64_t(grid[i].x)-grid[j].x,dy=int64_t(grid[i].y)-grid[j].y;
         Require(dx*dx+dy*dy>=int64_t(3*4096)*(3*4096),"network check: overlapping starting grid slots");
     }
+    OnlineDamageFeedCheck(data);
     Roster roster{};
     for (size_t i = 0; i < carCount; ++i) roster[i].player = PlayerId(101 + i);
     {

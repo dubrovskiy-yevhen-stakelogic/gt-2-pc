@@ -231,6 +231,7 @@ void SectionState(ShellContext& ctx, CarBody& body, int32_t current, int32_t pre
         if (body.penaltyFrames != 0) {
             if (body.penaltyFrames != uint32_t(g.rate)) return;
             ResetTyreWear(body, g.wear); // 0x80032A1C
+            if (ctx.hooks.repaired) ctx.hooks.repaired(ctx.hooks.user, body.carIndex);
             return;
         }
         const int32_t box = GridDistance(course, body.gridSlot);

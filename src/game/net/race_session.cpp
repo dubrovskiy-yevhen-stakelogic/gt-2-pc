@@ -1,10 +1,23 @@
 #include "game/net/race_session.h"
+#include "game/sim/impact_events.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
 namespace gt2::net {
 namespace {
+// Impact payload quantization: millimetres and thousandths fit a presentation event, the normal keeps
+// eight bits per axis. Deterministic rounding; nothing here touches the simulation state.
+int32_t Thousandths(float value) { return int32_t(std::lround(value * 1000.0f)); }
+int32_t PackedNormal(const std::array<float, 3>& normal) {
+    int32_t packed = 0;
+    for (const float component : normal) {
+        const int8_t quantized = int8_t(std::lround(std::clamp(component, -1.0f, 1.0f) * 127.0f));
+        packed = (packed << 8) | int32_t(uint8_t(quantized));
+    }
+    return packed;
+}
 void CheckRoster(const Roster& roster, size_t cars) {
     if (cars == 0 || cars > kSlots) throw std::invalid_argument("network roster: 1 to 6 cars required");
     for (size_t i = 0; i < kSlots; ++i) {
@@ -117,11 +130,14 @@ RaceSession::RaceSession(sim::RaceSim& race, const Roster& roster, Tick finishTi
         if (!s.finishing_ && (s.roster_[size_t(car)].player || std::none_of(s.roster_.begin(),s.roster_.end(),[](const auto& slot){return bool(slot.player);}))) { s.firstFinish_ = s.tick_; s.finishing_ = true; }
         s.Add(EventKind::Finish, car, position, elapsed);
     };
+    hooks.repaired = [](void* u, int car) {
+        static_cast<RaceSession*>(u)->Add(EventKind::Repair, car);
+    };
     race_.Shell().Hooks() = hooks;
 }
 RaceSession::~RaceSession() { race_.Shell().Hooks() = previousHooks_; }
-void RaceSession::Add(EventKind kind, int car, int32_t a, int32_t b, int32_t c) {
-    events_.push_back({tick_, uint16_t(events_.size()), kind, uint8_t(car), a, b, c});
+void RaceSession::Add(EventKind kind, int car, int32_t a, int32_t b, int32_t c, int32_t d, int32_t e) {
+    events_.push_back({tick_, uint16_t(events_.size()), kind, uint8_t(car), a, b, c, d, e});
 }
 std::vector<Event> RaceSession::Step(const Inputs& inputs) {
     if (tick_ == std::numeric_limits<Tick>::max()) throw std::overflow_error("network tick exhausted");
@@ -130,6 +146,11 @@ std::vector<Event> RaceSession::Step(const Inputs& inputs) {
     events_.clear();
     if (!complete_) {
         race_.Step(inputs.data());
+        // One Event per extracted impact (a step can carry a wall hit plus several car-car contacts).
+        for (size_t i = 0; i < race_.CarCount(); ++i)
+            for (const auto& impact : sim::ImpactEventsOf(race_.CarAt(i).body, race_.Contact(), int(i)))
+                Add(EventKind::Impact, int(i), Thousandths(impact.point[0]), Thousandths(impact.point[1]),
+                    Thousandths(impact.point[2]), PackedNormal(impact.normal), Thousandths(impact.strength));
         bool allFinished = true;
         const bool humans=std::any_of(roster_.begin(),roster_.end(),[](const auto& slot){return bool(slot.player);});
         for (size_t i = 0; i < race_.CarCount(); ++i) {

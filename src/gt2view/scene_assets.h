@@ -22,6 +22,7 @@
 #include "gt2view/gt4_cockpit_caps.h"
 #include "gt2view/side_mirror_fit.h"
 #include "gt2view/authored_car.h"
+#include "gt2view/visual_damage.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -826,6 +827,8 @@ public:
             for (size_t k = 0; k < 16; k++) ownRows_[(kCarClutRow - kOwnRowsBase + slot * 16 + p) * 1024 + kRimPalette * 16 + k] = texture.paints[p].cluts[0][k];
         slots_.push_back({key, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, std::move(texture), std::move(model)});
         slots_.back().decalOutsets = std::move(decalOutsets);
+        // SetCarDamage rebuilds the uploaded car range (body incl. the generated wheels) from this.
+        slots_.back().pristineBody.assign(vertices.begin(), vertices.begin() + bodyCount);
         if(raceWheels) {slots_.back().raceWheels=*raceWheels;slots_.back().hasRaceWheels=true;}
         slots_.back().roadShadow.assign(vertices.begin()+bodyCount,vertices.end());
         {
@@ -879,11 +882,13 @@ public:
             }
             slots_.back().cockpitBodyCount = uint32_t(bodyVertices.size());
             renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase + slot * SceneRenderer::kCockpitBodyVertexStride, bodyVertices);
+            slots_.back().pristineCockpitBody = bodyVertices;
             const auto mirrors=StockSideMirrorGlass(slots_.back().model,slots_.back().texture,slots_.back().cockpit);
             if(mirrors.size()>384)throw std::runtime_error("stock side mirrors exceed reserved range");
             slots_.back().cockpitMirrorCount=uint32_t(mirrors.size());
             FitMirrorSightlines(slots_.back().cockpit,mirrors);
             renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase+(slot+1)*SceneRenderer::kCockpitBodyVertexStride-384,mirrors);
+            slots_.back().pristineCockpitMirrors = mirrors;
         }
         renderer_.UploadVram(kOwnRowsBase, 512, ownRows_.data());
         if (wheelRanges[3][0] + wheelRanges[3][1] <= bodyCount && wheelRanges[0][1] != 0) {
@@ -925,7 +930,83 @@ public:
         }
         std::printf("native scene: car %s -> slot %u (%u body + %u shadow vertices)\n", key.c_str(), slot, bodyCount, uint32_t(vertices.size()) - bodyCount);
         if (gt4Enabled_ || gt4Cars_[slot].required) LoadGt4(int(slot));
+        // GT2_DEBUG_DAMAGE=1: one seeded dent (front-left flank, pushed inward) for manual
+        // inspection of every damaged buffer; without the env var the car stays pristine.
+        if (std::getenv("GT2_DEBUG_DAMAGE")) {
+            gt2::VisualDamage seeded;
+            seeded.Add({{-0.75f, 0.45f, -1.5f}, {1, 0, 0}, 0.02f});
+            SetCarDamage(int(slot), seeded);
+        }
         return int(slot);
+    }
+
+    // Presentation damage of one car slot: every uploaded buffer that draws the body (the car
+    // range, the cockpit shell, the side-mirror glass and the GT4 model-set buffers) is rebuilt
+    // from its pristine copy through the shared displacement and re-uploaded, so all draw passes
+    // (main, reflection, cockpit, mirror and the GT4 native passes) show the same dented surface.
+    // Wheel vertices never move (they draw in their own frames); an empty list restores the
+    // pristine buffers byte for byte.
+    void SetCarDamage(int slot, const gt2::VisualDamage& damage) {
+        if (slot < 0 || size_t(slot) >= slots_.size()) return;
+        Slot& s = slots_[size_t(slot)];
+        // External glTF bodies (mods) are not deformed: the spec's non-goal. Returning before the
+        // list is stored keeps the displacement below and the reflection pass an identity.
+        if (s.external) return;
+        // The drivers call this every rendered frame with the same list; the uploaded buffers are a
+        // function of the list, so an unchanged one needs no rebuild.
+        const auto same = [](std::span<const gt2::Dent> a, std::span<const gt2::Dent> b) {
+            if (a.size() != b.size()) return false;
+            for (size_t i = 0; i < a.size(); ++i)
+                if (a[i].point != b[i].point || a[i].normal != b[i].normal || a[i].depth != b[i].depth) return false;
+            return true;
+        };
+        if (same(s.damage.Dents(), damage.Dents())) return;
+        s.damage = damage;
+        if (!s.pristineBody.empty()) {
+            std::vector<SceneVertex> body = s.pristineBody;
+            s.damage.DisplaceCarMesh(body, body.size(), &s.wheelRanges);
+            renderer_.SetVertices(kCarVertexBase + uint32_t(slot) * kCarVertexStride, body);
+        }
+        if (!s.pristineCockpitBody.empty()) {
+            // The seated view's shell (BuildCockpitBody has no generated wheels); its reflection
+            // pass (UpdateCarReflection with cockpit = true) rebuilds from the same list per frame.
+            std::vector<SceneVertex> body = s.pristineCockpitBody;
+            s.damage.DisplaceCarMesh(body, body.size(), nullptr);
+            renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase + uint32_t(slot) * SceneRenderer::kCockpitBodyVertexStride, body);
+        }
+        if (!s.pristineCockpitMirrors.empty()) {
+            std::vector<SceneVertex> glass = s.pristineCockpitMirrors;
+            s.damage.DisplaceCarMesh(glass, glass.size(), nullptr);
+            renderer_.SetVertices(SceneRenderer::kCockpitBodyVertexBase + (uint32_t(slot) + 1) * SceneRenderer::kCockpitBodyVertexStride - 384, glass);
+        }
+        if (UsesGt4(slot)) {
+            auto& car = gt4Cars_[size_t(slot)];
+            if (!car.pristineVertices.empty()) {
+                std::vector<SceneVertex> body = car.pristineVertices;
+                std::vector<NativeModelVertex> attributes = car.pristineNativeVertices;
+                // Wheel-mounted attachments and authored controls move with their own matrices:
+                // never displaced, and their stored normals stay pristine.
+                const auto fixed = [&car](uint32_t at) {
+                    for (const auto& range : car.attachments)
+                        if (at >= range.first && at - range.first < range.count) return true;
+                    for (const auto& range : car.authoredRanges)
+                        if (range.control >= 0 && at >= range.first && at - range.first < range.count) return true;
+                    return false;
+                };
+                for (size_t i = 0; i < body.size(); ++i)
+                    if (!fixed(uint32_t(i))) s.damage.Displace(body[i].pos);
+                if (!s.damage.Empty()) {
+                    // Only the displaced vertices' normals recompute — the rest keep their authored
+                    // values bit-identically even while the car is dented — each in its own encoding:
+                    // the parallel native attribute, or the colour-encoded sheen normal of the
+                    // non-native reflection copies. The weld walks the whole model-set mesh.
+                    gt2::RecomputeSmoothNormals(body, car.pristineVertices, attributes);
+                }
+                renderer_.SetVertices(SceneRenderer::kModelSetVertexBase + uint32_t(slot) * SceneRenderer::kModelSetVertexStride, body);
+                if (!attributes.empty())
+                    renderer_.SetNativeModelVertices(uint32_t(slot) * SceneRenderer::kModelSetVertexStride, attributes);
+            }
+        }
     }
 
     // Fitted wheels on a loaded car slot, as 0x800678E8 loads a carwheel/ TIM (game/menu/menu_car.h MenuWheelTexture):
@@ -1195,6 +1276,8 @@ public:
 
         std::vector<SceneVertex> vertices;
         std::vector<float> reflect; // reflection-pass corners: x, y, z (metres), nx, ny, nz
+        // The generated wheels' vertex sub-ranges: SetCarDamage never displaces them.
+        std::array<std::array<uint32_t, 2>, 4> wheelRanges{};
         for (const GltfPrimitive& p : mesh.primitives) {
             const GltfMaterial* mat = p.material >= 0 && size_t(p.material) < mesh.materials.size() ? &mesh.materials[size_t(p.material)] : nullptr;
             const uint32_t base = uploadImage(mat ? mat->baseColorImage : -1);
@@ -1244,6 +1327,7 @@ public:
                 float centre[3] = {left ? -std::fabs(c[0]) : std::fabs(c[0]), c[1], c[2]};
                 std::vector<CarMeshVertex> wheel;
                 BuildWheelMesh(wheel, centre, left ? -1.0f : 1.0f, car.wheelRadius[front ? 0 : 1], car.wheelWidth[front ? 0 : 1]);
+                const uint32_t wheelFirst = uint32_t(vertices.size());
                 for (const CarMeshVertex& v : wheel) {
                     SceneVertex o{};
                     std::copy(v.pos, v.pos + 3, o.pos);
@@ -1252,6 +1336,7 @@ public:
                     if (v.cullBack) o.flags |= kCullBack; // the wheel strips' two coloured faces (car_mesh.h)
                     vertices.push_back(o);
                 }
+                wheelRanges[size_t(i)] = {wheelFirst, uint32_t(vertices.size()) - wheelFirst};
             }
         }
         // The slot ranges this car needs (body + shadow), placeholders for the extra ones.
@@ -1287,6 +1372,9 @@ public:
         renderer_.SetVertices(kCarVertexBase + slot * kCarVertexStride, vertices);
         slots_.push_back({id, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, CarTexture{}, CarModel{}, std::move(reflect), std::min(strides, kCarSlots - slot)});
         slots_.back().shadowHeight = car.wheelFront[1] - car.wheelRadius[0] + 0.04f;
+        // External glTF bodies are never deformed (SetCarDamage) and draw in the body frame, so no
+        // pristine copy or wheel sub-ranges are captured for the damage path.
+        slots_.back().external = true;
         for (uint32_t extra = 1; extra < strides && slots_.size() < kCarSlots; extra++) slots_.push_back({std::string(), 0, 0, 0, CarTexture{}, CarModel{}});
         std::printf("native scene: external car %s -> slot %u (%u body + %u shadow vertices, %zu triangles, %zu image(s), %u vertex range(s))\n", id.c_str(), slot,
                     bodyCount, uint32_t(vertices.size()) - bodyCount, mesh.TriangleCount(), mesh.images.size(), strides);
@@ -1352,6 +1440,8 @@ public:
                 o.pos[0] = v.x * mu;
                 o.pos[1] = v.y * mu;
                 o.pos[2] = v.z * mu;
+                // The reflection must use the same displaced surface as the body pass.
+                s.damage.Displace(o.pos);
                 for (float& ch : o.color) ch = colour / 255.0f;
                 SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(vv & 0xFF));
                 o.page += rowBase << 16; o.clut += rowBase << 16;
@@ -1834,25 +1924,41 @@ public:
     }
 
     // Tyre smoke of this frame (particles.h, the original's 0x8002EB60): the pool's sprites in world space as one
-    // semi-transparent range: its opaque texels (none in the smoke sprite's CLUT) with the opaque items, the STP
-    // texels additively (tpage 0x29: mode 1) with the blended ones. `eye` / `right` / `up` / `forward` = the camera.
-    void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const float* vp, const float eye[3],
-                          const float right[3], const float up[3], const float forward[3], float projectionDistance) {
+    // semi-transparent range, additive (tpage 0x29: mode 1) like the original; the retail palettes have no opaque
+    // texels. The impact debris share the vertex range: a second item, untextured and opaque, after the smoke's
+    // vertices.
+    void AppendSmokeItems(std::vector<DrawItem>& opaque, std::vector<DrawItem>& blended, const SmokePool& pool, const ImpactDebris* debris, const float* vp,
+                          const float eye[3], const float right[3], const float up[3], const float forward[3], float projectionDistance) {
         std::vector<SceneVertex> vertices;
         pool.AppendBillboards(vertices, eye, right, up, forward, projectionDistance);
+        const size_t smokeVertices = vertices.size();
+        if (debris) debris->AppendTriangles(vertices, eye, right, up, forward);
         if (vertices.empty()) return;
         if (vertices.size() > kSmokeVertexLimit) vertices.resize(kSmokeVertexLimit);
+        const size_t smokeEnd = std::min(smokeVertices, vertices.size());
+        const size_t debrisEnd = smokeEnd + (vertices.size() - smokeEnd) / 3 * 3; // whole triangles only
+        vertices.resize(debrisEnd);
         renderer_.SetVertices(smokeBase_, vertices);
-        DrawItem item;
-        item.firstVertex = smokeBase_;
-        item.vertexCount = uint32_t(vertices.size());
-        std::copy(vp, vp + 16, item.mvp);
-        item.stpPass = 1;
-        if (SmokeOpaquePassRequired(vertices, smokeOpaque_)) opaque.push_back(item);
-        item.stpPass = 2;
-        item.blend = 1;
-        item.softParticle = true;
-        blended.push_back(item);
+        if (smokeEnd) {
+            DrawItem item;
+            item.firstVertex = smokeBase_;
+            item.vertexCount = uint32_t(smokeEnd);
+            std::copy(vp, vp + 16, item.mvp);
+            item.stpPass = 1;
+            if (SmokeOpaquePassRequired(std::span<const SceneVertex>(vertices.data(), smokeEnd), smokeOpaque_)) opaque.push_back(item);
+            item.stpPass = 2;
+            item.blend = 1;
+            item.softParticle = true;
+            blended.push_back(item);
+        }
+        if (debrisEnd > smokeEnd) {
+            DrawItem item;
+            item.firstVertex = smokeBase_ + uint32_t(smokeEnd);
+            item.vertexCount = uint32_t(debrisEnd - smokeEnd);
+            std::copy(vp, vp + 16, item.mvp);
+            item.blend = kBlendOpaque; // opaque pipeline: depth tested and written
+            opaque.push_back(item);
+        }
     }
 
     // The parsed .cdo of a slot (empty for an external mesh): its wheel entries place the smoke (particles.h).
@@ -2035,6 +2141,13 @@ private:
         double removedArea = 0;
         double upperFrameCutArea = 0;
         uint32_t totalVertices = 0;
+        // Pristine copies of the model-set buffers built at load (the merged positions and their
+        // parallel native attributes, i.e. nativeVertices with the nativeMirrors / nativeReflections
+        // / nativeCabinReflections / nativeSurfaceReflections / nativeCabinSurfaceReflections lists),
+        // for SetCarDamage to rebuild through the shared displacement. The attributes stay empty
+        // when the load uploaded none (authored cars).
+        std::vector<SceneVertex> pristineVertices;
+        std::vector<NativeModelVertex> pristineNativeVertices;
         std::array<float,4> wheelShift{};
         std::array<float,4> wheelYShift{},wheelScale{1,1,1,1};
         std::array<float,4> wheelZShift{},wheelWidthScale{1,1,1,1};
@@ -2142,6 +2255,7 @@ private:
         // receive per-draw matrices; no cuts, refitting, generated liners or seats.
         for(const auto& upload:uploads)renderer_.UploadExternalTexture(upload.base,uint32_t(upload.texels.size()),upload.texels.data());
         renderer_.SetVertices(SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride,geometry.vertices);
+        state.pristineVertices = geometry.vertices;
         gt4TexelsUsed_=cursor;gt4Images_=std::move(cache);
         state.count=state.cockpitCount=state.totalVertices=uint32_t(geometry.vertices.size());
         state.opaqueCount=state.cockpitOpaqueCount=geometry.opaqueCount;
@@ -3804,6 +3918,8 @@ private:
             renderer_.SetVertices(SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride,vertices);
             if(nativeVertices.size()!=vertices.size())throw std::runtime_error("native model attribute alignment");
             renderer_.SetNativeModelVertices(uint32_t(slot)*SceneRenderer::kModelSetVertexStride,nativeVertices,&vertices);
+            state.pristineVertices = vertices;
+            state.pristineNativeVertices = nativeVertices;
             if(car.nativeMaterials.size()>SceneRenderer::kNativeMaterialsPerSlot)throw std::runtime_error("native material budget");
             renderer_.SetNativeModelMaterials(uint32_t(slot)*SceneRenderer::kNativeMaterialsPerSlot,NativeMaterials(car.nativeMaterials));
             gt4TexelsUsed_=cursor;gt4Images_=std::move(imageCache);
@@ -4261,6 +4377,14 @@ private:
         uint32_t cockpitReflectionCount = 0;
         std::vector<size_t> cockpitExterior;
         std::vector<gt2::CarDecalOutset> decalOutsets; // Covered-livery depth requests shared by body and reflections.
+        // Visual damage: the applied dent list plus pristine copies of every uploaded buffer that
+        // draws the body (UseCar's car range including its generated wheels, the cockpit shell and
+        // the side-mirror glass), rebuilt through VisualDamage::DisplaceCarMesh on SetCarDamage.
+        gt2::VisualDamage damage;
+        std::vector<SceneVertex> pristineBody;
+        std::vector<SceneVertex> pristineCockpitBody;
+        std::vector<SceneVertex> pristineCockpitMirrors;
+        bool external = false; // an external glTF body: never deformed (UseExternalCar)
     };
 
     // The reflection pass of an external mesh (UseExternalCar with reflective triangles): the original's rule of
@@ -4284,6 +4408,9 @@ private:
             const int32_t v = 64 + ((r512[1][0] * n[0] + r512[1][1] * n[1] + r512[1][2] * n[2]) >> 12);
             SceneVertex o{};
             std::copy(c, c + 3, o.pos);
+            // The reflection must use the same displaced surface as the body pass; external glTF
+            // bodies are never displaced.
+            if (!s.external) s.damage.Displace(o.pos);
             for (float& ch : o.color) ch = colour / 255.0f;
             SetTexture(o, tpage, clut, uint8_t(u & 0xFF), uint8_t(v & 0xFF));
             o.page += rowBase << 16; o.clut += rowBase << 16;

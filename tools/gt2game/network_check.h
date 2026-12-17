@@ -2,6 +2,7 @@
 #include "race_common.h"
 namespace gt2game {
 int NetworkRaceCheck(const RaceData& data, size_t carCount);
+int OnlineDamageFeedCheck(const RaceData& data);
 int NetworkStateCheck(const RaceData& data, size_t carCount, const std::string& input = {}, const std::string& output = {});
 int NetworkPeerCheck(const RaceData& data, size_t carCount, bool listen, const std::string& address, uint16_t port);
 int NetworkRoomCheck(const RaceData& data);

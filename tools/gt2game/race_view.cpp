@@ -38,6 +38,7 @@
 #include "game/career/events.h"
 #include "game/menu/menu_car.h"
 #include "game/pc_features.h"
+#include "game/sim/impact_events.h"
 #include "game/shell/title_draw.h"
 #include "game/shell/title_options.h"
 #include "gt2view/machine_test_views.h"
@@ -107,16 +108,22 @@ private:
     int timer_ = 0;
 };
 
-// The tyre smoke inputs of one car as 0x800133F0 reads them (gt2view/particles.h SmokePool::CarInput): the physics
-// render matrix (car + 0x81C / + 0x830), the wheel records (x = -/+ half track of the axle, y = ride reference -
-// travel, z = the .cdo wheel entry's third s16 given in `wheelZ`) and the wheels' skid levels (wheel + 0x1C).
-SmokePool::CarInput SmokeInput(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+// The car's render matrix (car + 0x81C / + 0x830), shared by the wheel spawns and the impact-point spawns.
+SmokePool::CarInput SmokePose(const sim::RaceSim& race, size_t car) {
     SmokePool::CarInput in;
     const sim::CarPose pose = race.Pose(car);
     for (size_t i = 0; i < 3; i++) {
         for (size_t j = 0; j < 3; j++) in.rotation[i][j] = pose.rotation[i][j];
         in.translation[i] = pose.worldPosition[i];
     }
+    return in;
+}
+
+// The tyre smoke inputs of one car as 0x800133F0 reads them (gt2view/particles.h SmokePool::CarInput): the physics
+// render matrix (car + 0x81C / + 0x830), the wheel records (x = -/+ half track of the axle, y = ride reference -
+// travel, z = the .cdo wheel entry's third s16 given in `wheelZ`) and the wheels' skid levels (wheel + 0x1C).
+SmokePool::CarInput SmokeInput(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+    SmokePool::CarInput in = SmokePose(race, car);
     const std::array<sim::WheelVisual, 4> wheels = race.Wheels(car);
     const sim::CarBody& body = race.CarAt(car).body;
     for (size_t w = 0; w < 4; w++) {
@@ -312,6 +319,15 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     ShellLog shellLog;
     shellLog.license = raceOptions.license;
     if (!online) shellLog.Attach(race);
+    // Visual damage (gt2view/visual_damage.h): offline races feed the impacts of every step directly and
+    // clear the repaired car through ShellLog's repaired hook; online races consume the session's
+    // confirmed events (EventKind::Impact / Repair) below and clear everything on an authority restore.
+    // The PC menu's Race settings page persists the preference (pc_features.h visualDamage); a race reads it once.
+    const bool visualDamageEnabled = pc::visualDamage;
+    std::vector<gt2::VisualDamage> damage(race.CarCount());
+    std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
+    std::vector<int> ghostSlots(race.CarCount(), -1); // the alias slot the ghost look last used (-1 = none)
+    if (visualDamageEnabled && !online) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
@@ -409,6 +425,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // wheel records' z comes from each car's .cdo (a mod mesh: its wheel centres).
     bool particles = config.particles;
     SmokePool smoke;
+    ImpactDebris debris;
     std::vector<std::array<int16_t, 4>> smokeWheelZ(race.CarCount(), std::array<int16_t, 4>{});
     if (particles) {
         try {
@@ -637,6 +654,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         shellLog.Attach(race);
         raceMusic = initRaceMusic(&race.Shell().State());
         smoke.Reset();
+        debris.Reset();
         standingsPrinted = false;
         steps = 0;
         wheelShiftHint.Reset();
@@ -974,6 +992,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         }
         if (online) {
             const auto before = online->Status().nextTick;
+            const unsigned restores = online->Restores();
             online->Poll();
             if (online->Status().phase == net::RoomPhase::Failed || online->Status().phase == net::RoomPhase::Closed) { result.exit = RaceExit::kQuit; break; }
             if (!online->Active()) window.Input().StopFeedback();
@@ -982,10 +1001,43 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 ride.Reset();
                 raceCamera.Update(race, {});
             }
+            // A restored (or freshly joined) authority starts pristine: the cleared lists are pushed once
+            // by damagePushed at the end of the frame. Events confirmed after the restore still land below.
+            if (visualDamageEnabled && online->Restores() != restores)
+                for (auto& list : damage) list.Clear();
+            int smokePuffs = 0; // presentation budget: a pile-up must not drain the tyre smoke's pool
             for (const auto& event : online->TakeEvents()) {
                 if (event.kind == net::EventKind::Sound && uint32_t(event.a) == 0x800189C4u) {
                     if (raceAudio) raceAudio->StartLight(event.b);
                     if (event.b) { raceMusic.request = raceMusic.raceTrack; raceMusic.loop = 1; }
+                    continue;
+                }
+                if (!visualDamageEnabled || size_t(event.car) >= damage.size()) continue;
+                if (event.kind == net::EventKind::Impact) {
+                    if (event.e <= 0) continue; // quantized below the dent threshold: no visible effect
+                    // Packed by RaceSession::Step: millimetres and thousandths; the normal is int8 x 127.
+                    gt2::Dent dent;
+                    dent.point = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
+                    std::array<float, 3> normal{
+                        int8_t(uint8_t(uint32_t(event.d) >> 16)) / 127.0f,
+                        int8_t(uint8_t(uint32_t(event.d) >> 8)) / 127.0f,
+                        int8_t(uint8_t(event.d)) / 127.0f};
+                    const float length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+                    if (length > 0) for (float& component : normal) component /= length;
+                    dent.normal = normal;
+                    dent.depth = event.e * 0.001f * gt2::VisualDamage::kDentDepthCap;
+                    damage[size_t(event.car)].Add(dent);
+                    if (smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
+                        const float point[3] = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
+                        const SmokePool::CarInput pose = SmokePose(race, size_t(event.car));
+                        if (particles) smoke.SpawnAt(pose, point, kTyreSmokeKind, gt2::ImpactSmokeIntensity(event.e * 0.001f));
+                        float world[3];
+                        SmokePool::WorldPoint(pose, point, world);
+                        debris.Spawn(world, event.e * 0.001f);
+                        smokePuffs++;
+                    }
+                } else if (event.kind == net::EventKind::Repair) {
+                    damage[size_t(event.car)].Clear();
                 }
             }
         }
@@ -1550,7 +1602,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 previous.wheels.resize(race.CarCount());
                 for (size_t i = 0; i < race.CarCount(); i++) previous.wheels[i] = wheelState(i);
             }
-            if (particles) smoke.Update(); // 0x80016978 from BeginFrame, before the physics of the frame
+            if (particles) { smoke.Update(); debris.Update(); } // 0x80016978 from BeginFrame, before the physics of the frame
             const uint32_t buttons[2] = {enterPressedForShell, enterPressedForShell};
             if (online) {
                 if(std::getenv("GT2_EMOTE_INPUT_AUDIT")) {
@@ -1567,6 +1619,23 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     nativeRaceUsed |= race.HasExternalDynamics();
                 }
                 race.Step(pads.data(), buttons);
+                // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local
+                // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
+                if (visualDamageEnabled)
+                    for (size_t i = 0; i < damage.size(); i++) {
+                        bool smoked = false;
+                        SmokePool::CarInput pose;
+                        for (const auto& e : sim::ImpactEventsOf(race.CarAt(i).body, race.Contact(), int(i))) {
+                            damage[i].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
+                            if (smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                            pose = SmokePose(race, i);
+                            smoked = true;
+                            if (particles) smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                            float world[3];
+                            SmokePool::WorldPoint(pose, e.point.data(), world);
+                            debris.Spawn(world, e.strength);
+                        }
+                    }
             }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(localCar), race.CarAt(localCar).body.gear, !replaying && phase == Phase::kRacing);
             {
@@ -1746,6 +1815,20 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         const bool profilePhases=std::getenv("GT2_PROFILE_BUILD")!=nullptr;
         auto phaseTime=Clock::now();
         auto markPhase=[&](const char* name){if(profilePhases){const auto now=Clock::now();std::printf("build phase %s %.3f ms\n",name,std::chrono::duration<double,std::milli>(now-phaseTime).count());phaseTime=now;}};
+        // Every car's slot carries its dents (the ghost's own "ghost:" slot follows in the car loop). A pristine car whose
+        // list was never applied keeps its slot untouched, so GT2_DEBUG_DAMAGE's seeded dent shows until a real impact.
+        if (visualDamageEnabled)
+            for (size_t i = 0; i < damage.size() && i < data.carIds.size(); i++) {
+                if (damage[i].Empty() && !damagePushed[i]) continue;
+                const int slot = i == localCar ? carSlot : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
+                if (slot >= 0) {
+                    assets.SetCarDamage(slot, damage[i]);
+                    // The ghost look's alias slot is only updated while that look is drawn; a repair
+                    // on a frame without it must clear the alias too, or damagePushed blocks later
+                    // clears and the stale dents show when the ghost look returns.
+                    if (damage[i].Empty() && ghostSlots[i] >= 0) assets.SetCarDamage(ghostSlots[i], damage[i]);
+                }
+            }
         // In VR the frame is built for the eye image, not for the desktop window (they are both 4:3 in the checks).
         const float aspect = stereoActive ? window.StereoAspect() : renderer.AspectRatio();
         const float hudAspect = stereoActive ? 4.0f / 3.0f : aspect;
@@ -2084,6 +2167,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             const int slot = ghostLook ? assets.UseCar(data.carIds[i], "ghost:" + data.carIds[i]) : assets.UseCar(data.carIds[i], "race:"+std::to_string(i)+":"+data.carIds[i]);
             if (slot < 0) continue;
+            if (ghostLook) ghostSlots[i] = slot;
+            if (visualDamageEnabled && (!damage[i].Empty() || damagePushed[i])) assets.SetCarDamage(slot, damage[i]);
             float otherModel[16], otherMvp[16];
             carModel(i, otherModel, slot);
             Multiply(vp, otherModel, otherMvp);
@@ -2114,10 +2199,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 Multiply(vp,billboard,clip);panels->WorldLabel(name,i,clip,items,emote);
             }
         }
-        if (particles) { // tyre smoke: camera-facing sprites of the pool (0x8002EB60), additive
+        { // tyre smoke: camera-facing sprites of the pool (0x8002EB60), additive; dark shards opaque (also with the smoke setting off)
             const float smokeEye[3] = {eye.x, eye.y, eye.z}, smokeRight[3] = {cs.x, cs.y, cs.z}, smokeUp[3] = {cu.x, cu.y, cu.z}, smokeForward[3] = {cf.x, cf.y, cf.z};
-            if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
-            else assets.AppendSmokeItems(items, blended, smoke, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
+            if (particles && interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
+            else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
         }
         const auto controlsFirst=items.size();
         if (stereoActive && !replaying && (inCockpit || race.HoldFrames()==0))
@@ -2400,6 +2485,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             } else online->DrawPanel(*panels,window);
             AppendNetworkPanel(*panels,window,hudAspect,items);
         }
+        if (visualDamageEnabled) // after every slot's call of this frame: a cleared list is pushed exactly once (the repair)
+            for (size_t i = 0; i < damagePushed.size(); i++) damagePushed[i] = !damage[i].Empty();
         markPhase("hud-panels");
         if(profilePhases)std::printf("build fit %.3f shadow %.3f ms\n",contactMs,shadowMs);
         }; // buildFrame

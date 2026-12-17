@@ -451,6 +451,14 @@ void ShellLog::Attach(sim::RaceSim& raceSim) {
         if (log.quiet) return;
         std::printf("licence: car %d %s\n", car, log.license ? LicenseVerdict(*log.license, result, time).c_str() : std::to_string(result).c_str());
     };
+    h.repaired = [](void* user, int car) {
+        ShellLog& log = *static_cast<ShellLog*>(user);
+        if (!log.visualDamage || car < 0 || size_t(car) >= log.visualDamage->size()) return;
+        gt2::VisualDamage& damage = (*log.visualDamage)[size_t(car)];
+        if (damage.Empty()) return;
+        damage.Clear();
+        if (!log.quiet) std::printf("repair: car %d dents cleared\n", car);
+    };
     h.sound = [](void* user, uint32_t routine, int32_t argument) {
         ShellLog& log = *static_cast<ShellLog*>(user);
         if (log.audio && routine == 0x800189C4u) log.audio->StartLight(argument);

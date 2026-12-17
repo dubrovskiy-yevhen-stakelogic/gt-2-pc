@@ -26,6 +26,8 @@
 #include "game/camera/game_camera.h"
 #include "game/career/career_state.h"
 #include "game/menu/menu_car.h"
+#include "game/pc_features.h"
+#include "game/sim/impact_events.h"
 #include "game/shell/title_options.h"
 #include "game_window.h"
 #include "gt2export/car_mesh.h"
@@ -58,14 +60,20 @@ namespace {
 constexpr float kViewRect[2][4] = {{0.0f, 0.0f, 1.0f, 0.5f}, {0.0f, 0.5f, 1.0f, 1.0f}};
 constexpr float kFullRect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 
-// The tyre smoke inputs of one car (race_view.cpp SmokeInput: 0x800133F0's reads).
-SmokePool::CarInput SmokeInputOf(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+// The car's render matrix (car + 0x81C / + 0x830), shared by the wheel spawns and the impact-point spawns.
+SmokePool::CarInput SmokePoseOf(const sim::RaceSim& race, size_t car) {
     SmokePool::CarInput in;
     const sim::CarPose pose = race.Pose(car);
     for (size_t i = 0; i < 3; i++) {
         for (size_t j = 0; j < 3; j++) in.rotation[i][j] = pose.rotation[i][j];
         in.translation[i] = pose.worldPosition[i];
     }
+    return in;
+}
+
+// The tyre smoke inputs of one car (race_view.cpp SmokeInput: 0x800133F0's reads).
+SmokePool::CarInput SmokeInputOf(const sim::RaceSim& race, size_t car, const std::array<int16_t, 4>& wheelZ) {
+    SmokePool::CarInput in = SmokePoseOf(race, car);
     const std::array<sim::WheelVisual, 4> wheels = race.Wheels(car);
     const sim::CarBody& body = race.CarAt(car).body;
     for (size_t w = 0; w < 4; w++) {
@@ -372,6 +380,13 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
     race.SetPadSource(&SplitPads::Source, &splitPads);
     ShellLog shellLog;
     shellLog.Attach(race);
+    // Visual damage (gt2view/visual_damage.h): every step's impacts dent the cars, the pit repair clears the repaired
+    // car's list (ShellLog::Attach's repaired hook). Both players' views show the same dents of each car; split-screen
+    // races are offline and read the Race settings preference once.
+    const bool visualDamageEnabled = pc::visualDamage;
+    std::vector<gt2::VisualDamage> damage(carCount);
+    std::vector<bool> damagePushed(carCount, false); // the car's dents were on its slots at the last frame
+    if (visualDamageEnabled) shellLog.visualDamage = &damage;
     std::printf("2 player %s: %s, %u lap(s), hold %u fields, cars %s / %s\n", replaying ? "replay" : "race", trackName.c_str(), raceOptions.laps, race.HoldFrames(),
                 data.carIds[0].c_str(), data.carIds[1].c_str());
     if (replaying)
@@ -456,6 +471,7 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
         for (size_t w = 0; w < 4; w++) wheelZ[car][w] = assets.SlotModel(slots[0][car]).wheels[w].x;
     bool particles = config.particles;
     SmokePool smoke;
+    ImpactDebris debris;
     if (particles) {
         try {
             smoke.LoadFadeScale(LoadOverlayImage(disc, kRaceOverlayIndex));
@@ -709,9 +725,26 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 previous.smoke = smoke;
                 previous.clock = race.RaceClock();
             }
-            if (particles) smoke.Update();
+            if (particles) { smoke.Update(); debris.Update(); }
             const uint32_t buttons[2] = {enterForShell, enterForShell};
             race.Step(pads.data(), buttons);
+            // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h's car-local
+            // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
+            if (visualDamageEnabled)
+                for (size_t car = 0; car < carCount; car++) {
+                    bool smoked = false;
+                    SmokePool::CarInput pose;
+                    for (const auto& e : sim::ImpactEventsOf(race.CarAt(car).body, race.Contact(), int(car))) {
+                        damage[car].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
+                        if (smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                        pose = SmokePoseOf(race, car);
+                        smoked = true;
+                        if (particles) smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
+                        float world[3];
+                        SmokePool::WorldPoint(pose, e.point.data(), world);
+                        debris.Spawn(world, e.strength);
+                    }
+                }
             wheelShiftHint.Tick(race.WheelDirectionBlocked(0), race.CarAt(0).body.gear, !replaying);
             {
                 const auto& b = race.CarAt(0).body;
@@ -781,6 +814,14 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
         size_t sceneCount = 0;
         auto buildFrame = [&](double alpha) {
             items.clear();
+            // Every car's dents reach both views' slots before the draw: a car repaired on a frame where one view hides it
+            // (the driver camera) or culls it (draw distance) still gets the empty list - the repair's only push - so no
+            // slot keeps stale dents. The slots exist for both views (ReserveSecondView) whether or not they are drawn.
+            if (visualDamageEnabled)
+                for (size_t car = 0; car < carCount; car++) {
+                    if (damage[car].Empty() && !damagePushed[car]) continue;
+                    for (int view = 0; view < 2; view++) assets.SetCarDamage(slots[size_t(view)][car], damage[car]);
+                }
             const bool interp = alpha >= 0 && previous.valid;
             const float at = float(std::clamp(alpha, 0.0, 1.0));
             auto appendView = [&](int view, const float* rect) {
@@ -861,10 +902,10 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                     const uint32_t brakeLit = race.CarAt(car).body.brake > 0 ? 1u : 0u; // both players' brake pedals, CLUT 14 -> 15
                     assets.AppendCarItems(items, slot, mvp, car < data.paints.size() ? data.paints[car] : 0u, brakeLit, true, &wheelModels, shadowMvp);
                 }
-                if (particles) {
+                { // tyre smoke and dark shards (the debris is drawn even with the smoke setting off)
                     const float right[3] = {p.right[0], p.right[1], p.right[2]}, up[3] = {p.up[0], p.up[1], p.up[2]}, fwd[3] = {p.forward[0], p.forward[1], p.forward[2]};
-                    if (interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), vp, p.eye, right, up, fwd, p.H);
-                    else assets.AppendSmokeItems(items, blended, smoke, vp, p.eye, right, up, fwd, p.H);
+                    if (particles && interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, p.eye, right, up, fwd, p.H);
+                    else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, p.eye, right, up, fwd, p.H);
                 }
                 items.insert(items.end(), blended.begin(), blended.end());
                 for (size_t k = first; k < items.size(); k++) std::copy(rect, rect + 4, items[k].scissor);
@@ -916,6 +957,8 @@ SplitRaceResult RunSplitRace(GameWindow& window, Panels* panels, const DiscImage
                 }
                 panels->Append(renderer.AspectRatio(), items);
             }
+            if (visualDamageEnabled) // after the frame's calls: a cleared list is pushed once (the repair), then forgotten
+                for (size_t car = 0; car < carCount; car++) damagePushed[car] = !damage[car].Empty();
         };
         if (panels) panels->SoundFrame(); // the panels' sound tick: once per field
         auto alphaAt = [&](Clock::time_point t) { return std::clamp(std::chrono::duration<double>(t - stepAnchor).count() / stepSeconds, 0.0, 1.0); };

@@ -112,6 +112,98 @@ void SmokePool::SpawnFromCar(const CarInput& car, int fieldsPerFrame) { // the w
     }
 }
 
+void SmokePool::ModelToWorld(const CarInput& car, const float localPoint[3], int32_t fixed[3]) {
+    // The wheel composition: a model point in metres becomes the wheel record's 1/4096 m units scaled by 16
+    // (16.16 m), then the same 12-bit matrix slice and translation.
+    const int64_t v[3] = {int64_t(std::llround(double(localPoint[0]) * 65536.0)), int64_t(std::llround(double(localPoint[1]) * 65536.0)),
+                          int64_t(std::llround(double(localPoint[2]) * 65536.0))};
+    for (int i = 0; i < 3; i++) {
+        const int64_t dot = int64_t(car.rotation[i][0]) * v[0] + int64_t(car.rotation[i][1]) * v[1] + int64_t(car.rotation[i][2]) * v[2];
+        fixed[i] = int32_t(uint32_t(FloorShift12(dot)) + uint32_t(car.translation[i]));
+    }
+}
+
+void SmokePool::SpawnAt(const CarInput& car, const float localPoint[3], int kind, int intensity, int fieldsPerFrame) {
+    SmokeParticle* r = Allocate(kind, fieldsPerFrame);
+    if (!r) return;
+    ModelToWorld(car, localPoint, r->position);
+    r->angle = uint16_t(uint32_t(r->position[0]) ^ uint32_t(r->position[1]) ^ uint32_t(r->position[2]));
+    r->size = 0;
+    r->intensity = int16_t(uint16_t(std::clamp(intensity, 0, 0xFF0)));
+}
+
+// ================================================================ impact debris
+
+void ImpactDebris::Reset() {
+    shards_.fill(Shard{});
+    next_ = 0;
+}
+
+void ImpactDebris::Spawn(const float point[3], float strength) {
+    uint32_t hash = 2166136261u; // FNV over the point's bits: one impact always throws the same shards
+    for (int i = 0; i < 3; i++) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &point[i], sizeof(bits));
+        hash = (hash ^ bits) * 16777619u;
+    }
+    uint32_t rng = hash | 1u;
+    auto random = [&rng] {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        return float(rng & 0xFFFFFFu) / 16777215.0f;
+    };
+    const float yaw = float(hash & 0xFFFFu) / 65536.0f * 6.2831853f;
+    const float t = std::clamp(strength, 0.0f, 1.0f); // a harder hit throws more and faster
+    const int count = kMinPerImpact + int(t * float(kMaxPerImpact - kMinPerImpact));
+    const float speed = 1.5f + t * 4.0f;
+    for (int i = 0; i < count; i++) {
+        Shard& s = shards_[size_t(next_)];
+        next_ = (next_ + 1) % kCapacity;
+        const float a = yaw + float(i) * 2.39996323f; // golden angle: an even spray at any count
+        s.position[0] = point[0];
+        s.position[1] = point[1];
+        s.position[2] = point[2];
+        const float spread = 0.35f + 0.65f * random();
+        s.velocity[0] = std::cos(a) * speed * spread;
+        s.velocity[2] = std::sin(a) * speed * spread;
+        s.velocity[1] = 2.0f + t * 3.5f + 1.2f * random(); // mostly upward, higher with strength
+        s.angle = a;
+        s.spin = (i % 2 ? 1.0f : -1.0f) * (0.08f + 0.12f * random());
+        s.size = 0.05f + 0.06f * random(); // 5..11 cm half length
+        s.life = 14.0f + 6.0f * random();  // 14..20 race frames
+    }
+}
+
+void ImpactDebris::Update() {
+    constexpr float kStep = 1.0f / 30.0f; // the race's frame (smoke.Update runs per step too)
+    for (Shard& s : shards_) {
+        if (s.life <= 0) continue;
+        s.life -= 1.0f;
+        if (s.life <= 0) continue;
+        s.velocity[1] -= 9.81f * kStep;
+        for (int i = 0; i < 3; i++) s.position[i] += s.velocity[i] * kStep;
+        s.angle += s.spin;
+    }
+}
+
+void ImpactDebris::AppendTriangles(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3]) const {
+    static constexpr float kCorner[3] = {0.0f, 2.0943951f, 4.1887902f}, kRadius[3] = {1.0f, 0.45f, 0.7f};
+    for (const Shard& s : shards_) {
+        if (s.life <= 0 || s.size <= 0) continue;
+        const float d[3] = {s.position[0] - eye[0], s.position[1] - eye[1], s.position[2] - eye[2]};
+        if (d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2] < 0.4f) continue; // behind the camera
+        const float scale = s.size * std::min(1.0f, s.life / 8.0f);
+        for (int k = 0; k < 3; k++) {
+            const float a = s.angle + kCorner[k], r = scale * kRadius[k];
+            SceneVertex o{};
+            for (int c = 0; c < 3; c++) o.pos[c] = s.position[c] + right[c] * (std::cos(a) * r) + up[c] * (std::sin(a) * r);
+            o.color[0] = o.color[1] = o.color[2] = 0.03f;
+            out.push_back(o); // flags 0 = untextured: the shader draws the vertex colour
+        }
+    }
+}
+
 // ================================================================ the original's projection
 
 std::string SmokePool::Primitive::ToString() const {
@@ -162,12 +254,12 @@ std::vector<SmokePool::Primitive> SmokePool::BuildPrimitives(const PsxView& view
         const int16_t cx = int16_t(std::clamp(sx, -0x400, 0x3FF)), cy = int16_t(std::clamp(sy, -0x400, 0x3FF));
         const int32_t a = (radius * gt2::sim::Sin(r.angle & 0xFFFu)) >> 12, b = (radius * gt2::sim::Cos(r.angle & 0xFFFu)) >> 12;
         Primitive p;
-        p.shade = uint8_t(int32_t(r.intensity) >> (r.kind == 0 ? 5 : 3));
+        p.shade = uint8_t(int32_t(r.intensity) >> SmokeShadeShift(r.kind));
         p.x[0] = int16_t(cx - b + a); p.y[0] = int16_t(cy - a - b);
         p.x[1] = int16_t(cx + b + a); p.y[1] = int16_t(cy + a - b);
         p.x[2] = int16_t(cx - b - a); p.y[2] = int16_t(cy - a + b);
         p.x[3] = int16_t(cx + b - a); p.y[3] = int16_t(cy + a + b);
-        const SpriteWords& s = kSprite[r.kind == 0 ? 0 : 1];
+        const SpriteWords& s = kSprite[SmokeSpriteOf(r.kind)];
         const uint32_t uv[4] = {s.uv0Clut & 0xFFFF, s.uv1Tpage & 0xFFFF, s.uv2, s.uv3};
         for (int k = 0; k < 4; k++) { p.u[k] = uint8_t(uv[k] & 0xFF); p.v[k] = uint8_t(uv[k] >> 8); }
         p.clut = uint16_t(s.uv0Clut >> 16);
@@ -181,10 +273,11 @@ std::vector<SmokePool::Primitive> SmokePool::BuildPrimitives(const PsxView& view
 // ================================================================ native sprites
 
 void SmokePool::AppendBillboards(std::vector<SceneVertex>& out, const float eye[3], const float right[3], const float up[3], const float forward[3],
-                                 float projectionDistance) const {
+                                 float projectionDistance, int kind) const {
     for (int16_t index = activeHead, guard = 0; index >= 0 && guard <= kCapacity; index = records[size_t(index)].next, guard++) {
         const SmokeParticle& r = records[size_t(index)];
         if (r.size == 0) continue;
+        if (kind >= 0 && r.kind != kind) continue;
         const float p[3] = {float(r.position[0] / 65536.0), float(r.position[1] / 65536.0), float(r.position[2] / 65536.0)};
         const float d[3] = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
         // The original's tests in its units (1/64 m): the camera offset must fit in 16 bits, the projection must
@@ -197,10 +290,10 @@ void SmokePool::AppendBillboards(std::vector<SceneVertex>& out, const float eye[
         const float s = float(gt2::sim::Sin(r.angle & 0xFFFu)) / 4096.0f * half, c = float(gt2::sim::Cos(r.angle & 0xFFFu)) / 4096.0f * half;
         // PS1 corners (screen y down) -> camera plane: v0 (a - b, -a - b), v1 (a + b, a - b), v2 (-a - b, b - a), v3 (b - a, a + b).
         const float k[4][2] = {{s - c, s + c}, {s + c, c - s}, {-s - c, s - c}, {c - s, -s - c}};
-        const SpriteWords& w = kSprite[r.kind == 0 ? 0 : 1];
+        const SpriteWords& w = kSprite[SmokeSpriteOf(r.kind)];
         const uint32_t uv[4] = {w.uv0Clut & 0xFFFF, w.uv1Tpage & 0xFFFF, w.uv2, w.uv3};
         const uint16_t clut = uint16_t(w.uv0Clut >> 16), tpage = uint16_t(w.uv1Tpage >> 16);
-        const float shade = float(uint8_t(int32_t(r.intensity) >> (r.kind == 0 ? 5 : 3))) / 255.0f;
+        const float shade = float(uint8_t(int32_t(r.intensity) >> SmokeShadeShift(r.kind))) / 255.0f;
         static constexpr int kSplit[6] = {0, 1, 2, 1, 2, 3}; // the GPU's two triangles of a quad
         for (int corner : kSplit) {
             SceneVertex o{};
