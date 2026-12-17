@@ -33,6 +33,7 @@ void SetupNetworkRace(sim::RaceSim& race, const Track& track, const sim::CourseE
     canonical.flag800A951C = 0;
     canonical.word801C98A0 &= 0xff00ffffu;
     canonical.catchUp = {};
+    canonical.cpuVariation = {};
     const int targetPercent=botDifficulty==0?80:botDifficulty==2?105:100;
     for(auto& tuning:canonical.classTuning) {
         tuning.cornerSpeedGain=int16_t(int32_t(tuning.cornerSpeedGain)*targetPercent/100);

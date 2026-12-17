@@ -500,7 +500,9 @@ void RaceSim::Setup(const Track& track, const CourseExtras& extras, const SimCon
     constants_ = constants;
     courseData_ = courseData;
     params_ = std::move(params);
+    ApplyCpuTyreGift(constants_.cpuVariation, params_);
     cars_.assign(slots.size(), Car{});
+    BuildCpuVariationField(constants_.cpuVariation, int(cars_.size()), cpuVariation_);
     curves_.assign(slots.size(), CarCurves{});
     input_.assign(slots.size(), InputTuning{});
     std::memset(&contact_, 0, sizeof(contact_));
@@ -896,10 +898,14 @@ void RaceSim::BindContext() {
 
 void RaceSim::AiInputHook(void* user, CarBody& body, int car, const AiDispatch& dispatch) {
     RaceSim& self = *static_cast<RaceSim*>(user);
+    // The GT4 host physics drives its own cars; CPU Variation shapes only the native GT2 AI.
+    const bool hostDriver = self.externalDynamics_ && self.externalDynamics_->UsesHostDriver(size_t(car));
+    const AiPersona* persona = nullptr;
+    if (!hostDriver && self.constants_.cpuVariation.enabled && size_t(car) < self.cpuVariation_.size()) persona = &self.cpuVariation_[size_t(car)];
     // The original's steering rate limit reads the scratchpad's word 0, which the physics core set to this
     // body's step time (body + 0x6FE) right before the input routine.
-    RunAiDriver(self.aiContext_, body, self.requests_[size_t(car)], dispatch, body.stepTime);
-    if (self.externalDynamics_ && self.externalDynamics_->UsesHostDriver(size_t(car))) {
+    RunAiDriver(self.aiContext_, body, self.requests_[size_t(car)], dispatch, body.stepTime, persona);
+    if (hostDriver) {
         self.externalDynamics_->HostDriverInput(size_t(car),body,self.requests_[size_t(car)]);
         auto& saved=self.externalBefore_[size_t(car)].body;
         saved.aiScriptThrottleOn=body.aiScriptThrottleOn;
@@ -1000,6 +1006,7 @@ void RaceSim::ConfigureNetworkDrivers(uint8_t humanMask) {
     setupIdentity_ = std::make_shared<const uint8_t>(uint8_t(0));
     networkDrivers_ = true;
     constants_.catchUp = {};
+    constants_.cpuVariation = {}; // lockstep must not depend on a per-peer PC option
     constants_.viewMode = 0;
     for (size_t i = 0; i < cars_.size(); ++i) {
         cars_[i].padSlot = 0;

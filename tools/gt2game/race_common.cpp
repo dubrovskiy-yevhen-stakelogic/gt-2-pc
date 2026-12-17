@@ -208,6 +208,11 @@ void LoadCourseData(const DiscImage& disc, const GtfsVolume& vol, const std::str
     data.constants = sim::LoadSimConstants(overlay, exe, settings, shell, dirt);
     if (injectedWear) sim::ScaleTyreWearThresholds(data.constants.wear, options.tyreWearScale);
     data.tyreWearScale = injectedWear && data.constants.wear.wearLimit != 0 ? options.tyreWearScale : 0;
+    // The "CPU Variation" seed: the course, the event settings and the mode (cpu_variation.h). Pure, so a replay that
+    // restores the settings block re-derives it and every peer of the same race derives the same field.
+    data.constants.cpuVariation.seed = sim::CpuVariationSeedFor(trackName, data.raceSettings, data.constants.gameMode);
+    data.cpuVariationEnabled = gt2::shell::CpuVariationForMode(data.constants.gameMode, gt2game::CpuVariationEnabled());
+    data.constants.cpuVariation.enabled = data.cpuVariationEnabled;
     { // 0x8003C12C -> 0x80041E4C: the AI catch-up tuning from the settings block (enabled in game modes 2 / 4 / 0xC)
         const std::array<uint8_t, kLicenseSettingsSize>* block = options.license ? &options.license->settings : options.eventSettings;
         const uint8_t mode = data.constants.gameMode;
@@ -692,6 +697,9 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
         data.catchUpEnabled = replay.GameMode() == 0 ? battleCatchUp : gt2::shell::AiCatchUpForMode(replay.GameMode(), replay.catchUpEnabled);
         data.constants.catchUp = sim::CatchUpFromSettings(eventSettings, data.catchUpEnabled);
     }
+    // A replay re-simulates with the recorded enable (whatever the live option is), gated by the mode as when live.
+    data.cpuVariationEnabled = gt2::shell::CpuVariationForMode(replay.GameMode(), replay.cpuVariationEnabled);
+    data.constants.cpuVariation.enabled = data.cpuVariationEnabled;
     const CarParamTables tables = licence ? licence->Tables() : arcadeData ? arcadeData->Tables() : CarParamTables::Load(vol);
     std::optional<CarParamTables> gtTables;
     const CarInfoDirectory carInfo = CarInfoDirectory::Load(vol);
@@ -738,6 +746,7 @@ ReplayFile BuildReplayFile(const GtfsVolume& vol, const RaceData& data, size_t c
     if (data.configs.size() < carCount) throw std::runtime_error("replay: no configuration for every car (RaceData::configs)");
     ReplayFile r;
     r.catchUpEnabled = data.catchUpEnabled;
+    r.cpuVariationEnabled = data.cpuVariationEnabled;
     r.tyreWearScale = data.tyreWearScale;
     auto& b = r.raceBlock;
     const sim::SimConstants& c = data.constants;

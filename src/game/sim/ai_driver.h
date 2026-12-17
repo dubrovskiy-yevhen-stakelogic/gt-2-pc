@@ -57,19 +57,40 @@ struct AiContext {
     int32_t rate = 30;                     // 0x801C8570 (AiScripted)
 };
 
+// The optional per-car persona of the PC "CPU Variation" layer (cpu_variation.h). It is passed to the driver, never stored
+// in AiContext or CarBody: the checkpoint and the verified routines keep their exact layout, and a null persona is the
+// original AI. `pace` scales the corner target speed the driver follows; `consistency` and `error` shape the brake
+// horizon (they only ever brake early, and only for a corner the single-section original cannot see).
+struct AiPersona {
+    int16_t pace = 0x1000;         // 0x1000 = the event's own corner target speed
+    int16_t consistency = 0x1000;  // 0x333..0x1000: brake-point scatter
+    int16_t error = 0;             // 0..0x4CC: probability of an early brake per section (0x1000 = 1.0)
+    uint32_t seed = 0;             // the race seed of the persona's scatter
+    uint32_t car = 0;              // the car index of the persona's scatter
+    uint8_t archetype = 0;
+};
+
 // ---- entry points ----
 // 0x80037834(body, car). `stepTime` is the scratchpad's word 0 (= body + 0x6FE, 16.16 s), read by the steering rate limit.
-void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int32_t stepTime);
+void AiDrive(const AiContext& context, CarBody& body, GearRequest& request, int32_t stepTime, const AiPersona* persona = nullptr);
 // 0x800377E8(body).
 void AiFinished(CarBody& body, int32_t stepTime);
 // 0x800372EC(body, car, framesLeft): `framesLeft` is the dispatch argument of PrepareAiInput.
 void AiScripted(CarBody& body, int32_t framesLeft, int32_t rate);
 // Runs the routine PrepareAiInput selected (nothing for AiControl::None).
-void RunAiDriver(const AiContext& context, CarBody& body, GearRequest& request, const AiDispatch& dispatch, int32_t stepTime);
+void RunAiDriver(const AiContext& context, CarBody& body, GearRequest& request, const AiDispatch& dispatch, int32_t stepTime,
+                 const AiPersona* persona = nullptr);
 
 // ---- callees (exposed for the verifier) ----
 // 0x80035874: lookahead distance (16.16 m) for `speed`: min at rest, blending to max by speed * lookaheadSpeedGain.
 int32_t LookaheadDistance(const DriveClassTuning& tuning, int32_t speed);
+// The persona's line-curvature feedforward: the yaw-rate demand in AiDrive's `demand` units of a car at `travel`
+// (1/4096 m/s) on a section of signed radius `radius` (1/4096 m; positive radius is a positive demand, the sign
+// the pure-pursuit term uses for the same turn). 0 on a straight.
+int32_t LineCurvatureDemand(int32_t travel, int32_t radius);
+// The part of the line-curvature demand that may strengthen the pure-pursuit demand: same sign, above the pure
+// pursuit, capped at 0x28 angle units/s. Zero when the curvature would cancel a lateral correction or is weaker.
+int32_t FeedforwardAssist(int32_t purePursuit, int32_t feedforward);
 // 0x80035C48: the segment of `list` containing `distance`: 3 = between `previous` and `next` (searched outwards
 // from `hint`), 1 = before the first record, 2 = past the last (both: previous = last, next = 0), 0 = not found.
 int32_t FindLineSegment(const RaceSectionList& list, int32_t hint, int32_t distance, int32_t& next, int32_t& previous);
@@ -90,12 +111,16 @@ void EaseSteering(CarBody& body, int32_t target, int32_t stepTime);
 // 0x800376D8: steer to `steer`, no throttle, full brakes until the car is (nearly) at rest and not rotating, then
 // no brakes and race state 7 (0x80036980(body, 7)).
 void StopCar(CarBody& body, int32_t steer, int32_t stepTime);
+// 0x8003643C's braking model: the distance needed to slow from `speed` to `target` over `section`'s surface and gradient,
+// with the AI's wear-scaled grip estimate. The car-ahead addition and the drive-class margin stay in the callers.
+int32_t BrakingDistance(const AiContext& context, const CarBody& body, const RaceSection& section, int32_t speed, int32_t target);
 // 0x8003643C: advances the section index when the car passes the section start, and returns the throttle scale
 // (0x1000 = full) of the braking model: while the car is faster than the current section's target speed the
 // braking distance is estimated from the grip and the section's gradient; when the section start is closer than
 // that the "braking" types 3 / 4 replace body + 0x78B. `situation` (out) = 0 free, 1 braking zone approaching
-// (within 50 m of the margin), 2 braking.
-int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation);
+// (within 50 m of the margin), 2 braking. With a persona (cpu_variation.h) the braking decision follows a speed profile
+// over the approaching sections and `horizonTarget` (out) is the speed allowed now; a null persona is the original.
+int32_t AdvanceLine(const AiContext& context, CarBody& body, int32_t& situation, const AiPersona* persona = nullptr, int32_t* horizonTarget = nullptr);
 // 0x800360C8: type != 0 of the line-5 record at `distance` (false without line 5).
 bool InLineSwapZone(const AiCourseData& course, int32_t section, int32_t distance);
 // 0x80036844 / 0x80036890: the overtaking line on one side of the car (1 or 2, swapped inside a line-5 zone), or -1

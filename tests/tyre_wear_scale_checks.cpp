@@ -81,12 +81,14 @@ static void ScaleCodecRoundTrip() {
 }
 
 static void TrailerRoundTrip() {
-    for (int scale : {0, 1, 2, 4, 8}) for (bool catchUp : {false, true}) {
+    for (int scale : {0, 1, 2, 4, 8}) for (bool catchUp : {false, true}) for (bool cpuVariation : {false, true}) {
         auto p = FixturePayload();
         p.catchUpEnabled = catchUp;
         p.tyreWearScale = scale;
+        p.cpuVariationEnabled = cpuVariation;
         const auto q = gt2::UnpackReplayPayload(gt2::PackReplayPayload(p));
-        Check(q.catchUpEnabled == catchUp && q.tyreWearScale == scale, "recorded options round-trip together");
+        Check(q.catchUpEnabled == catchUp && q.tyreWearScale == scale && q.cpuVariationEnabled == cpuVariation,
+              "recorded options round-trip together");
     }
 }
 
@@ -118,7 +120,8 @@ static void TrailerAbsentKeepsDefaults() {   // retail / legacy replay: the same
     std::vector<uint8_t> bytes = gt2::PackReplayPayload(p);
     bytes.resize(bytes.size() - 12);
     const gt2::ReplayPayload q = gt2::UnpackReplayPayload(bytes);
-    Check(q.catchUpEnabled == true && q.tyreWearScale == 0, "no trailer means catch-up on and no wear scale");
+    Check(q.catchUpEnabled == true && q.tyreWearScale == 0 && !q.cpuVariationEnabled,
+          "no trailer means catch-up on, no wear scale and no CPU Variation");
 }
 
 static void TestRunDropsInjectedWearButKeepsItsOwn() {

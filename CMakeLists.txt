@@ -170,6 +170,7 @@ add_library(gt2gamelib STATIC
   src/game/sim/race_sim.cpp
   src/game/sim/race_shell.cpp
   src/game/sim/ai_driver.cpp
+  src/game/sim/cpu_variation.cpp
   src/game/sim/disc_data.cpp)
 target_link_libraries(gt2gamelib PUBLIC gt2formats)
 include(cmake/network.cmake)
@@ -310,6 +311,10 @@ if(BUILD_TESTING)
   target_include_directories(gt2tyrewearscalechecks PRIVATE src)
   target_link_libraries(gt2tyrewearscalechecks PRIVATE gt2formats)
   add_test(NAME tyre_wear_scale_checks COMMAND gt2tyrewearscalechecks)
+  add_executable(gt2cpuvariationchecks tests/cpu_variation_checks.cpp)
+  target_include_directories(gt2cpuvariationchecks PRIVATE src)
+  target_link_libraries(gt2cpuvariationchecks PRIVATE gt2gamelib)
+  add_test(NAME cpu_variation_checks COMMAND gt2cpuvariationchecks)
 endif()
 if(WIN32)
   add_library(gt2inputdev STATIC src/platform/input/input_system_win32.cpp src/platform/input/dualsense.cpp)
