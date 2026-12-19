@@ -324,10 +324,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // confirmed events (EventKind::Impact / Repair) below and clear everything on an authority restore.
     // The PC menu's Race settings page persists the preference (pc_features.h visualDamage); a race reads it once.
     const bool visualDamageEnabled = pc::visualDamage;
+    const bool breakLamps = pc::lampDamage;
+    const bool trackImpacts = visualDamageEnabled || breakLamps;
+    int workingLamps=3;
     std::vector<gt2::VisualDamage> damage(race.CarCount());
     std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
     std::vector<int> ghostSlots(race.CarCount(), -1); // the alias slot the ghost look last used (-1 = none)
-    if (visualDamageEnabled && !online) shellLog.visualDamage = &damage;
+    if (trackImpacts && !online) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
@@ -1005,7 +1008,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             // A restored (or freshly joined) authority starts pristine: the cleared lists are pushed once
             // by damagePushed at the end of the frame. Events confirmed after the restore still land below.
-            if (visualDamageEnabled && online->Restores() != restores)
+            if (trackImpacts && online->Restores() != restores)
                 for (auto& list : damage) list.Clear();
             int smokePuffs = 0; // presentation budget: a pile-up must not drain the tyre smoke's pool
             for (const auto& event : online->TakeEvents()) {
@@ -1014,7 +1017,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     if (event.b) { raceMusic.request = raceMusic.raceTrack; raceMusic.loop = 1; }
                     continue;
                 }
-                if (!visualDamageEnabled || size_t(event.car) >= damage.size()) continue;
+                if (!trackImpacts || size_t(event.car) >= damage.size()) continue;
                 if (event.kind == net::EventKind::Impact) {
                     if (event.e <= 0) continue; // quantized below the dent threshold: no visible effect
                     // Packed by RaceSession::Step: millimetres and thousandths; the normal is int8 x 127.
@@ -1029,7 +1032,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     dent.normal = normal;
                     dent.depth = event.e * 0.001f * gt2::VisualDamage::kDentDepthCap;
                     damage[size_t(event.car)].Add(dent);
-                    if (smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
+                    if (visualDamageEnabled && smokePuffs < 6 && event.e >= int32_t(gt2::kImpactSmokeStrength * 1000.0f)) {
                         const float point[3] = {event.a * 0.001f, event.b * 0.001f, event.c * 0.001f};
                         const SmokePool::CarInput pose = SmokePose(race, size_t(event.car));
                         if (particles) smoke.SpawnAt(pose, point, kTyreSmokeKind, gt2::ImpactSmokeIntensity(event.e * 0.001f));
@@ -1633,13 +1636,13 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 race.Step(pads.data(), buttons);
                 // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local
                 // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
-                if (visualDamageEnabled)
+                if (trackImpacts)
                     for (size_t i = 0; i < damage.size(); i++) {
                         bool smoked = false;
                         SmokePool::CarInput pose;
                         for (const auto& e : sim::ImpactEventsOf(race.CarAt(i).body, race.Contact(), int(i))) {
                             damage[i].Add({e.point, e.normal, e.strength * gt2::VisualDamage::kDentDepthCap});
-                            if (smoked || e.strength < gt2::kImpactSmokeStrength) continue;
+                            if (!visualDamageEnabled || smoked || e.strength < gt2::kImpactSmokeStrength) continue;
                             pose = SmokePose(race, i);
                             smoked = true;
                             if (particles) smoke.SpawnAt(pose, e.point.data(), kTyreSmokeKind, gt2::ImpactSmokeIntensity(e.strength));
@@ -2065,6 +2068,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         tagSpace(items, skyFirst, kSpaceSky); // the backdrop sits at infinity: no parallax between the eyes
         tagSpace(blended, 0, kSpaceSky);
         const size_t worldFirst = items.size(), worldBlendedFirst = blended.size();
+        const auto fit = assets.PlayerLamps(carSlot);
+        if (breakLamps) {
+            if (damage[localCar].Empty()) workingLamps=3;
+            else workingLamps &= fit.Mask(&damage[localCar]);
+        }
+        assets.SetPlayerLampMask(carSlot,pc::lampGlow && !headlights ? 0 : workingLamps,pc::lampGlow);
         { // the course as the original selects it (render list of the camera chunk, scenery masks and LODs, billboards)
             SceneAssets::TrackView view;
             view.eye = {eye.x, eye.y, eye.z};
@@ -2114,7 +2123,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             assets.SetCourseBatching(graphics.staticCourseCache);
             const auto solidStart = items.size(), blendStart = blended.size();
             assets.AppendTrackItems(items, blended, vp, view);
-            if (headlights) {
+            renderer.headlights = {};
+            if (headlights && workingLamps) {
+                renderer.headlights.lamps = {fit.offset,fit.height,fit.nose,float(workingLamps)};
                 std::copy_n(model, 16, renderer.lightModel.begin());
                 for (size_t j=solidStart; j<items.size(); ++j) items[j].headlightReceiver=true;
                 for (size_t j=blendStart; j<blended.size(); ++j) blended[j].headlightReceiver=true;
@@ -2207,6 +2218,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 assets.AppendCarItems(items, slot, otherMvp, 0u, 0, false, nullptr, shadow.data());
                 continue;
             }
+            if (pc::lampShadows && renderer.headlights.lamps[3])
+                AddLampBlocker(renderer.headlights,model,otherModel);
             if (slot != carSlot || hiddenCar == int(localCar)) assets.UpdateCarReflection(slot, otherModel, cameraAxes); // a slot shared with a drawn player keeps the player's pass
             const auto otherWheels = wheelModels(i, slot);
             const auto shadow = shadowClip(i, slot, vp);
@@ -2231,6 +2244,30 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             const float smokeEye[3] = {eye.x, eye.y, eye.z}, smokeRight[3] = {cs.x, cs.y, cs.z}, smokeUp[3] = {cu.x, cu.y, cu.z}, smokeForward[3] = {cf.x, cf.y, cf.z};
             if (particles && interp) assets.AppendSmokeItems(items, blended, InterpolatedSmoke(previous.smoke, smoke, at), &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
             else assets.AppendSmokeItems(items, blended, smoke, &debris, vp, smokeEye, smokeRight, smokeUp, smokeForward, float(projectionDistance));
+        }
+        constexpr uint32_t lensBase=SceneAssets::kMirrorVertexBase+96;
+        if (workingLamps!=3 && hiddenCar!=int(localCar)) {
+            const auto broken=BrokenLenses(fit,workingLamps,visualDamageEnabled?&damage[localCar]:nullptr);
+            renderer.SetVertices(lensBase,broken);
+            DrawItem lens;
+            lens.firstVertex=lensBase;
+            lens.vertexCount=uint32_t(broken.size());
+            std::copy_n(carMvp,16,lens.mvp);
+            items.push_back(lens);
+        }
+        if (renderer.headlights.lamps[3] && (pc::lampVolume || (pc::lampGlow && hiddenCar!=int(localCar)))) {
+            const auto vertices=LampGeometry(renderer.headlights,pc::lampGlow && hiddenCar!=int(localCar),pc::lampVolume);
+            constexpr uint32_t first = lensBase + 72;
+            static_assert(first + kLampVertexBudget <= SceneAssets::kBackdropVertexBase);
+            if (!vertices.empty()) {
+                renderer.SetVertices(first,vertices);
+                DrawItem light;
+                light.firstVertex=first;
+                light.vertexCount=uint32_t(vertices.size());
+                std::copy_n(carMvp,16,light.mvp);
+                light.blend=1;
+                blended.push_back(light);
+            }
         }
         const auto controlsFirst=items.size();
         if (stereoActive && !replaying && (inCockpit || race.HoldFrames()==0))

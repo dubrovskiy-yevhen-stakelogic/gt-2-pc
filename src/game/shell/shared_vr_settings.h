@@ -15,7 +15,7 @@ inline bool SharedVrKey(const std::string& key) {
     for(const char* name : {"cockpit","cockpit_wheel","cockpit_seat_height","cockpit_seat_back","cockpit_mirror","cockpit_side_mirrors","cockpit_clear_glass","cockpit_mirror_scale","hd_assets","units","adaptive","rumble","profiler","frame_rate","frame_cap","vsync",
                            "render_scale","render_height","msaa","texture_filter","texture_mapping","scenery_detail","draw_distance",
                            "mirror_draw_distance","static_course_cache","car_reflections","modern_car_reflections","distance_fade","edge_smoothing","bloom",
-                           "depth_of_field"})
+                           "lamp_glow","lamp_volume","lamp_shadows","lamp_damage","depth_of_field"})
         if(key==name) return true;
     return false;
 }

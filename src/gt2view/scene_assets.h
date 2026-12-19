@@ -23,6 +23,7 @@
 #include "gt2view/side_mirror_fit.h"
 #include "gt2view/authored_car.h"
 #include "gt2view/visual_damage.h"
+#include "gt2view/headlights.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -92,6 +93,14 @@ public:
     void SetGt4Enabled(bool enabled) {
         gt4Enabled_ = enabled;
         if (enabled) for (size_t i = 0; i < slots_.size(); ++i) LoadGt4(int(i));
+    }
+    void SetPlayerLampMask(int slot, int mask, bool overrideLights) {
+        playerLampSlot_=slot;
+        playerLampMask_=overrideLights || (courseNight_ && mask!=3) ? mask : -1;
+    }
+    LampFit PlayerLamps(int slot) const {
+        if (UsesGt4(slot)) return gt4Cars_[size_t(slot)].headlights;
+        return size_t(slot)<slots_.size() ? slots_[size_t(slot)].headlights : LampFit{};
     }
     bool UsesGt4(int slot) const { return slot >= 0 && size_t(slot) < gt4Cars_.size() && (gt4Enabled_ || gt4Cars_[size_t(slot)].required) && gt4Cars_[size_t(slot)].count != 0; }
     bool HasNativeGt4Interior(int slot) const { return UsesGt4(slot) && gt4Cars_[size_t(slot)].nativeInterior; }
@@ -828,6 +837,7 @@ public:
         slots_.push_back({key, bodyCount, uint32_t(vertices.size()) - bodyCount, 0, std::move(texture), std::move(model)});
         slots_.back().decalOutsets = std::move(decalOutsets);
         // SetCarDamage rebuilds the uploaded car range (body incl. the generated wheels) from this.
+        slots_.back().headlights = LampFit::From(std::span(vertices).first(bodyCount));
         if (keepDamageMeshes_) slots_.back().pristineBody.assign(vertices.begin(), vertices.begin() + bodyCount);
         if(raceWheels) {slots_.back().raceWheels=*raceWheels;slots_.back().hasRaceWheels=true;}
         slots_.back().roadShadow.assign(vertices.begin()+bodyCount,vertices.end());
@@ -1375,6 +1385,7 @@ public:
         // External glTF bodies are never deformed (SetCarDamage) and draw in the body frame, so no
         // pristine copy or wheel sub-ranges are captured for the damage path.
         slots_.back().external = true;
+        slots_.back().headlights = LampFit::From(std::span(vertices).first(bodyCount));
         for (uint32_t extra = 1; extra < strides && slots_.size() < kCarSlots; extra++) slots_.push_back({std::string(), 0, 0, 0, CarTexture{}, CarModel{}});
         std::printf("native scene: external car %s -> slot %u (%u body + %u shadow vertices, %zu triangles, %zu image(s), %u vertex range(s))\n", id.c_str(), slot,
                     bodyCount, uint32_t(vertices.size()) - bodyCount, mesh.TriangleCount(), mesh.images.size(), strides);
@@ -1571,11 +1582,20 @@ public:
     void AppendGt4LampItems(std::vector<DrawItem>& items,int slot,const float* mvp,uint32_t state,bool seated=false) const {
         if(!UsesGt4(slot) || state>=6)return;
         const auto& car=gt4Cars_[size_t(slot)];
-        for(const auto& range:(seated?car.cabinLamps:car.lamps))if(range.states & (1u<<state)) {
-            if(!gt2::carReflections && (range.blend==kBlendNativeEnvironment || range.blend==kBlendNativeSurfaceEnvironment))continue;
+        auto draw=[&](const auto& range) {
+            if(!gt2::carReflections && (range.blend==kBlendNativeEnvironment || range.blend==kBlendNativeSurfaceEnvironment))return;
             DrawItem lamp;lamp.nativeModelRotation=slots_[size_t(slot)].nativeModelRotation;lamp.firstVertex=SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride+range.first;
             lamp.vertexCount=range.count;lamp.blend=range.blend;lamp.stpPass=range.blend==kBlendAlpha?3u:0u;
             lamp.cabinDepth=seated;std::copy_n(mvp,16,lamp.mvp);items.push_back(lamp);
+        };
+        if (!seated && slot==playerLampSlot_ && playerLampMask_>=0 && !car.splitLamps.empty()) {
+            for(const auto& part:car.splitLamps) {
+                const auto mode=part.side ? (state&1u)+((playerLampMask_&part.side)?2u:0u) : state;
+                if(part.range.states & (1u<<mode)) draw(part.range);
+            }
+        } else {
+            for(const auto& range:(seated?car.cabinLamps:car.lamps))
+                if(range.states & (1u<<state)) draw(range);
         }
     }
 
@@ -2111,10 +2131,12 @@ private:
     std::array<float,3> paintProbeEye_{}, lastCapture_{};
     bool captureValid_=false, captureCovered_=false;
     unsigned captureFace_=0;
+    int playerLampSlot_=-1, playerLampMask_=-1;
     bool courseNight_=false;
     struct NativeLamp {std::array<float,3> point;uint32_t colour;};
     std::vector<NativeLamp> nativeLights_;
     struct Gt4Car {
+        LampFit headlights;
         struct PaintTexture {uint32_t base;PngImage original;std::string name;};
         std::vector<PaintTexture> paintTextures;
         std::vector<std::map<std::string,std::filesystem::path>> paints;
@@ -2122,6 +2144,8 @@ private:
         std::vector<GltfMaterial> nativeMaterials;
         struct LampRange {uint32_t first,count,states,blend;};
         std::vector<LampRange> lamps,cabinLamps;
+        struct LampPart { LampRange range; int side; };
+        std::vector<LampPart> splitLamps;
         struct AttachmentRange {uint32_t first,count,blend;int wheel;bool spinning;uint32_t lampStates;};
         std::vector<AttachmentRange> attachments;
         std::vector<std::array<float,3>> roadSupport;
@@ -2255,6 +2279,7 @@ private:
         // receive per-draw matrices; no cuts, refitting, generated liners or seats.
         for(const auto& upload:uploads)renderer_.UploadExternalTexture(upload.base,uint32_t(upload.texels.size()),upload.texels.data());
         renderer_.SetVertices(SceneRenderer::kModelSetVertexBase+uint32_t(slot)*SceneRenderer::kModelSetVertexStride,geometry.vertices);
+        state.headlights = LampFit::From(geometry.vertices);
         if (keepDamageMeshes_) state.pristineVertices = geometry.vertices;
         gt4TexelsUsed_=cursor;gt4Images_=std::move(cache);
         state.count=state.cockpitCount=state.totalVertices=uint32_t(geometry.vertices.size());
@@ -3939,6 +3964,30 @@ private:
                 }
             }
             state.reflectionCount=uint32_t(reflections.size());
+            state.headlights = LampFit::From(std::span(vertices).first(exteriorCount));
+            // Callback ranges can contain both sides and even tail lights. Split only
+            // the player override into contiguous runs and leave other cars untouched.
+            float sx=0,sy=0,front=0;
+            int samples=0;
+            for(const auto& range:state.lamps) {
+                int last=-1;
+                for(uint32_t j=range.first;j+2<range.first+range.count;j+=3) {
+                    const auto *a=vertices[j].pos,*b=vertices[j+1].pos,*c=vertices[j+2].pos;
+                    const float x=(a[0]+b[0]+c[0])/3, y=(a[1]+b[1]+c[1])/3, z=-(a[2]+b[2]+c[2])/3;
+                    const bool switches=bool(range.states & 3u)!=bool(range.states & 12u);
+                    const int side=switches && z>state.headlights.nose-.48f && std::abs(x)>.24f &&
+                        y>.23f && y<1.05f ? (x<0?1:2) : 0;
+                    if(side!=last) {
+                        state.splitLamps.push_back({{j,0,range.states,range.blend},side});
+                        last=side;
+                    }
+                    state.splitLamps.back().range.count+=3;
+                    if(side && (range.states&3u)) {
+                        sx+=std::abs(x);sy+=y;front=std::max(front,z);++samples;
+                    }
+                }
+            }
+            if(samples) state.headlights={sx/samples,sy/samples,front+.045f};
             state.count=exteriorCount;state.cockpitCount=cockpitCount;state.mirrorCount=uint32_t(mirrors.size());state.nativeInterior=car.nativeInterior;
             state.removedArea=(sourceArea-loadedArea)*double(scale)*scale;
             state.cockpit=importedFit;
@@ -4381,6 +4430,7 @@ private:
         // draws the body (UseCar's car range including its generated wheels, the cockpit shell and
         // the side-mirror glass), rebuilt through VisualDamage::DisplaceCarMesh on SetCarDamage.
         gt2::VisualDamage damage;
+        LampFit headlights;
         std::vector<SceneVertex> pristineBody;
         std::vector<SceneVertex> pristineCockpitBody;
         std::vector<SceneVertex> pristineCockpitMirrors;

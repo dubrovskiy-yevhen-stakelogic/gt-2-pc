@@ -1,3 +1,4 @@
+#include "gt2view/headlights.h"
 #include "platform/input/keyboard_bindings.h"
 #include "../tools/gt2game/cockpit_filter_shortcut.h"
 #include "platform/xr/vr_driving.h"
@@ -13,6 +14,34 @@ static int checks=0;
 void Check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);++checks;}
 int main(){try{
     VrInputMergeChecks(Check);
+    {
+        using namespace gt2view;
+        LampFit fit;
+        gt2::VisualDamage dents;
+        dents.Add({{-.61f,.45f,-1.85f},{0,0,1},.15f});
+        Check(fit.Mask(&dents)==2,"left impact extinguishes only left lamp");
+        dents.Add({{.61f,.45f,-1.85f},{0,0,1},.15f});
+        Check(fit.Mask(&dents)==0 && BrokenLenses(fit,0,&dents).size()==72,"two broken lenses");
+        dents.Clear();
+        Check(fit.Mask(&dents)==3,"repair restores both lamps");
+        dents.Add({{.61f,.45f,1.85f},{0,0,-1},.32f});
+        Check(fit.Mask(&dents)==3,"rear damage leaves lamps working");
+        dents.Add({{.61f,.45f,-1.85f},{0,0,1},.01f});
+        Check(fit.Mask(&dents)==3,"light contact leaves lamps working");
+        HeadlightFrame frame;
+        frame.lamps={fit.offset,fit.height,fit.nose,3};
+        float m[16]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+        float car[16]; std::copy_n(m,16,car);
+        for(float z : {1.f,-20.f,-12.f,-15.f,-30.f,-8.f}) {
+            car[14]=z; AddLampBlocker(frame,m,car);
+        }
+        Check(frame.blockers.front()[2]==8-fit.nose && frame.blockers.back()[2]==20-fit.nose,"nearest shadow casters");
+        Check(LampGeometry(frame,true,true).size()==720 && LampGeometry(frame,false,false).empty(),"lamp vertex budget");
+        frame.lamps[3]=1;
+        Check(LampGeometry(frame,false,true).size()==300 && LampGeometry(frame,true,false).size()==60,"independent beam and lens");
+        frame.lamps[3]=0;
+        Check(LampGeometry(frame,true,true).empty(),"broken lamps emit no light");
+    }
     Check(gt2::shell::VrPreferences("pc_right_stick_pedals=1\nunlock_cars=1\n")=="pc_right_stick_pedals=1\n","right stick option is shared between discs");
     {
         gt2::input::Ps1PadFrame raw; raw.type=gt2::input::kTypeAnalog;

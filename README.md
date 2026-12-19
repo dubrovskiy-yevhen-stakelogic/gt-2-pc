@@ -418,6 +418,18 @@ Use **Space** for the handbrake, **R** for reverse, **Q/A** to shift up/down,
 On Vulkan, press **H** to toggle the road beams on any player car in a single-screen race.
 Headlights start off. Open **F10 → Controls** to rebind **Headlights** on the keyboard or assign a controller button.
 Wheel and VR controller bindings are also available in their respective controls menus.
+
+**F10 → Race settings** has four independent headlight options. All start off.
+
+| Option | Effect |
+| --- | --- |
+| Headlight glow | Lights up the lenses and adds a warm halo. Hold **V** in chase view to see the front. |
+| Volumetric beams | Makes the light cones visible in the air. |
+| Headlight car shadows | Cars in the beams cast soft shadows on the course. Uses simplified silhouettes for up to four nearby cars. |
+| Breakable headlights | A strong dent at either lamp breaks that lens and cuts its beam until repair. Set this before the race. It works with visual car damage off. |
+
+For lower GPU load, try disabling volumetric beams and car shadows first. Lens placement is estimated on models without separate lamp geometry.
+
 With automatic transmission, holding the brake after stopping engages reverse unless disabled in Controls.
 Desktop graphics settings offer 5% scale steps.
 

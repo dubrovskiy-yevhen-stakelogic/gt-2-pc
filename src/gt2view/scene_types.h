@@ -220,12 +220,17 @@ static_assert(offsetof(FrameParams, hudClip) == 96 && sizeof(FrameParams) == 128
 
 // The distance fade UBO (set 0, binding 15; distance_fade.glsl): the sky colour to fade into and the
 // enable flag in params.x. Uploaded every frame from VkSceneRenderer/WebGlSceneRenderer::clearColor.
+struct HeadlightFrame {
+    std::array<float,4> lamps{}; // lateral offset, height, nose distance, working lamp mask
+    std::array<std::array<float,4>,4> blockers{}; // lateral, base, distance, half width
+};
 struct SceneFadeUniform {
     float skyColor[4];
     float params[4];
     std::array<float,16> lightModel;
+    HeadlightFrame headlights;
 };
-static_assert(sizeof(SceneFadeUniform) == 96);
+static_assert(sizeof(SceneFadeUniform) == 176);
 constexpr uint32_t kOptionSmoothTextures = 1, kOptionAffine = 2, kOptionMipmaps = 8;
 // Mirror cars keep the stock reflection's light but only part of its hue (scene.frag).
 constexpr uint32_t kOptionMirrorStockReflection = 32;
@@ -272,6 +277,7 @@ struct RenderOptions {
 class SceneRendererState {
 public:
     std::array<float,16> lightModel{};
+    HeadlightFrame headlights{};
     virtual ~SceneRendererState() = default;
     // The native Vulkan renderer can put the menu/showroom 3D car through its own MSAA target.
     virtual bool MenuCarMsaaTarget() const { return false; }

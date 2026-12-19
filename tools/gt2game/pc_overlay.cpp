@@ -242,6 +242,10 @@ void Save() {
             << "\nengine_audio=" << engineAudioMode
             << "\nsimulation_damage=" << int(gt2::pc::simulationDamage)
             << "\nvisual_damage=" << int(gt2::pc::visualDamage)
+            << "\nlamp_glow=" << int(gt2::pc::lampGlow)
+            << "\nlamp_volume=" << int(gt2::pc::lampVolume)
+            << "\nlamp_shadows=" << int(gt2::pc::lampShadows)
+            << "\nlamp_damage=" << int(gt2::pc::lampDamage)
             << "\ncar_sound_gain=" << int(gt2::pc::carSoundGain)
             << "\nexpanded_garage=" << int(gt2::pc::expandedGarage)
             << "\nskip_race_replays=" << int(gt2::pc::skipRaceReplays)
@@ -298,6 +302,10 @@ void LoadOverlaySettings(const std::string& basePath) {
     engineAudioMode = 0;
     gt2::pc::simulationDamage = false;
     gt2::pc::visualDamage = false;
+    gt2::pc::lampGlow = false;
+    gt2::pc::lampVolume = false;
+    gt2::pc::lampShadows = false;
+    gt2::pc::lampDamage = false;
     gt2::pc::skipRaceReplays = false;
     gt2::pc::carSoundGain = false;
     gt2::pc::expandedGarage = false;
@@ -394,6 +402,10 @@ void LoadOverlaySettings(const std::string& basePath) {
         else if (key == "engine_audio") engineAudioMode = value == "1" ? 1 : value == "2" ? 2 : 0;
         else if (key == "simulation_damage") gt2::pc::simulationDamage = value == "1";
         else if (key == "visual_damage") gt2::pc::visualDamage = value == "1";
+        else if (key == "lamp_glow") gt2::pc::lampGlow = value == "1";
+        else if (key == "lamp_volume") gt2::pc::lampVolume = value == "1";
+        else if (key == "lamp_shadows") gt2::pc::lampShadows = value == "1";
+        else if (key == "lamp_damage") gt2::pc::lampDamage = value == "1";
         else if (key == "car_sound_gain") gt2::pc::carSoundGain = value == "1";
         else if (key == "expanded_garage") gt2::pc::expandedGarage = value == "1";
         else if (key == "skip_race_replays") gt2::pc::skipRaceReplays = value == "1";
@@ -1377,6 +1389,10 @@ void ShowSettingsMenu(GameWindow& window) {
             rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
             rows.push_back(gt2::audio::useGt4Music ? "Music: GT4" : "Music: GT2");
             rows.push_back(std::string("Car sound: ")+(gt2::pc::carSoundGain ? "Gain" : "Original"));
+            rows.push_back(std::string("Headlight glow: ") + (gt2::pc::lampGlow ? "ON" : "OFF"));
+            rows.push_back(std::string("Volumetric beams: ") + (gt2::pc::lampVolume ? "ON" : "OFF"));
+            rows.push_back(std::string("Headlight car shadows: ") + (gt2::pc::lampShadows ? "ON" : "OFF"));
+            rows.push_back(std::string("Breakable headlights: ") + (gt2::pc::lampDamage ? "ON" : "OFF"));
             rows.push_back("Back");
         }
         if (page == 3) {
@@ -1686,7 +1702,8 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
                     const int physicsRow = racePhysicsLabel ? 7 : -1;
-                    const int carSoundRow = int(rows.size()) - 2; // the row above Back
+                    bool* lights[] = {&gt2::pc::lampGlow, &gt2::pc::lampVolume, &gt2::pc::lampShadows, &gt2::pc::lampDamage};
+                    const int carSoundRow = int(rows.size()) - 2 - int(std::size(lights));
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
                     if (selected==2 && direction) careerLapsMultiplier=gt2::shell::StepLapsMultiplier(careerLapsMultiplier,direction);
@@ -1698,6 +1715,11 @@ void ShowSettingsMenu(GameWindow& window) {
                         status = std::string("Saved. Visual car damage: ") + (gt2::pc::visualDamage ? "ON." : "OFF.") + " Applies from the next race.";
                     }
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
+                    else if (selected > carSoundRow && selected < int(rows.size())-1 && direction) {
+                        auto& option = *lights[selected-carSoundRow-1];
+                        option = !option;
+                        status = selected == carSoundRow+4 ? "Saved. Applies from the next race." : "Saved. Switch on headlights to see this effect.";
+                    }
                     else if (selected == carSoundRow - 1 && direction) {
                         gt2::audio::useGt4Music = !gt2::audio::useGt4Music;
                         std::error_code error;

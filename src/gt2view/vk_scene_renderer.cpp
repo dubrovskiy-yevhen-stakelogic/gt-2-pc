@@ -1509,7 +1509,7 @@ void VkSceneRenderer::WriteBuffer(Buffer& buffer, size_t offset, const void* dat
 
 void VkSceneRenderer::UploadSceneFade() {
     const SceneFadeUniform fade{{clearColor[0], clearColor[1], clearColor[2], 1.0f},
-                                {options_.distanceFade ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}, lightModel};
+                                {options_.distanceFade ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f}, lightModel, headlights};
     WriteBuffer(fadeBuffer_, 0, &fade, sizeof(fade));
 }
 void VkSceneRenderer::WriteVertices(Buffer& buffer, uint32_t first, uint32_t count, size_t elementSize, const void* data) {
