@@ -57,33 +57,6 @@ Fullscreen uses a desktop-sized window. F10 remains available but may be
 intercepted by macOS. Windows wheel/force-feedback drivers, adaptive DualSense
 triggers and VR are not supported by the Mac port.
 
-## HD pictures, text and movies
-
-Install the release and import your discs first. Close GT2, then open
-**PREPARE-HD.command**, or run:
-
-```sh
-bash "$HOME/Downloads/GT2-<version>/PREPARE-HD.command"
-```
-
-Choose pictures, menu text and HUD, or also full-screen Arcade movies.
-The command obtains the official macOS Real-ESRGAN package and uses the native
-gt2media tool included with the application. Preparation works on your installed
-discs, retains originals and saves, and backs up replaced HD packs. Movies need
-substantial processing time and tens of GB of working space. Finished work is
-reused from `.hd-work` in the game-data directory. Existing prepared movies and
-PlayStation startup files are preserved when preparing pictures only.
-
-Enable **Shift+Q → Graphics and performance → HD textures and media** to use
-the results. This covers interface artwork and movies; car and track textures
-remain original. BIOS startup capture is not part of this Mac command. See
-[HD media coverage](HD-MEDIA.md).
-
-For automation: `PREPARE-HD.command --media Menus` or `--media MenusAndMovies`.
-`--upscaler /path/to/realesrgan-ncnn-vulkan` uses a local copy with its `models`
-folder beside it. `--gpu -1` selects CPU processing. `--runtime` and `--tools`
-override the installed data and native tool directories.
-
 ## Data and diagnostics
 
 Game data lives in `~/Library/Application Support/GT2`, with separate `arcade`

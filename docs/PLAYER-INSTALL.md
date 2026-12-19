@@ -51,6 +51,8 @@ and the disc data is extracted into `recompdata`. Updates keep that folder, so
 the setup reuses it without asking for the disc again. Saves stay in
 `recompdata/saves`.
 
+For the Windows data path and texture installation, see [Windows game data](TEXTURE-PACKS.md#install-textures).
+
 ### Moving the data folder later
 
 The first-run choice is not permanent. To move an existing installation:
@@ -93,7 +95,7 @@ clearing storage or moving to another address.
 
 ## Optional media and saves
 
-Native installers can prepare HD media from your disc; see [HD media](HD-MEDIA.md).
+For the optional [texture pack](TEXTURE-PACKS.md), copy the files after disc import.
 A BIOS is optional and only used to prepare the PlayStation startup. Skip it for
 normal gameplay. The game never needs a bundled BIOS.
 

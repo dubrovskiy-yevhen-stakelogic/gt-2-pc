@@ -143,11 +143,19 @@ Download the HD textures for your disc from release 1.0.0. If you play both mode
 | Arcade | [Arcade HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-arcade-1.0.0.zip) |
 | Simulation | [Simulation HD textures (1.32 GB)](https://github.com/dubrovskiy-yevhen-stakelogic/gt-2-pc/releases/download/v1.0.0/GT2-HD-textures-simulation-1.0.0.zip) |
 
-HD textures are an **optional, separate image pack**. Put its `textures` folder
-in your game-data folder, beside `arcade` and `simulation`, then enable
-**HD texture pack** in the game's HD textures settings. You can also switch
-individual texture categories off. See [installation and custom textures](docs/TEXTURE-PACKS.md)
-for desktop, Steam Deck and Quest paths.
+**Windows game data**
+
+If you just extracted the ZIP, run `INSTALL-PC.bat` first. Choose a data folder and import your GT2 disc.
+Copy `textures` into that folder beside `PLAY.bat` and `gt2game.exe`. Disc folders such as
+`arcade` and `simulation` may have a suffix for modified discs.
+
+Already playing? Open `install-location.txt` beside `GT2.bat` to find your data folder.
+You can also start GT2, press **Ctrl+Shift+Esc**, open **Details**, right-click
+`gt2game.exe` and choose **Open file location**. Some installations use
+`%LOCALAPPDATA%\GT2-VR\runtime`. If it's missing, don't create it manually.
+
+Restart the game and enable **F10 → HD textures → HD texture pack**.
+See the [texture pack guide](docs/TEXTURE-PACKS.md) for folder examples, Steam Deck and Quest instructions.
 
 **The supplied HD pictures are AI-generated, not the work of an artist.** Expect
 occasional mistakes, nonsensical details and strange-looking surfaces. The pack
@@ -343,7 +351,7 @@ installed build; older releases do not include all of these features. See
 - Trees use position-based cylindrical billboards in VR: head rotation alone does not rotate them.
 - Developer tools for car/track export, JSON modifications, captures and reference comparisons. Arbitrary new-track geometry compilation is not implemented.
 
-- Native macOS support through SDL2 and Vulkan/MoltenVK, with disc import and optional HD media preparation.
+- Native macOS support through SDL2 and Vulkan/MoltenVK, with disc import.
 - Steam Deck / Linux support through SDL2 and Vulkan, with a graphical disc importer and Desktop Mode installer.
 - Browser play through WebAssembly/WebGL2, local BIN selection, keyboard/gamepad input, audio, persistent saves and save backup import/export.
 - Desktop render scale from 50% to 200% in 5% steps, plus fixed output resolutions.
@@ -431,8 +439,8 @@ and the frame profiler are configurable. VR additionally offers eye resolution,
 headset refresh selection and supported foveation. Higher settings increase GPU
 load; use the profiler to choose settings appropriate for the device.
 
-Native installers can prepare HD menus, fonts, HUD and movies from local game
-assets. See [HD media](docs/HD-MEDIA.md). An optional locally supplied BIOS can
+The installer uses original disc media and preserves existing HD files.
+An optional locally supplied BIOS can
 prepare the PlayStation startup sequence; a BIOS is not required for normal play.
 No firmware, extracted models or generated HD asset packs are distributed.
 

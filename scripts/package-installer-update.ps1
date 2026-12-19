@@ -25,11 +25,11 @@ foreach ($entry in $package.files) {
     New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
     Copy-Item -LiteralPath (Join-Path $Base $entry.path) -Destination $target
 }
-$updates = @('scripts/prepare-hd.ps1', 'scripts/hd-upscale.ps1', 'scripts/install-quest.ps1', 'docs/HD-MEDIA.md', 'tests/test-hd-download.ps1', 'tests/test-hd-upscale.ps1', 'scripts/package-installer-update.ps1')
+$updates = @('scripts/startup-media.ps1', 'scripts/prepare-hd.ps1', 'scripts/hd-upscale.ps1', 'scripts/install-quest.ps1', 'docs/HD-MEDIA.md', 'tests/test-hd-download.ps1', 'tests/test-hd-upscale.ps1', 'scripts/package-installer-update.ps1')
 foreach ($relative in $updates) {
     Copy-Item -LiteralPath (Join-Path $repo $relative) -Destination (Join-Path $Output $relative)
 }
-$nativeUpdates = @('scripts/prepare-hd.ps1', 'scripts/hd-upscale.ps1', 'scripts/install-quest.ps1', 'docs/HD-MEDIA.md')
+$nativeUpdates = @('scripts/startup-media.ps1', 'scripts/prepare-hd.ps1', 'scripts/hd-upscale.ps1', 'scripts/install-quest.ps1', 'docs/HD-MEDIA.md')
 foreach ($relative in $nativeUpdates) {
     Copy-Item -LiteralPath (Join-Path $repo $relative) -Destination (Join-Path $Output ('native/' + $relative))
 }

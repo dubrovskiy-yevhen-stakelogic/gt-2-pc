@@ -5,7 +5,7 @@ param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'GT2-VR/runtime'),
     [string]$Adb,
     [string]$Serial,
-    [ValidateSet('Original','Menus','MenusAndMovies')][string]$HdMedia = 'Menus',
+    [ValidateSet('Original')][string]$HdMedia = 'Original',
     [string]$Bios,
     [string]$CaptureCore,
     [string]$Gt4Bundle,
@@ -69,12 +69,6 @@ if ($Gt4Bundle) {
     & $Python -E -s (Join-Path $PSScriptRoot 'package-quest-gt4.py') --verify $Gt4Bundle
     if ($LASTEXITCODE -ne 0) { throw 'GT4 bundle validation failed; nothing was installed.' }
 }
-if (!$PSBoundParameters.ContainsKey('HdMedia') -and !$DiscImage) {
-    if ($interactive) {
-        . (Join-Path $PSScriptRoot 'hd-upscale.ps1')
-        $HdMedia = Select-HdMediaForInstall
-    } else { $HdMedia = 'Original' }
-}
 if ($Bios -and $NoBios) { throw 'Choose either -Bios or -NoBios.' }
 if (!$Bios -and !$NoBios -and !$DiscImage) {
     if (!$interactive) { $NoBios = $true }
@@ -108,7 +102,7 @@ if ($Target -eq 'Quest') {
     }
     if ($Serial -notin $connected) { throw 'Selected Quest is not connected and authorized.' }
 }
-& (Join-Path $PSScriptRoot 'install.ps1') -DiscImage $DiscImage -InstallDir $InstallDir -BuildDir (Join-Path $root 'tools') -NoBuild -HdMedia $HdMedia -Bios $Bios -CaptureCore $CaptureCore
+& (Join-Path $PSScriptRoot 'install.ps1') -DiscImage $DiscImage -InstallDir $InstallDir -BuildDir (Join-Path $root 'tools') -NoBuild -Bios $Bios -CaptureCore $CaptureCore
 if ($Target -eq 'Quest') {
     & (Join-Path $PSScriptRoot 'install-quest.ps1') -Adb $adbPath -Serial $Serial -Apk (Join-Path $root $apkName) -Runtime $InstallDir -AllDiscs -Gt4Bundle $Gt4Bundle -Python $Python
 } else {

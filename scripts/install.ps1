@@ -4,17 +4,13 @@ param(
     [string]$InstallDir = (Join-Path (Split-Path $PSScriptRoot) 'runtime'),
     [string]$BuildDir = 'build_install',
     [switch]$SkipDependencies,
-    [ValidateSet('Original','Menus','MenusAndMovies')][string]$HdMedia = 'Menus',
+    [ValidateSet('Original')][string]$HdMedia = 'Original',
     [string]$Bios,
     [string]$CaptureCore,
     [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if (!$PSBoundParameters.ContainsKey('HdMedia') -and !$DiscImage) {
-    . (Join-Path $PSScriptRoot 'hd-upscale.ps1')
-    $HdMedia = Select-HdMediaForInstall
-}
 $repo = Split-Path $PSScriptRoot
 $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 if (!$PSBoundParameters.ContainsKey('InstallDir')) {
@@ -196,9 +192,11 @@ foreach ($mode in 'arcade','simulation','combined') {
     }
 }
 [IO.File]::WriteAllText((Join-Path $repo 'install-location.txt'), $InstallDir, [Text.Encoding]::UTF8)
-if ($HdMedia -ne 'Original' -or $Bios) {
-    & (Join-Path $PSScriptRoot 'prepare-hd.ps1') -Runtime $InstallDir -BuildDir $build -HdMedia $HdMedia -Bios $Bios -CaptureCore $CaptureCore
+if ($Bios) {
+    . (Join-Path $PSScriptRoot 'startup-media.ps1') -Runtime $InstallDir -BuildDir $build
+    Save-Gt2Startup $Bios $CaptureCore
 }
+Write-Host "Optional texture pack folder: $(Join-Path $InstallDir 'textures')"
 Write-Host "Ready: $InstallDir"
 Write-Host 'Use PLAY.bat for desktop, PLAY-PCVR-META.bat for Meta Link, PLAY-PCVR-STEAMVR.bat for SteamVR, or PLAY-PCVR-VD.bat for Virtual Desktop (VDXR). PLAY-PCVR.bat selects automatically.'
 Write-Host "Existing data is preserved in $backup. Installation staging is in $job."

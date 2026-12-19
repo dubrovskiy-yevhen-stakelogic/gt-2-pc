@@ -77,8 +77,8 @@ foreach ($dir in @('','tools','scripts','docs','LICENSES')) { New-Item -ItemType
 Copy-Item -LiteralPath $OpenXRLoader -Destination (Join-Path $Output 'tools/openxr_loader.dll')
 if (!$SkipApk) { Copy-Item -LiteralPath $Apk -Destination (Join-Path $Output $apkName) }
 foreach ($name in $executables) { Copy-Item -LiteralPath (Join-Path $BuildDir $name) -Destination (Join-Path $Output "tools/$name") }
-foreach ($name in @('existing-install.ps1','transfer-saves.ps1','platform-tools.ps1','windows-prerequisites.ps1','windows-prerequisites.json','install-player.ps1','install.ps1','install-quest.ps1','launch.ps1','install-gt4-pack.ps1','install-gt4-pack.py','package-quest-gt4.py','collect-profiler-quest.ps1','prepare-hd.ps1','hd-upscale.ps1','prepare-hd-wizard.ps1','install-linux.py','gt2_disc.py','gt2_boot.py','linux-downloads.json')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $Output "scripts/$name") }
-foreach ($name in @('README.md','THIRD_PARTY.md','LICENSE','CHANGELOG.md','recomplauncher.json','PREPARE-HD.bat','INSTALL-LINUX.sh','TRANSFER_QUEST_SAVES_TO_PC.bat','TRANSFER_PC_SAVES_TO_QUEST.bat')) { Copy-Item -LiteralPath (Join-Path $repo $name) -Destination (Join-Path $Output $name) }
+foreach ($name in @('existing-install.ps1','transfer-saves.ps1','platform-tools.ps1','windows-prerequisites.ps1','windows-prerequisites.json','install-player.ps1','install.ps1','install-quest.ps1','launch.ps1','install-gt4-pack.ps1','install-gt4-pack.py','package-quest-gt4.py','collect-profiler-quest.ps1','startup-media.ps1','install-linux.py','gt2_disc.py','gt2_boot.py','linux-downloads.json')) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $Output "scripts/$name") }
+foreach ($name in @('README.md','THIRD_PARTY.md','LICENSE','CHANGELOG.md','recomplauncher.json','INSTALL-LINUX.sh','TRANSFER_QUEST_SAVES_TO_PC.bat','TRANSFER_PC_SAVES_TO_QUEST.bat')) { Copy-Item -LiteralPath (Join-Path $repo $name) -Destination (Join-Path $Output $name) }
 foreach ($name in @(& (Join-Path $PSScriptRoot 'gt4-import-files.ps1'))) {
     $destination = Join-Path $Output $name
     New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
@@ -90,7 +90,7 @@ foreach ($name in @('SOURCE.md','ULTIMATEXR_LICENSE.txt')) {
     Copy-Item -LiteralPath (Join-Path $repo "third_party/vrhands/$name") -Destination $gloveDocs
 }
 $publicDocs = @(& (Join-Path $PSScriptRoot 'source-files.ps1') -Repo $repo -FileSystem |
-    Where-Object { $_.StartsWith('docs/') } | ForEach-Object { $_.Substring(5) })
+    Where-Object { $_.StartsWith('docs/') -and $_ -ne 'docs/HD-MEDIA.md' } | ForEach-Object { $_.Substring(5) })
 foreach ($name in $publicDocs) {
     $destination = Join-Path $Output "docs/$name"
     New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
@@ -148,6 +148,9 @@ $files = @(Get-ChildItem -LiteralPath $Output -Recurse -File | Sort-Object FullN
 })
 [ordered]@{ version=$version; versionCode=$versionCode; sourceCommit=$revision; sourceDirty=$sourceDirty; sourceProvenance=$(if ($FileSystem) { 'filesystem-sha256' } else { 'git' }); sourceManifestSha256=$sourceManifestHash; package='io.github.gt2pc.quest'; abi='arm64-v8a'; debuggable=$false; files=$files } |
     ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Output 'release-manifest.json') -Encoding UTF8
+if (Get-ChildItem -LiteralPath $Output -Recurse -File | Where-Object { $_.Name -match '^(prepare-hd|hd-upscale)[.-]' }) {
+    throw 'Player packages cannot include offline upscaling scripts.'
+}
 $verifyTarget = if ($SkipApk) { 'PC' } else { 'Quest' }
 & (Join-Path $Output 'scripts/install-player.ps1') -VerifyOnly -Target $verifyTarget
 $prefix = [IO.Path]::GetFileName($Output) + '/'

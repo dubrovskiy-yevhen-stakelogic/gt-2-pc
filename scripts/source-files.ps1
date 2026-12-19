@@ -3,9 +3,9 @@ param([string]$Repo = (Split-Path $PSScriptRoot), [switch]$FileSystem)
 $ErrorActionPreference = 'Stop'
 if ($true) {
     $root = (Get-Item -LiteralPath $Repo).FullName.TrimEnd('\', '/')
-    $rootFiles = @('.gitattributes', '.gitignore', 'build.cmd', 'BUILD-STEAMDECK.sh', 'INSTALL-STEAMDECK.sh', 'PLAY-STEAMDECK.sh', 'IMPORT-DISC-STEAMDECK.sh', 'PREPARE-HD.command', 'BUILD-MACOS.command', 'PLAY-MACOS.command', 'INSTALL-MACOS.command', 'CHANGELOG.md', 'CMakeLists.txt',
+    $rootFiles = @('.gitattributes', '.gitignore', 'build.cmd', 'BUILD-STEAMDECK.sh', 'INSTALL-STEAMDECK.sh', 'PLAY-STEAMDECK.sh', 'IMPORT-DISC-STEAMDECK.sh', 'BUILD-MACOS.command', 'PLAY-MACOS.command', 'INSTALL-MACOS.command', 'CHANGELOG.md', 'CMakeLists.txt',
         'INSTALL-LINUX.sh', 'INSTALL.bat', 'LICENSE',
-        'PREPARE-HD.bat', 'README.md', 'THIRD_PARTY.md', 'recomplauncher.json',
+        'README.md', 'THIRD_PARTY.md', 'recomplauncher.json',
         'TRANSFER_PC_SAVES_TO_QUEST.bat', 'TRANSFER_QUEST_SAVES_TO_PC.bat',
         'IMPORT-GT4-MODELS.bat', 'EXPORT-GT4-DATA.bat')
     # Public documentation is explicit: local validation reports can contain device

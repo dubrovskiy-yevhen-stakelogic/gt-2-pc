@@ -1,46 +1,13 @@
-# Offline HD media and PlayStation startup
+# Developer tools for local media processing
 
-Neural HD preparation is available on Windows and macOS. Compatible platforms load the same prepared files. Neural upscaling never runs while playing. The [Linux installer](LINUX-INSTALL.md) supports original game assets and optional BIOS capture without Wine; native Linux HD preparation is not included.
+These tools remain in the source tree for experiments with menu artwork and movies.
+Player installers skip upscaling. For existing texture packs, follow the
+[texture installation guide](TEXTURE-PACKS.md).
 
-## Windows preparation time and progress
-
-HD creation is local neural processing, separate from copying the game or installing the Quest APK. Simulation alone contains 461 exported pictures in the US v1.2 profile; full-screen films add many frames. A slower GPU can take hours. For a quick installation choose `-HdMedia Original`; run `PREPARE-HD.bat` later if desired. The interactive installer now asks first and defaults to Original. Menus and movies remain explicit options. Command-line installs with a supplied disc retain the Menus default unless `-HdMedia` is specified.
-
-The old upscaler printed percentages for tiles within each picture. Values such as 93.75% followed by 0% normally meant the next picture, not a restarted installation. Windows preparation now reports the named group, verified picture count and elapsed time. A checkpoint after each batch of at most 32 pictures preserves completed work across failures. Restart with the same runtime/cache to reuse it; changed inputs, model files or damaged cached outputs are rebuilt. At most the interrupted batch is repeated. Full native output, including GPU information and errors, is retained in `upscale-last-batch.log` inside the group's cache directory.
-
-Tile size remains 128 by default. `prepare-hd.ps1 -Tile 0` enables automatic selection, as in Road Rash; `-Gpu N` selects a specific Vulkan GPU. A three-image RTX 4090 check took 9.15 seconds at tile 128 and 13.85 seconds at automatic size, so automatic size is not assumed to be faster. No speedup is guaranteed without measuring the player's GPU. Verified original menu exports are also reused. Quest copying labels HD media, game assets, disc images and verification separately; ADB's percentage still applies to the current transfer group.
-
-## macOS
-
-Install 0.6.0, import your discs, close the game and run **PREPARE-HD.command**.
-Choose pictures/text/HUD or also full-screen Arcade movies. The command uses the
-bundled native media tools and obtains the official Real-ESRGAN macOS release.
-It preserves original discs, saves and previously prepared movies/startup media,
-and retains a backup of the replaced HD pack. Enable HD textures and media under
-**Shift+Q > Graphics and performance**. The new Mac preparation command has
-not yet completed a physical Mac test. [Commands and paths](MACOS.md#hd-pictures-text-and-movies).
-
-## Installation
-
-Windows 0.4.0 installers default to `Menus`: HD pictures, fonts and HUD are prepared for both Arcade and Simulation. The Simulation US v1.2 disc produces 461 pictures. `-HdMedia Original` skips preparation; `MenusAndMovies` additionally processes full-screen movies.
-
-After installing the original discs, double-click `PREPARE-HD.bat` to choose pictures, pictures plus movies, and an optional local BIOS file. The script preserves existing saves and original disc data.
-
-Use the source installer or the player installer with `-HdMedia Menus` for pictures, or `-HdMedia MenusAndMovies` for pictures and all three full-screen Arcade movies:
-
-```powershell
-./scripts/install.ps1 -DiscImage 'D:/Games/GT2.cue' -HdMedia MenusAndMovies -Bios 'D:/BIOS/scph5501.bin'
-```
-
-For an already installed game, without extracting the discs again:
-
-```powershell
-./scripts/prepare-hd.ps1 -Runtime ./runtime -BuildDir ./build_install -HdMedia MenusAndMovies -Bios 'D:/BIOS/scph5501.bin'
-```
-
-The player package uses `-BuildDir ./tools`. `-HdMedia Original` leaves original pictures/video in use on a fresh installation. Omitting `-Bios` skips firmware capture. Existing HD data is not removed when the option is omitted. Switch **VR menu → Graphics and performance → HD textures and media** off to use original disc resources. The choice is saved and shared by Arcade and Simulation. Pictures and UI change on resume; movies change on their next playback. The separate **Texture filtering** setting still controls smoothing/mipmaps.
-
-The installer downloads a SHA-256-pinned Real-ESRGAN NCNN Vulkan package and uses its `realesrgan-x4plus` model. A Vulkan-capable Windows GPU is required for preparation. Videos can take a long time and tens of gigabytes of temporary disk space. Intermediate files remain in `.hd-work` for inspection and resuming completed movies. Completed indexed interface atlases are also reused on later runs. Keep free space for both the old pack and its replacement. Existing packs are backed up before replacement, and saves/disc bytes are not modified.
+After disc import, run `scripts/prepare-hd.ps1` with `-Runtime` and `-BuildDir`
+on Windows or `python3 scripts/prepare-hd-macos.py --help` on macOS.
+Use `-HdMedia Menus` for still images or `-HdMedia MenusAndMovies` for video as well.
+Processing may take hours. Keep the cache to resume interrupted jobs.
 
 ## Coverage
 

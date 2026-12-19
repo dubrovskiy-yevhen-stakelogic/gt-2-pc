@@ -5,6 +5,17 @@ new drop-in layout. No disc, save, executable or setting is inside either pack.
 
 ## Install textures
 
+**Windows game data**
+
+If you just extracted the ZIP, run `INSTALL-PC.bat` first. Choose a data folder and import your GT2 disc.
+Copy `textures` into that folder beside `PLAY.bat` and `gt2game.exe`. Disc folders such as
+`arcade` and `simulation` may have a suffix for modified discs.
+
+Already playing? Open `install-location.txt` beside `GT2.bat` to find your data folder.
+You can also start GT2, press **Ctrl+Shift+Esc**, open **Details**, right-click
+`gt2game.exe` and choose **Open file location**. Some installations use
+`%LOCALAPPDATA%\GT2-VR\runtime`. If it's missing, don't create it manually.
+
 Extract the HD archive into the **game data folder**, where `arcade` and
 `simulation` are located (not necessarily the folder containing the MSI program).
 The result is:

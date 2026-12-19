@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 function Assert($Condition, [string]$Message) { if (!$Condition) { throw $Message } }
 # Load only the production downloader; do not prepare discs or launch any core.
-$source = Join-Path (Split-Path $PSScriptRoot) 'scripts/prepare-hd.ps1'
+$source = Join-Path (Split-Path $PSScriptRoot) 'scripts/startup-media.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($source, [ref]$tokens, [ref]$parseErrors)
 Assert (!$parseErrors.Count) 'Installer has PowerShell syntax errors.'

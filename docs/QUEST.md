@@ -117,7 +117,7 @@ python scripts/package-quest-gt4.py --pack <model-set> --native <native-overlay>
 
 Build the current source-kit APK first. The installer verifies the bundle before installation, transfers it as one file, verifies the transferred hash, and checks every extracted model/catalogue file. The two discs share one model set. The bundle never contains saves, settings, disc images or HD menus. Existing preferences remain unchanged; enable **Cockpit / driver view > GT4 model set** in the game's settings when desired. Retain your previous model bundle for rollback.
 
-Optional offline media preparation captures the complete, unskippable PlayStation startup and boot audio from a local BIOS dump. It also prepares HD backgrounds/movies and enlarged menu/HUD atlases; see [HD media](HD-MEDIA.md). Smooth + mipmaps filtering reduces distant texture aliasing. Disc publisher/warning artwork and existing Arcade movies remain supported. Build, signing and desktop tests do not replace headset checks of comfort, controls and sustained performance.
+Optional offline media preparation captures the complete, unskippable PlayStation startup and boot audio from a local BIOS dump. See [texture pack installation](TEXTURE-PACKS.md) for optional textures. Smooth + mipmaps filtering reduces distant texture aliasing. Disc publisher/warning artwork and existing Arcade movies remain supported. Build, signing and desktop tests do not replace headset checks of comfort, controls and sustained performance.
 
 ### HD resources and shared preferences
 
