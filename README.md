@@ -30,7 +30,7 @@ Use the **arrow keys** to navigate, **Enter** to select and **Esc** to go back. 
 The following options are off by default in builds after 1.2.0.
 
 - **Race settings > CPU Skill > Advanced** varies braking, cornering and pace for offline GT2 opponents. It also gives half of the opponents with weaker tyres on both axles the player's tyre compound.
-- **Race settings > Visual car damage** is on by default. It adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
+- **Graphics and performance > Visual car damage** is on by default. It adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
 - **Race settings > Car sound > Gain** makes your car louder in live races. Replays keep the original mix.
 - **Graphics > Distance Fade** blends distant objects into the sky when you set a draw distance in metres. Flat views also offer **Edge Smoothing** and **Bloom**. Bloom starts on in flat mode. Vanilla and Low Spec turn it off. **Depth of Field** is available in the desktop flat view.
 
@@ -59,13 +59,13 @@ Wheel and VR controller bindings are also available in their respective controls
 | Volumetric beams | Makes the light cones visible in the air. |
 | Beam quality | With volumetric beams enabled, switch between Standard (default), High and Ultra while driving. Higher levels smooth the edges and fade the light more gradually with distance. |
 | Headlight car shadows | Cars in the beams cast soft shadows on the course. Uses simplified silhouettes for up to four nearby cars. |
-| Breakable headlights | A deep dent around a headlight can break that lamp and cut its beam until repair. Light contact leaves it working. Enabled by default. Requires **Race settings → Visual car damage**. Set both before the race. |
+| Breakable headlights | A deep dent around a headlight can break that lamp and cut its beam until repair. Light contact leaves it working. Enabled by default. Requires **Graphics and performance → Visual car damage**. Set both before the race. |
 
 For lower GPU load, try disabling volumetric beams and car shadows first. Lens placement is estimated on models without separate lamp geometry.
 
 ### Inspecting damage
 
-Turn on **F10 → Race settings → Visual car damage** before starting a race. Impacts can dent the body, and each headlight can fail independently if the surrounding bodywork crumples. Pit repairs restore both the body and the lights. These effects do not change how the car handles.
+Turn on **F10 → Graphics and performance → Visual car damage** before starting a race. Impacts can dent the body, and each headlight can fail independently if the surrounding bodywork crumples. Pit repairs restore both the body and the lights. These effects do not change how the car handles.
 
 ![Dodge Viper with a damaged front corner and one headlight still working](docs/images/headlights-viper-damage.png)
 
@@ -189,7 +189,9 @@ You can also start GT2, press **Ctrl+Shift+Esc**, open **Details**, right-click
 `gt2game.exe` and choose **Open file location**. Some installations use
 `%LOCALAPPDATA%\GT2-VR\runtime`. If it's missing, don't create it manually.
 
-Restart the game and enable **F10 → HD textures → HD texture pack**.
+Restart the game and open **F10 → Content and media → HD texture pack**. Switch the first row **ON**. Blue rows marked **>** open submenus. **HD menus and movies** controls a separate set of assets.
+
+**Project A-Spec 1.2.1** uses the Simulation pack. Keep the files in `textures/simulation/` under the same game data folder that contains `simulation-aspec/`.
 See the [texture pack guide](docs/TEXTURE-PACKS.md) for folder examples, Steam Deck and Quest instructions.
 
 **The supplied HD pictures are AI-generated, not the work of an artist.** Expect

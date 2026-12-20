@@ -135,8 +135,14 @@ struct GamePanel : NativeCanvas {
             const size_t first=sel<0?0:size_t(sel)/10*10;
             for(size_t i=first;i<std::min(rows.size(),first+10);++i) {
                 float y=141+34.f*float(i-first);
-                Quad(36,y,728,32,int(i)==sel?red:i%2?0x1b1e24:0x22252b);
-                Label(51,y+16,rows[i].substr(0,85),19,white,690);
+                const bool submenu=rows[i].ends_with("...");
+                const bool active=int(i)==sel;
+                const uint32_t ink=submenu && !active ? 0x85dcff : white;
+                Quad(36,y,728,32,active?red:submenu?0x123449:i%2?0x1b1e24:0x22252b);
+                if (submenu) {
+                    Label(51,y+16,rows[i].substr(0,rows[i].size()-3),19,ink,650);
+                    Label(731,y+16,">",21,ink,24);
+                } else Label(51,y+16,rows[i].substr(0,85),19,ink,690);
             }
             Label(40,498,status,16,muted,rows.size()>10?610.f:715.f);
             if(rows.size()>10)Label(682,498,std::to_string(first/10+1)+" / "+std::to_string((rows.size()+9)/10),17,white,76);

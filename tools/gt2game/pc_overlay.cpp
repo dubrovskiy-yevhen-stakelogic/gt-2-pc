@@ -1254,7 +1254,7 @@ enum : int { kGfxPreset = 0, kGfxResolution, kGfxFrameLimit,
 #endif
              kGfxMsaa, kGfxDistance, kGfxMirrorDistance, kGfxFilter, kGfxReflections,
              kGfxProfiler, kGfxVsync, kGfxPresentation, kGfxScenery, kGfxMapping, kGfxDistanceFade, kGfxSceneScale, kGfxStaticCache,
-             kGfxHeadlights, kGfxEdgeSmoothing, kGfxBloom,
+             kGfxDamage, kGfxHeadlights, kGfxEdgeSmoothing, kGfxBloom,
 #ifndef __EMSCRIPTEN__
              kGfxDepthOfField,
 #endif
@@ -1308,12 +1308,12 @@ void ShowSettingsMenu(GameWindow& window) {
         }
         if (page == 13) {
             title = "GT2 VR / CONTENT AND MEDIA";
-            rows = {"Change game (Arcade / Simulation)"};
+            rows = {"Change game (Arcade / Simulation)..."};
             if (discImportAvailable) rows.push_back("Import another game disc...");
-            rows.push_back(std::string("HD textures and media: ") + (gt2::hd::Enabled() ? "ON" : "OFF"));
+            rows.push_back(std::string("HD menus and movies: ") + (gt2::hd::Enabled() ? "ON" : "OFF"));
             rows.push_back(std::string("GT4 car models: ") + (gt4ModelSet ? "ON" : "OFF"));
             rows.push_back("PlayStation intro: " + std::string(playStationIntro ? "ON" : "OFF"));
-            rows.push_back("HD textures...");
+            rows.push_back(std::string("HD texture pack: ") + (gt2::generated::Enabled() ? "ON..." : "OFF..."));
             rows.push_back("Back");
         }
         if (page == 1) {
@@ -1352,7 +1352,8 @@ void ShowSettingsMenu(GameWindow& window) {
             if (vr) rows.push_back("Foveation: " + std::string(foveation == 0 ? "Off" : foveation == 1 ? "Low" : foveation == 2 ? "Balanced" : "High"));
             else rows.push_back("Scene scale: " + std::to_string(graphics.renderScale) + "%"); // advanced: the scene inside the output
             rows.push_back("Static course cache: " + std::string(graphics.staticCourseCache ? "ON" : "OFF"));
-            rows.push_back("Headlights");
+            rows.push_back(std::string("Visual car damage: ") + (gt2::pc::visualDamage ? "ON" : "OFF"));
+            rows.push_back("Headlights...");
             if (!vr) {
                 rows.push_back("Edge Smoothing: " + std::string(graphics.edgeSmoothing ? "ON" : "OFF"));
                 rows.push_back("Bloom: " + std::string(graphics.bloom ? "ON" : "OFF"));
@@ -1373,8 +1374,8 @@ void ShowSettingsMenu(GameWindow& window) {
             title = "GT2 VR / OPTIONS AND CHEATS";
             rows = {"Arcade - all tracks: " + std::string(gt2::pc::unlockCourses ? "ON" : "OFF"),
                 "Arcade - all cars: " + std::string(gt2::pc::unlockCars ? "ON" : "OFF"),
-                "Simulation - all licences GOLD", "Simulation - 99,999,999 credits", "Simulation - all cars catalogue",
-                "Simulation - event unlock: " + std::string(gt2::pc::unlockSimulationEvents ? "ON" : "OFF"), "Simulation - GT4 cars catalogue", "Add all cars to garage",
+                "Simulation - all licences GOLD", "Simulation - 99,999,999 credits", "Simulation - all cars catalogue...",
+                "Simulation - event unlock: " + std::string(gt2::pc::unlockSimulationEvents ? "ON" : "OFF"), "Simulation - GT4 cars catalogue...", "Add all cars to garage",
                 "Simulation - car damage: " + std::string(gt2::pc::simulationDamage ? "ON" : "OFF"),
                 "Auto replay: " + std::string(gt2::pc::skipRaceReplays ? "OFF" : "ON"),
                 "Turbo section fix: " + std::string(TurboSectionLabel()),
@@ -1387,8 +1388,7 @@ void ShowSettingsMenu(GameWindow& window) {
                 "Career laps: x"+std::to_string(careerLapsMultiplier),
                 "Career tyre wear: "+(careerTyreWearScale ? "x"+std::to_string(careerTyreWearScale) : std::string("OFF")),
                 "CPU Handicap: "+std::string(aiCatchUp ? "ON" : "OFF"),
-                "CPU Skill: "+std::string(cpuVariation ? "Advanced" : "Original"),
-                "Visual car damage: "+std::string(gt2::pc::visualDamage ? "ON" : "OFF")};
+                "CPU Skill: "+std::string(cpuVariation ? "Advanced" : "Original")};
             if(racePhysicsLabel)rows.push_back(racePhysicsLabel());
             rows.push_back(std::string("Engine sound: ") + (engineAudioMode == 1 ? "GT4" : engineAudioMode == 2 ? "Hybrid" : "GT2"));
             rows.push_back(gt2::audio::useGt4Music ? "Music: GT4" : "Music: GT2");
@@ -1413,13 +1413,13 @@ void ShowSettingsMenu(GameWindow& window) {
         }
         if (page == 6) {
             title = "GT2 VR / CONTROLS";
-            rows = {"Steering and wheel", "Controller buttons", std::string("Brake to reverse (AT): ")+(controlBindings.brakeReverse ? "ON" : "OFF"),
+            rows = {"Steering and wheel...", "Controller buttons...", std::string("Brake to reverse (AT): ")+(controlBindings.brakeReverse ? "ON" : "OFF"),
                 std::string("Steering stick: ")+(controlBindings.steeringStick ? "Right" : "Left"), "Reset controller and keyboard", "Vibration: " + std::to_string(rumble) + "%", "Back"};
         }
         if (page == 6 && !vr) {
-            rows = {std::string("Controller layout: ") + (desktopCustom ? "Custom" : "Original game"), "Controller buttons",
+            rows = {std::string("Controller layout: ") + (desktopCustom ? "Custom" : "Original game"), "Controller buttons...",
                 std::string("Custom steering stick: ") + (desktopBindings.steeringStick ? "Right" : "Left"),
-                "DualSense pedal resistance: " + std::to_string(adaptive) + "%", "Keyboard bindings",
+                "DualSense pedal resistance: " + std::to_string(adaptive) + "%", "Keyboard bindings...",
                 std::string("Brake to reverse (AT): ") + (desktopBindings.brakeReverse ? "ON" : "OFF"),
                 "Reset controller and keyboard", "Vibration: " + std::to_string(rumble) + "%", "Back"};
         }
@@ -1564,7 +1564,10 @@ void ShowSettingsMenu(GameWindow& window) {
                         window.Close(); done = true;
                     } else { page = 13; selected = 0; }
                 }
-                else if (page == 1 && selected == kGfxHeadlights) {
+                else if (page == 1 && selected == kGfxDamage) {
+                    gt2::pc::visualDamage = !gt2::pc::visualDamage;
+                    status = "Saved. Visual car damage applies from the next race.";
+                } else if (page == 1 && selected == kGfxHeadlights) {
                     if (accept) { page = 17; selected = 0; }
                 } else if (page == 17) {
                     bool* lights[] = {&gt2::pc::lampGlow, &gt2::pc::lampVolume, nullptr, &gt2::pc::lampShadows, &gt2::pc::lampDamage};
@@ -1574,7 +1577,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         gt2::pc::lampQuality = (gt2::pc::lampQuality + (direction < 0 ? 2 : 1)) % 3;
                         status = gt2::pc::lampVolume ? "Saved. Beam quality applies immediately." : "Enable Volumetric beams to see this setting.";
                     } else if (selected == 4 && !gt2::pc::visualDamage) {
-                        status = "Enable Visual car damage in Race settings first.";
+                        status = "Enable Visual car damage in Graphics first.";
                     } else if (direction || accept) {
                         auto& option = *lights[selected];
                         option = !option;
@@ -1682,7 +1685,12 @@ void ShowSettingsMenu(GameWindow& window) {
                     } else if(direction || accept) {
                         if(!selected)gt2::generated::SetEnabled(!gt2::generated::enabled);
                         else gt2::generated::categories^=1u<<unsigned(selected-1);
-                        status=gt2::generated::enabled?"Saved. Applies on resume.":"Preferences saved. HD texture pack is off.";
+                        std::error_code ec;
+                        if (!gt2::generated::enabled) status="Saved. HD texture pack is off.";
+                        else if (!gt2::generated::allowed) status="HD packs disabled by the launch preset.";
+                        else if (gt2::generated::root.empty() || !std::filesystem::is_directory(gt2::generated::root,ec))
+                            status="Pack not found. Check the textures folder in your game data.";
+                        else status="Saved. Applies on resume.";
                     }
 
                 } else if (page == 2) {
@@ -1728,7 +1736,7 @@ void ShowSettingsMenu(GameWindow& window) {
                     }
                     if (selected == 12 && page == 2 && accept) { page = 0; selected = kMainOptions; }
                 } else if (page == 16) {
-                    const int physicsRow = racePhysicsLabel ? 7 : -1;
+                    const int physicsRow = racePhysicsLabel ? 6 : -1;
                     const int carSoundRow = int(rows.size()) - 2;
                     if (selected==0 && direction) raceOpponents=gt2::shell::StepOpponentCount(raceOpponents,direction);
                     if (selected==1 && direction) raceOpponentSource=(raceOpponentSource+direction+3)%3;
@@ -1736,10 +1744,6 @@ void ShowSettingsMenu(GameWindow& window) {
                     if (selected==3 && direction) careerTyreWearScale=gt2::shell::StepTyreWearScale(careerTyreWearScale,direction);
                     if (selected==4 && direction) aiCatchUp=!aiCatchUp;
                     if (selected==5 && direction) cpuVariation=!cpuVariation;
-                    if (selected==6 && direction) {
-                        gt2::pc::visualDamage = !gt2::pc::visualDamage;
-                        status = std::string("Saved. Visual car damage: ") + (gt2::pc::visualDamage ? "ON." : "OFF.") + " Applies from the next race.";
-                    }
                     if (selected==int(rows.size())-1 && accept) { page=0; selected=kMainRace; }
                     else if (selected == carSoundRow - 1 && direction) {
                         gt2::audio::useGt4Music = !gt2::audio::useGt4Music;
@@ -1760,7 +1764,7 @@ void ShowSettingsMenu(GameWindow& window) {
                         status = "Saved. Cars without imported sounds use GT2 audio.";
                     }
                     else if(selected==physicsRow && direction && racePhysicsToggle) status=racePhysicsToggle(direction);
-                    else if(selected!=6) status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
+                    else status=selected==0 ? "Saved. Applies to the next Arcade race or GT Mode road event / championship."
                         : selected==1 ? "Saved. Opponent catalogue applies to offline Arcade races."
                         : selected==2 ? "Saved. Career laps apply to the next GT Mode event or championship race."
                         : selected==3 ? "Saved. Career tyre wear applies to the next GT Mode event or championship race."

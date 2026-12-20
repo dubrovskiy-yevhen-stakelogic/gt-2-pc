@@ -37,7 +37,7 @@ A modified Simulation or Arcade dataset installs into its own folder (`simulatio
 mode's pack (`textures/simulation`). A folder named exactly like the install folder,
 such as `textures/simulation-aspec`, still takes priority if present.
 
-Enable **HD texture pack** in **HD textures** in the VR/graphics menu. Individual
+Open **F10 → Content and media → HD texture pack** and enable the first row. Individual
 categories can be disabled. Turning the pack off restores original textures.
 The setting is saved. Select texture packs in settings; there is no R3 shortcut.
 

@@ -87,6 +87,10 @@ code in place.
 2. In `src/gt2formats/exe_profile.cpp`, add `{ "<sha1>", "<name>", &kProfiles[<base>] }` to `kKnownMods`.
 3. In `scripts/gt2_disc.py`, add `"<sha1>": "simulation"` (or `"arcade"`) to `MODS` so the Python installers accept it.
 
+## A-Spec rally events
+
+In Project A-Spec 1.2.1, a CPU driver races the car listed for each rally event. The original input recordings drift off course with the modified physics. The rival runs without car contact, so you can race against its time. The [Simulation HD texture pack](TEXTURE-PACKS.md) also works with this dataset.
+
 ## Limitations
 
 - The GT2+ Arcade xdelta targets US Arcade **v1.1** (`23803938…`); it refuses the v1.0 disc (`231f9dba…`) with a

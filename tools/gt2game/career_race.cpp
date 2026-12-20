@@ -1,6 +1,7 @@
 #include "pc_overlay.h"
 // GT-mode career races: headless (--career) and from the menus (see career_race.h).
 #include "career_race.h"
+#include "gt2formats/dataset.h"
 
 #include "platform/os/keys.h"
 #include "platform/os/paths.h"
@@ -197,11 +198,14 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     plan->grid = PickCareerGrid(data, event, language, pick, recorded ? 1 : size_t(RaceOpponentCount() + 1),
                                 demo ? nullptr : &gt2::career::GarageCarAt(g, g.currentCar));
     if (recorded) {
-        // Slot 0 becomes the player below; the picked opponent moves to slot 1 and its recorded lap drives it. Without a
-        // ghost file the race is solo (as GT2 is without one).
+        // Slot 0 becomes the player. The event supplies the rival for slot 1.
         const career::GridCar opponent = plan->grid.empty() ? career::GridCar{} : plan->grid[0];
         plan->grid.assign(1, career::GridCar{});
-        if (const std::optional<RallyGhost> ghost = RallyGhostOf(vol, event, opponent.carId)) {
+        if (opponent.carId && IdentifyDataset(vol).suffix == "aspec") {
+            // Retail ghost inputs drift with A-Spec physics. Drive the event car with the CPU.
+            plan->grid.push_back(opponent);
+            std::printf("rally: A-Spec CPU opponent for %s on %s\n",event.name.c_str(),event.course.c_str());
+        } else if (const std::optional<RallyGhost> ghost = RallyGhostOf(vol, event, opponent.carId)) {
             plan->grid.push_back(opponent);
             plan->ghostParams = ghost->params;
             plan->ghostStream = ghost->stream;
@@ -285,7 +289,10 @@ void BuildEventRace(const DiscImage& disc, const GtfsVolume& vol, const career::
     out.cpuVariationEnabled = gt2::shell::CpuVariationForMode(out.constants.gameMode, CpuVariationEnabled());
     out.constants.cpuVariation.enabled = out.cpuVariationEnabled;
     for (const career::GridCar& car : p.grid) AddCarRecord(vol, data.tables, car.carId, car.config, PaintIndexOf(data, car.carId, car.paint), out);
-    if (p.dirt && p.grid.size() == 2) { // car 1: the recorded opponent (entry kind 2, no contact), starting from its grid slot
+    if (p.dirt && p.grid.size() == 2 && p.ghostStream.empty()) {
+        out.gridSlots = {0, 1};
+        out.entryKinds = {sim::kEntryPlayer1, sim::kEntryAi};
+    } else if (p.dirt && p.grid.size() == 2) { // car 1: the recorded opponent (entry kind 2, no contact), starting from its grid slot
         out.gridSlots = {0, p.ghostGridSlot}; // the player's slot and the recorded opponent's: they must not share a grid box
         out.entryKinds = {sim::kEntryPlayer1, sim::kEntryGhost};
         out.transmissions = {0, p.ghostTransmission};

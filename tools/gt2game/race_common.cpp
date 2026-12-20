@@ -377,6 +377,9 @@ std::vector<sim::RaceSlot> GridSlots(const RaceData& data, size_t carCount, cons
         // --ai-player: the AI drives the player entries (player 1, and player 2 of a 2 player Battle - the capture aid switches both).
         const bool playerEntry = i == 0 || slot.entryKind == sim::kEntryPlayer2;
         slot.controlClass = (playerEntry && options.aiPlayer) ? 2 : sim::EntryControlClass(slot.entryKind);
+        // A CPU-driven rally rival still runs against the clock without car contact.
+        if (data.constants.gameMode == 11 && i == 1 && slot.entryKind == sim::kEntryAi)
+            slot.contactType = sim::EntryContactType(sim::kEntryGhost,11,false);
         slot.transmission = i < data.transmissions.size() ? data.transmissions[i] : options.manual ? 1 : 0;
         if (slot.entryKind == sim::kEntryPlayer1) slot.dirtLevel = data.dirtLevel; // 0x80012CD4: 0x801D58B4 -> body + 0x658
         slot.gridOffset = sim::HandicapGridOffset(slot.entryKind, data.handicap, data.constants.gameMode); // 0x80012CD4: race block + 6
@@ -627,7 +630,7 @@ std::array<uint16_t, 16> PedalTable(const DiscImage& disc) {
 std::optional<ReplayFile> ReadDirtGhostFile(const GtfsVolume& vol, char letter, const std::string& course,
                                             const std::string& event, std::optional<sim::CarParams>& params) {
     // A-Spec 1.2.1 retains the retail input recordings but changes the physics tables: those ghosts leave the
-    // recorded line and do not finish. Keep its previous solo races until compatible recordings are available.
+    // recorded line and do not finish. The career grid uses a CPU driver instead.
     if (IdentifyDataset(vol).suffix == "aspec") return std::nullopt;
     const GtfsEntry* entry = vol.Find(std::string("dirt/a") + letter + "_" + course);
     if (!entry) return std::nullopt;
