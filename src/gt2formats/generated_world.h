@@ -60,14 +60,31 @@ inline std::filesystem::path TextureDirectory(const std::filesystem::path& path)
     const char* overrideRoot=std::getenv("GT2_TEXTURE_PACK_ROOT");
     return overrideRoot && *overrideRoot ? std::filesystem::absolute(overrideRoot) : path.parent_path()/"textures";
 }
+inline std::filesystem::path DatasetPack(const std::filesystem::path& parent,const std::string& mode) {
+    // A combined disc can switch modes without changing its install directory.
+    auto name=discDir.filename();
+    if(name=="simulation" || name=="arcade")return parent/mode;
+    return parent/name;
+}
+inline std::filesystem::path ResolvePack(const std::string& mode) {
+    namespace fs=std::filesystem;
+    const auto parent=TextureDirectory(discDir);
+    const auto named=DatasetPack(parent,mode);
+    if(fs::is_directory(named))return named;
+    if(!mode.empty() && fs::is_directory(parent/mode))return parent/mode;
+    if(fs::is_directory(parent) && ((!fs::is_directory(parent/"simulation") && !fs::is_directory(parent/"arcade"))
+        || fs::is_directory(parent/"_shared") || fs::is_directory(parent/"_gpu") || fs::is_directory(parent/"_hud")))
+        return parent;
+    return discDir/"generated-world";
+}
 inline void SelectPack(const std::string& mode) {
     discMode=mode;
-    const auto parent=TextureDirectory(discDir);
-    const auto named=parent/discDir.filename();
-    if(std::filesystem::is_directory(named))root=named;
-    else if(!mode.empty() && std::filesystem::is_directory(parent/mode))root=parent/mode;
-    else if(std::filesystem::is_directory(parent))root=parent;
-    else root=discDir/"generated-world";
+    root=ResolvePack(mode);
+}
+inline bool PackAvailable() {
+    if(discDir.empty())return false;
+    try { return std::filesystem::is_directory(ResolvePack(discMode)); }
+    catch(const std::filesystem::filesystem_error&) { return false; }
 }
 inline void SetRoot(const std::string& discPath) {
     auto path=std::filesystem::absolute(discPath).lexically_normal();

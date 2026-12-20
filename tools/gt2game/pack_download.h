@@ -131,12 +131,11 @@ struct Job { Pack pack; fs::path dest; };
 inline Job Target(const Pack& pack) {
     using namespace gt2::generated;
     Check(!discDir.empty() && fs::is_directory(discDir),"Open a GT2 disc first.");
-    const auto here=discDir.filename().string();
     bool active=discMode==pack.mode;
     auto path=active?discDir:discDir.parent_path()/pack.mode;
     const auto parent=TextureDirectory(path);
-    const auto mode=active?here:std::string(pack.mode);
-    if(fs::is_directory(parent/mode))return {pack,parent/mode};
+    const auto named=active?DatasetPack(parent,pack.mode):parent/pack.mode;
+    if(fs::is_directory(named))return {pack,named};
     if(fs::is_directory(parent/"_shared") || fs::is_directory(parent/"_gpu") || fs::is_directory(parent/"_hud"))
         throw std::runtime_error("Custom pack detected. Files kept.");
     return {pack,parent/pack.mode};

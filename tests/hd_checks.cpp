@@ -122,6 +122,16 @@ int main() {
             fs::create_directories(mod/"textures"/"simulation");
             gt2::generated::SetRoot(mod.string());
             Require(gt2::generated::root==mod/"textures"/"simulation");
+            fs::create_directories(base/"simulation");
+            gt2::generated::SetRoot((base/"simulation").string());
+            gt2::generated::SelectPack("arcade");
+            Require(!gt2::generated::PackAvailable());
+            fs::create_directories(common/"arcade");
+            Require(gt2::generated::PackAvailable());
+            gt2::generated::SelectPack("arcade");
+            Require(gt2::generated::root==common/"arcade");
+            gt2::generated::SelectPack("simulation");
+            Require(gt2::generated::root==common/"simulation");
             fs::create_directories(base/"renamed disc");
             gt2::generated::SetRoot((base/"renamed disc").string());
             gt2::generated::SelectPack("simulation");

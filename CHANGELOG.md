@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.0 - 2026-12-20
 
 ### Headlights, damage and replays
 
@@ -11,6 +11,7 @@
 ### Tracks and graphics
 
 - Download Arcade or Simulation textures directly from **Content and media > HD texture pack > Download HD packs** on Windows, PCVR and Quest. The installer checks SHA-256, respects custom data locations and preserves existing packs. Enable the pack and restart after installation.
+- Select the HD pack for the active mode on combined discs. The settings menu detects newly installed packs before the next launch.
 - Keep distant road copies hidden when combining **Entire course** and **Max** scenery detail. Align matching asphalt tiles on original GT2 roads and clip overlapping scenery at the Rome start. (#219, #246, #254)
 - Restore GT4 car bodies in the rear-view mirror and correct reflection colours on original GT2 cars. (#242, #252)
 - Add distance fade for finite draw distances. Flat views gain edge smoothing and bloom, with depth of field available on desktop. Bloom starts enabled in flat mode except on Vanilla and Low Spec. (#236)
@@ -25,8 +26,9 @@
 
 ### Installation and GT4
 
+- Import all eight GT4 exhaust variants from the USA catalogue. (#241)
 - Batch GT4 extraction and model conversion, recover interrupted Windows imports and skip incompatible paint data on replacement bodies. (#249)
-- Fix track loading with negative cell coordinates in Windows release builds.
+- Fix a Windows release build crash on GT4 tracks with negative cell coordinates.
 - Remove the offline HD preparation shortcut from player packages. Manual texture installation remains available.
 
 ## 1.2.0 - 2026-12-16

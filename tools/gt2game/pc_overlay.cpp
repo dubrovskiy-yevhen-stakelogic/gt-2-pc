@@ -1710,12 +1710,11 @@ void ShowSettingsMenu(GameWindow& window) {
                     } else if(direction || accept) {
                         if(!selected)gt2::generated::SetEnabled(!gt2::generated::enabled);
                         else gt2::generated::categories^=1u<<unsigned(selected-1);
-                        std::error_code ec;
                         if (!gt2::generated::enabled) status="Saved. HD texture pack is off.";
                         else if (!gt2::generated::allowed) status="HD packs disabled by the launch preset.";
-                        else if (gt2::generated::root.empty() || !std::filesystem::is_directory(gt2::generated::root,ec))
+                        else if (!gt2::generated::PackAvailable())
                             status="Pack not found. Check the textures folder in your game data.";
-                        else status="Saved. Applies on resume.";
+                        else status="Saved. Restart after installing a new pack.";
                     }
 
                 } else if (page == 2) {
