@@ -338,9 +338,36 @@ void Fixtures() {
 
     Require(gt2view::SceneryEntry(track,instance,1,0,0,-1,true)==0,
         "maximum detail preserves the empty near LOD of distant-only scenery");
-    Require(gt2view::SceneryEntry(track,instance,1,100u*65536u,10000,-1,true)==1,
+    Require(gt2view::SceneryEntry(track,instance,1,100u*65536u,10000,-1,true)==0,
+        "full course keeps distant proxies hidden even with maximum detail");
+    Require(gt2view::SceneryEntry(track,instance,1,100u*65536u,10000,500,true)==1,
         "maximum detail still draws distant-only scenery at its authored far distance");
 
+    {
+        gt2::Track road;
+        road.chunks.resize(1);
+        auto& chunk=road.chunks.front();
+        chunk.road.vertices={{0,0,0},{640,0,0},{640,0,640},{0,0,640},{1280,0,0},{1280,0,640}};
+        gt2::TrackPolygon tile;
+        tile.primCode=0x2c;
+        tile.vertex={0,1,2,3};
+        chunk.road.polygons.push_back(tile);
+        tile.vertex={1,4,5,2};
+        chunk.road.polygons.push_back(tile);
+        chunk.surfaceGrid.cells[0]={0,1};
+        gt2::TrackUvSet atlas;
+        atlas.u={0,31,31,0};
+        atlas.v={0,0,31,31};
+        std::vector<std::vector<gt2::TrackUvSet>> uv{{atlas,atlas}};
+        Require(gt2view::AlignAsphalt(road,uv)==1 && uv[0][1].u[0]==31 && uv[0][1].u[3]==31 &&
+                uv[0][1].v==atlas.v,"shared asphalt edge samples match");
+        uv[0][1]=atlas;
+        uv[0][1].clut=1;
+        Require(gt2view::AlignAsphalt(road,uv)==0,"unrelated palettes stay separate");
+        uv[0][1]=atlas;
+        chunk.surfaceGrid.cells[0]={0};
+        Require(gt2view::AlignAsphalt(road,uv)==0,"road decals keep authored mapping");
+    }
     gt2::Track surface;
     surface.chunks.resize(1);
     surface.chunks[0].road.vertices={{0,0,0},{640,0,0},{0,640,0}};
@@ -587,7 +614,8 @@ void Scan(const char* path, bool carsOnly=false) {
                 const std::array<double,3> eye = {chunk.centre[0]/65536.0, chunk.centre[1]/65536.0, chunk.centre[2]/65536.0};
                 const std::array<std::array<double,3>,3> axes = {{{1,0,0},{0,-1,0},{0,0,1}}};
                 const auto distance=gt2::SceneryLodMeasure(gt2::SceneryCameraSpace(instance, eye, axes), gt2::SceneryLodK(256,instance.lodDivisor));
-                Require(gt2view::SceneryEntry(track,instance,0,distance,1e12,-1,false)==0,
+                Require(gt2view::SceneryEntry(track,instance,0,distance,1e12,-1,false)==0 &&
+                        gt2view::SceneryEntry(track,instance,0,distance,1e12,-1,true)==0,
                     p+": full course selects authored near detail, including empty distant-copy sentinels");
             }
         }

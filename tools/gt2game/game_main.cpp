@@ -64,6 +64,7 @@
 #include "game_window.h"
 #include "save_transfer_guard.h"
 #include "gt2formats/hd_media.h"
+#include "gt2formats/generated_world.h"
 #include "gt2formats/model_set.h"
 #include "graphics_options.h"
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
@@ -433,6 +434,7 @@ int GameMain(int argc, char** argv) {
         }
         if (arcadeMode && combinedDisc) SetCombinedArcadeFlow(true);        // --arcade on a combined disc
         if (!profile.reference) std::printf("disc: %s (%s), address profile of that build\n", profile.name, profile.exeName);
+        gt2::generated::SelectPack(profile.arcade || (combinedDisc && (combinedArcade || arcadeMode)) ? "arcade" : "simulation");
         if (exeImage.modName) std::printf("executable: %s (SHA-1 %s)\n", exeImage.modName, exeImage.fileSha1.c_str());
         if (!raceScreenCheck.empty()) return RunRaceScreenCheck(disc, vol, raceScreenCheck);
         if (raceMenuCheck) return RunRaceMenuCheck(disc, vol, argc, argv);

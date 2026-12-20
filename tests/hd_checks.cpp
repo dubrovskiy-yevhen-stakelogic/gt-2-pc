@@ -1,4 +1,5 @@
 #include "gt2formats/hd_media.h"
+#include "gt2formats/generated_world.h"
 #include "game/shell/shared_vr_settings.h"
 #include "game/shell/title_options.h"
 #include "gt2formats/hd_ui.h"
@@ -107,6 +108,25 @@ int main() {
         Reject([&]{gt2::hd::Movie bad(path);});
         fs::create_directory(dir/"hd"); std::ofstream(dir/"hd/profile.txt")<<"profile-a";
         std::ofstream(dir/"hd/title.png")<<"present";
+        if (!std::getenv("GT2_TEXTURE_PACK_ROOT")) {
+            const auto base=dir/"Custom game folder";
+            const auto common=base/"textures";
+            const auto mod=base/"simulation-aspec";
+            fs::create_directories(mod);
+            fs::create_directories(common/"simulation");
+            gt2::generated::SetRoot(mod.string());
+            Require(gt2::generated::root==common/"simulation");
+            fs::create_directories(common/"simulation-aspec");
+            gt2::generated::SetRoot(mod.string());
+            Require(gt2::generated::root==common/"simulation-aspec");
+            fs::create_directories(mod/"textures"/"simulation");
+            gt2::generated::SetRoot(mod.string());
+            Require(gt2::generated::root==mod/"textures"/"simulation");
+            fs::create_directories(base/"renamed disc");
+            gt2::generated::SetRoot((base/"renamed disc").string());
+            gt2::generated::SelectPack("simulation");
+            Require(gt2::generated::root==common/"simulation");
+        }
         gt2::hd::SetRoot(dir.string(),"profile-b"); Require(gt2::hd::Asset("title.png").empty());
         gt2::hd::SetRoot(dir.string(),"profile-a"); Require(!gt2::hd::Asset("title.png").empty());
         const auto generation=gt2::hd::Generation();

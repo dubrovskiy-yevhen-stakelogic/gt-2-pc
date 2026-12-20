@@ -74,4 +74,77 @@ inline std::vector<std::vector<gt2::TrackUvSet>> CourseTextureSeams(
     }
     return result;
 }
+
+// Mirror repeated asphalt tiles so both polygons sample the same texels on a shared edge.
+// Only join matching rectangles on the same page and palette. Keep all painted overlays separate.
+inline size_t AlignAsphalt(const gt2::Track& track,std::vector<std::vector<gt2::TrackUvSet>>& sets) {
+    using Point=std::array<int32_t,3>;
+    using Edge=std::array<Point,2>;
+    struct Tile {
+        gt2::TrackUvSet* uv;
+        int u0,u1,v0,v1;
+        std::vector<std::pair<size_t,int>> neighbours;
+        int flip=-1;
+    };
+    struct Side { size_t tile;int a,b; };
+    std::map<Edge,Side> sides;
+    std::vector<Tile> tiles;
+    for(size_t ci=0;ci<track.chunks.size();++ci) {
+        const auto& chunk=track.chunks[ci];
+        std::vector<bool> physical(chunk.road.polygons.size());
+        for(const auto& cell:chunk.surfaceGrid.cells)for(auto pi:cell)if(pi<physical.size())physical[pi]=true;
+        for(size_t pi=0;pi<physical.size();++pi) {
+            const auto& p=chunk.road.polygons[pi];
+            if(!physical[pi] || !p.IsQuad() || !p.IsTextured() || (p.primCode&2) || ((p.flags>>9)&15))continue;
+            auto& uv=sets[ci][pi];
+            const auto [ul,uh]=std::minmax_element(uv.u.begin(),uv.u.end());
+            const auto [vl,vh]=std::minmax_element(uv.v.begin(),uv.v.end());
+            if(*uh-*ul<7 || *vh-*vl<7)continue;
+            std::array<Point,4> points{};
+            int corners=0;
+            for(int i=0;i<4;++i) {
+                if((uv.u[i]!=*ul && uv.u[i]!=*uh) || (uv.v[i]!=*vl && uv.v[i]!=*vh))break;
+                corners|=1<<((uv.u[i]==*uh)+2*(uv.v[i]==*vh));
+                const auto w=gt2::TrackVertexToWorld(chunk,chunk.road.vertices[p.vertex[i]]);
+                for(int j=0;j<3;++j)points[i][j]=int32_t(std::lround(w[j]*64));
+            }
+            if(corners!=15)continue;
+            const size_t id=tiles.size();
+            tiles.push_back({&uv,*ul,*uh,*vl,*vh,{}});
+            for(int i=0;i<4;++i) {
+                int a=i,b=(i+1)%4;
+                if(points[b]<points[a])std::swap(a,b);
+                auto [it,fresh]=sides.emplace(Edge{points[a],points[b]},Side{id,a,b});
+                if(fresh)continue;
+                auto other=it->second;
+                auto& t=tiles[other.tile];
+                if(t.uv->tpage!=uv.tpage || t.uv->clut!=uv.clut ||
+                   t.u0!=*ul || t.u1!=*uh || t.v0!=*vl || t.v1!=*vh)continue;
+                auto delta=[&](int x,int y){return (uv.u[x]!=t.uv->u[y])+2*(uv.v[x]!=t.uv->v[y]);};
+                int flip=delta(a,other.a);
+                if(flip!=delta(b,other.b))continue;
+                t.neighbours.emplace_back(id,flip);
+                tiles[id].neighbours.emplace_back(other.tile,flip);
+            }
+        }
+    }
+    size_t changed=0;
+    std::vector<size_t> queue;
+    for(size_t i=0;i<tiles.size();++i) {
+        if(tiles[i].flip>=0)continue;
+        tiles[i].flip=0;
+        queue.assign(1,i);
+        for(size_t j=0;j<queue.size();++j) {
+            auto& t=tiles[queue[j]];
+            for(auto [k,mask]:t.neighbours)if(tiles[k].flip<0) {
+                tiles[k].flip=t.flip^mask;
+                queue.push_back(k);
+            }
+            if(t.flip&1)for(auto& u:t.uv->u)u=uint8_t(t.u0+t.u1-u);
+            if(t.flip&2)for(auto& v:t.uv->v)v=uint8_t(t.v0+t.v1-v);
+            if(t.flip)++changed;
+        }
+    }
+    return changed;
+}
 }

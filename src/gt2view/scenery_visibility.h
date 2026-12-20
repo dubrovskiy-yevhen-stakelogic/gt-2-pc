@@ -100,6 +100,8 @@ inline int SceneryEntry(const gt2::Track& track, const gt2::TrackSceneryInstance
     if (!extended && instance.list < 32 && !(mask & (1u << instance.list))) return -1;
     const auto& lods = track.sceneryLods.at(instance.lodList);
     if (lods.empty()) return -1;
+    // Full-course geometry already replaces distant proxies, including at maximum detail.
+    if (extendedDistance < 0) return 0;
     const int authored = gt2::SceneryLodIndex(lods, lodMeasure);
     if (maxDetail) {
         // An empty first LOD is the authored "not drawn near" entry. Max detail must keep it instead of pulling the
@@ -112,7 +114,6 @@ inline int SceneryEntry(const gt2::Track& track, const gt2::TrackSceneryInstance
     // reaches past the last threshold the instance keeps its farthest authored representation, never an upgraded one.
     // An empty first LOD is intentional: that instance supplies distant course geometry, already represented by the
     // road chunks. Skipping it resurrects lifted asphalt and simplified hills through barriers in stereo.
-    if (extendedDistance < 0) return 0;
     if (authored >= 0) return authored;
     return extended ? FarthestSceneryLod(track, lods) : -1;
 }

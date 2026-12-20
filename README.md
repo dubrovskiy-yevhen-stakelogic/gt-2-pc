@@ -171,6 +171,16 @@ Browser builds do not support online multiplayer. For connection issues, include
 
 ## HD textures
 
+**Windows, PCVR and standalone Quest** (source builds with the downloader)
+
+1. Start the game with your disc. Open **F10** or the VR menu and go to **Content and media > HD texture pack > Download HD packs**.
+2. Choose **Arcade**, **Simulation** (also for A-Spec), or **both**. Keep the game open until installation finishes. Allow 4.6 GB of free space for one pack or 7.6 GB for both.
+3. Go back, switch **HD texture pack** on and restart the game.
+
+The installer checks each download against its SHA-256 digest before unpacking it. It uses your active game data folder, including custom installations. Existing non-empty pack folders are preserved. If a pack is incomplete, back it up and move it out of the texture folder before retrying.
+
+**Manual installation** (all platforms and earlier releases)
+
 Download the HD textures for your disc from release 1.0.0. If you play both modes, download both packs.
 
 | Disc | Download |

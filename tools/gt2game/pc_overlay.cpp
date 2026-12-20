@@ -13,6 +13,9 @@
 #include "game/audio/music_player.h"
 #include "gt2_version.h"
 #include "gt2formats/generated_world.h"
+#if defined(_WIN32) || defined(__ANDROID__)
+#include "pack_download.h"
+#endif
 #include "gt2formats/hd_media.h"
 #include "gt2formats/json.h"
 #include "gt2formats/model_set.h"
@@ -1368,8 +1371,19 @@ void ShowSettingsMenu(GameWindow& window) {
             rows={std::string("HD texture pack: ")+std::string(gt2::generated::Enabled()?"ON":"OFF")};
             for(unsigned i=0;i<gt2::generated::Count;++i)
                 rows.emplace_back(std::string(gt2::generated::labels[i])+": "+((gt2::generated::categories&(1u<<i))?"ON":"OFF"));
+#if defined(_WIN32) || defined(__ANDROID__)
+            rows.emplace_back("Download HD packs...");
+#endif
             rows.emplace_back("Back");
         }
+#if defined(_WIN32) || defined(__ANDROID__)
+        if(page==18) {
+            title="GT2 / DOWNLOAD HD PACKS";
+            rows={"Download Arcade (1.32 GB)", "Download Simulation (1.32 GB)", "Download both (2.64 GB)", "Back"};
+            status=packs::Status();
+            if(status.empty())status="Existing packs are kept. Restart after installing.";
+        }
+#endif
         if (page == 2) {
             title = "GT2 VR / OPTIONS AND CHEATS";
             rows = {"Arcade - all tracks: " + std::string(gt2::pc::unlockCourses ? "ON" : "OFF"),
@@ -1484,6 +1498,7 @@ void ShowSettingsMenu(GameWindow& window) {
             if (window.Pressed(gt2::keys::kBack) || window.Pressed(gt2::keys::kEscape) || (!vr && window.PadPressed(gt2::input::ps1::kCircle))) {
                 if (page == 0) break;
                 if (page == 17) { page = 1; selected = kGfxHeadlights; continue; }
+                if(page==18){page=15;selected=int(gt2::generated::Count)+1;status.clear();continue;}
                 if(page==15){page=13;selected=discImportAvailable?5:4;continue;}
                 const int from = page;
                 page = page == 3 ? 2 : (page == 5 || page == 7 || page == 14) ? 6 : (page == 9 || page == 11) ? 13 : 0;
@@ -1679,8 +1694,18 @@ void ShowSettingsMenu(GameWindow& window) {
                     } else if (status == prior) {
                         status = neutralStatus; // a key press that changed nothing must not claim a save
                     }
+#if defined(_WIN32) || defined(__ANDROID__)
+                } else if(page==18) {
+                    if(accept && selected==3){page=15;selected=int(gt2::generated::Count)+1;status.clear();}
+                    else if(accept)packs::Start(selected);
+#endif
                 } else if(page==15) {
+#if defined(_WIN32) || defined(__ANDROID__)
                     if(selected==int(gt2::generated::Count)+1) {
+                        if(accept){page=18;selected=0;}
+                    } else
+#endif
+                    if(selected==int(rows.size())-1) {
                         if(accept){page=13;selected=discImportAvailable?5:4;}
                     } else if(direction || accept) {
                         if(!selected)gt2::generated::SetEnabled(!gt2::generated::enabled);

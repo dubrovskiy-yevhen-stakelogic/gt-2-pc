@@ -52,18 +52,28 @@ inline std::filesystem::path PackForMode(const std::filesystem::path& textures,c
     const auto base=mode.substr(0,mode.find('-'));
     return base!=mode && std::filesystem::is_directory(textures/base)?textures/base:textures;
 }
-inline void SetRoot(const std::string& discPath) {
-    auto path = std::filesystem::path(discPath);
-    if (!std::filesystem::is_directory(path)) path = path.parent_path();
-    // The selected texture pack is authoritative: missing images must not fall back
-    // to another HD pack. Original game textures remain the per-image fallback.
+inline std::filesystem::path discDir;
+inline std::string discMode;
+inline std::filesystem::path TextureDirectory(const std::filesystem::path& path) {
+    auto local=path/"textures";
+    if(std::filesystem::is_directory(local))return local;
     const char* overrideRoot=std::getenv("GT2_TEXTURE_PACK_ROOT");
-    const auto common=overrideRoot && *overrideRoot ? std::filesystem::path(overrideRoot) : path.parent_path()/"textures";
-    const auto local=path/"textures";
+    return overrideRoot && *overrideRoot ? std::filesystem::absolute(overrideRoot) : path.parent_path()/"textures";
+}
+inline void SelectPack(const std::string& mode) {
+    discMode=mode;
+    const auto parent=TextureDirectory(discDir);
+    const auto named=parent/discDir.filename();
+    if(std::filesystem::is_directory(named))root=named;
+    else if(!mode.empty() && std::filesystem::is_directory(parent/mode))root=parent/mode;
+    else if(std::filesystem::is_directory(parent))root=parent;
+    else root=discDir/"generated-world";
+}
+inline void SetRoot(const std::string& discPath) {
+    auto path=std::filesystem::absolute(discPath).lexically_normal();
+    if(!path.has_filename() || !std::filesystem::is_directory(path))path=path.parent_path();
+    discDir=path;
     const auto mode=path.filename().string();
-    if(std::filesystem::is_directory(local))root=PackForMode(local,mode);
-    else if(std::filesystem::is_directory(common))root=PackForMode(common,mode);
-    else root=path/"generated-world"; // existing development installs
-
+    SelectPack(mode.substr(0,mode.find('-')));
 }
 }

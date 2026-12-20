@@ -4040,7 +4040,9 @@ private:
     // z-fighting "second asphalt"), so the surround shapes are not built.
     void BuildCourse(const Track& track, std::span<const uint16_t> words) {
         droppedCourseVertices_=0;courseVertexCount_=0;paintCoverage_.Clear();
-        const auto seamUvs = CourseTextureSeams(track, words);
+        auto seamUvs = CourseTextureSeams(track, words);
+        if(!(gt2::generated::ActiveMask() & (1u<<gt2::generated::Road)) || generatedWorld_.Empty())
+            std::printf("native scene: aligned %zu asphalt tiles\n",AlignAsphalt(track,seamUvs));
         track_ = std::make_unique<Track>(track);
         chunkRanges_.assign(track.chunks.size(), {});
         extendedChunkRanges_.assign(track.chunks.size(), {});
