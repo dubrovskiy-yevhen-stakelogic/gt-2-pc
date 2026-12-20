@@ -194,7 +194,8 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     // The 30 Hz dirt recordings use the US slot even in events with a separate European model.
     const bool recorded = plan->dirt && !demo;
     const uint8_t language = recorded && EuropeanData(vol) ? uint8_t(1) : s.language;
-    plan->grid = PickEventOpponents(data, event, language, pick, recorded ? 1 : size_t(RaceOpponentCount() + 1));
+    plan->grid = PickCareerGrid(data, event, language, pick, recorded ? 1 : size_t(RaceOpponentCount() + 1),
+                                demo ? nullptr : &gt2::career::GarageCarAt(g, g.currentCar));
     if (recorded) {
         // Slot 0 becomes the player below; the picked opponent moves to slot 1 and its recorded lap drives it. Without a
         // ghost file the race is solo (as GT2 is without one).

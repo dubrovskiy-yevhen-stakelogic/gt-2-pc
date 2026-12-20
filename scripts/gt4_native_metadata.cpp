@@ -41,6 +41,14 @@ int main(int argc,char** argv) {try {
     unsigned limit=32;
     if(const char* value=std::getenv("GT4_MAX_PAINTS"))limit=std::clamp(unsigned(std::atoi(value)),1u,32u);
     const unsigned colours=std::min(limit,unsigned(pat?pat->colors:ms.variations.size()));
+    // Keep source indices stable. A mismatched modded paint must fall back as a whole in both passes.
+    if(pat) for(unsigned c=0;c<colours;++c) {
+        auto& row=pat->table[c];
+        if(std::any_of(row.begin(),row.end(),[&](const auto& e){return e && uint64_t(e->dst)+e->data.size()>ms.size;})) {
+            std::cerr<<source<<": paint "<<c<<" outside model bounds, using base paint\n";
+            row.clear();
+        }
+    }
     for(unsigned color=0;color<colours;++color) {
         if(color)f<<',';
         if(pat) {auto image=bytes;pat->apply(image,body,ms.size,int(color));mats(parseModelSet(image,body,false));}

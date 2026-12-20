@@ -58,7 +58,19 @@ void Fixtures() {
         Require(closeCut.chunks==std::vector<uint16_t>{0} && std::abs(area(closeCut.vertices)-500)<.001,
             "two-millimetre raised asphalt copy cannot occlude the detailed road");
         m.polygons[0].clut=1;
-        Require(gt2view::SceneryRoadCut(t).Cut(inst,m,0).chunks.empty(),"independent overhead material is retained");m.polygons[0].clut=0;
+        Require(gt2view::SceneryRoadCut(t).Cut(inst,m,0).chunks.empty(),"independent overhead material is retained");
+        auto remote=close;
+        remote.polygons[0].clut=1;
+        for(auto& v:remote.vertices)v.x-=19200;
+        auto farOrigin=inst;
+        farOrigin.position[0]=300*65536;
+        farOrigin.position[1]=5800;
+        const auto proxy=gt2view::SceneryRoadCut(t).Cut(farOrigin,remote,0);
+        Require(proxy.chunks==std::vector<uint16_t>{0} && std::abs(area(proxy.vertices)-500)<.001,
+            "distant terrain with its own texture must not cover the road");
+        farOrigin.position[1]=65536;
+        Require(gt2view::SceneryRoadCut(t).Cut(farOrigin,remote,0).chunks.empty(),"retain independent overhead geometry");
+        m.polygons[0].clut=0;
         for(size_t i=0;i<4;++i){auto v=road.vertices[i];v.z=32;road.vertices.push_back(v);}p.vertex={4,5,6,7};road.polygons.push_back(p);for(auto& cell:t.chunks[0].surfaceGrid.cells)cell={1,0};
         const auto bridge=gt2view::SceneryRoadCut(t).Cut(inst,m,0);
         Require(bridge.chunks.empty() && std::abs(area(bridge.vertices)-900)<.001,"bridge is retained when its own contact deck is closer than the lower road");

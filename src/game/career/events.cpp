@@ -356,4 +356,55 @@ std::vector<GridCar> PickEventOpponents(const CareerData& d, const RaceEvent& ev
     return grid;
 }
 
+std::vector<GridCar> PickCareerGrid(const CareerData& d, const RaceEvent& event, uint8_t language, uint32_t& seed, size_t count, const GarageCar* player) {
+    // Event Synthesizer rows contain one placeholder opponent. Respect custom grids and one-make events.
+    const int percent = event.name == "FREERACE01" ? 85 : event.name == "FREERACE02" ? 95 :
+                        event.name == "FREERACE03" ? 105 : event.name.starts_with("FREECHAMP05") ? 115 : 0;
+    if (!percent || event.course != "none" || event.OpponentCount() != 1 || event.DirtTyresRequired() ||
+        event.CarListIndex() || event.DriveRestriction() || event.powerLimit || event.aspiration || count <= 1)
+        return PickEventOpponents(d, event, language, seed, count);
+
+    const int power = player ? (player->powerFlags & 0x3FFF) : 0;
+    const int target = (power ? power : 250) * percent / 100;
+    struct Candidate { int difference; GridCar car; };
+    std::vector<Candidate> candidates;
+    std::vector<bool> visited(d.race.OpponentCount() + 1);
+    RaceEvent single;
+    for (size_t i = 0; i < d.race.EventCount(); ++i) {
+        const auto source = d.race.EventAt(i);
+        if (source.DirtTyresRequired() || source.course == "none") continue;
+        for (size_t k = 0; k < source.OpponentCount(); ++k) {
+            const unsigned number = source.slots[k] & 0xFFFF;
+            if (!number || number >= visited.size() || visited[number]) continue;
+            visited[number] = true;
+            const auto* info = d.cars.Find(OpponentCarId(d.race, number));
+            if (!info || !info->AvailableIn(language) || !info->PaintCount()) continue;
+            single.slots[0] = number;
+            auto car = PickEventOpponents(d, single, language, seed, 1).front();
+            if (!d.cars.Find(car.carId) || (player && car.carId == player->modelId)) continue;
+            auto config = car.config;
+            sim::CarParams params{};
+            BuildMenuRecord(d.tables, config, params);
+            uint8_t figures[0x6C]{};
+            const int hp = CarPowerFigures(params, figures);
+            if (hp > 0) candidates.push_back({std::abs(hp - target), std::move(car)});
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        return a.difference < b.difference;
+    });
+    // Retain the closest tune of each model and draw without replacement.
+    std::vector<GridCar> pool;
+    for (auto& c : candidates) {
+        if (std::none_of(pool.begin(), pool.end(), [&](const GridCar& g) { return g.carId == c.car.carId; }))
+            pool.push_back(std::move(c.car));
+        if (pool.size() >= std::max(size_t(16), count * 2)) break;
+    }
+    if (pool.size() < count) return PickEventOpponents(d, event, language, seed, count);
+    for (size_t i = 0; i < count; ++i)
+        std::swap(pool[i], pool[i + NextRandom(seed) % (pool.size() - i)]);
+    pool.resize(count);
+    return pool;
+}
+
 } // namespace gt2::career

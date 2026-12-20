@@ -23,7 +23,8 @@ def patch(data, at, color, body, size):
         p = u32(data, at+32+4*(color*entries+i))
         if not p: continue
         dest, length = struct.unpack_from('<II', data, at+p)
-        if dest+length > size or at+p+8+length > len(data): raise ValueError('Paint patch escapes model')
+        if at+p+8+length > len(data): raise ValueError('Truncated Pat0 entry')
+        if dest+length > size: return None  # A mod may pair a replacement body with the stock paint table.
         result[body+dest:body+dest+length] = data[at+p+8:at+p+8+length]
     return result
 
@@ -56,6 +57,9 @@ def build(job, a):
     baseline = {}
     for c in range(-1, min(colors, MAX_PAINTS)):
         patched = data if c < 0 else patch(data,pat,c,body,size)
+        if patched is None:
+            print(f'Warning: {parent} paint {c} outside model bounds, using base paint',flush=True)
+            continue
         file = temp/'model'; file.write_bytes(patched)
         for setid in sorted({v[0] for v in images.values()}):
             target = temp/str(setid)

@@ -16,6 +16,16 @@ int main(int argc,char** argv){try{
     Require(list.Update(&pad,true)==3,"filtered selection chose wrong garage slot");
     Require(list.ToggleCockpitFilter()&&list.count==4&&list.widget.selection==2,"unfilter lost cursor");
     Require(list.garageRows.size()==rows.size()&&list.garageRows[3].modelId==rows[3].modelId,"filter changed garage data");
+    int moved=-1;
+    list.moveToTop=[&](int index){moved=index;};
+    pad.pressed=menu_list_pad::kStart;
+    list.Update(&pad,true);
+    Require(moved==2 && list.garageRows[0].modelId==rows[2].modelId && list.currentCar==1,
+            "Start moved the garage slot without refreshing the visible order or active car");
+    list.widget.selection=1;
+    list.Update(&pad,true);
+    Require(moved==1 && list.garageRows[0].modelId==rows[0].modelId && list.currentCar==0,
+            "moving the active car did not move the marker");
     rows.resize(1);rows[0].modelId=PackCarId("zzzzz");list.LoadGarage(nullptr,rows,0);
     Require(!list.ToggleCockpitFilter()&&list.count==1,"no-match filter trapped the player");
     std::printf("cockpit filter PASS: %zu installed models; multiple rows, native slot mapping, cursor restoration, no-match\n",models.size());return 0;

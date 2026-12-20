@@ -65,7 +65,13 @@ public:
             const double nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]),ny=Area(a,b,c),nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
             // Only near-horizontal road/terrain decks are cut. A steeper hillside can merely touch the road; cutting
             // its projection leaves a hole against the sky where the detailed course has no surface.
-            if(result.roadMaterial && ny*ny>.9*(nx*nx+ny*ny+nz*nz) && std::abs(ny)>.001){
+            // Distant terrain can use a different texture even where it covers the road.
+            // Limit this fallback to far-sorted geometry well outside its local origin.
+            const bool distantDeck=eligible && !result.roadMaterial && std::all_of(tri.begin(),tri.end(),[&](const Vertex& v) {
+                const double dx=v.position[0]-matrix[12], dz=v.position[2]-matrix[14];
+                return dx*dx+dz*dz>256.*256.;
+            });
+            if((result.roadMaterial || distantDeck) && ny*ny>.9*(nx*nx+ny*ny+nz*nz) && std::abs(ny)>.001){
                 auto lo=a,hi=a;for(const auto& v:tri)for(size_t k:{size_t(0),size_t(2)}){lo[k]=std::min(lo[k],v.position[k]);hi[k]=std::max(hi[k],v.position[k]);}
                 std::vector<size_t> candidates;for(int x=int(std::floor(lo[0]/32));x<=int(std::floor(hi[0]/32));++x)for(int z=int(std::floor(lo[2]/32));z<=int(std::floor(hi[2]/32));++z){const auto found=cells_.find({x,z});if(found!=cells_.end())candidates.insert(candidates.end(),found->second.begin(),found->second.end());}
                 std::sort(candidates.begin(),candidates.end());candidates.erase(std::unique(candidates.begin(),candidates.end()),candidates.end());
@@ -84,6 +90,7 @@ public:
                     // visibly raised duplicates.
                     const double centreLift=contactLift(centre);bool replaces=centreLift>.001 && centreLift<3;
                     for(const auto& v:overlap){const double d=contactLift(v);replaces|=d>.002 && d<3;}
+                    if(distantDeck) replaces=centreLift>.001 && centreLift<.15;
                     if(!replaces)continue;
                     std::vector<std::vector<Vertex>> kept;bool removed=false;
                     const double cutSign=ny>0?1:-1; // clipping preserves the source winding, including collinear boundary vertices

@@ -106,4 +106,7 @@ std::string EventCourse(const EventMenuData& menu, const RaceEvent& event, uint3
 // VSync counter the original reads (0x8007D23C(0)); it is advanced like the original's generator.
 std::vector<GridCar> PickEventOpponents(const CareerData& d, const RaceEvent& event, uint8_t language, uint32_t& seed, size_t count = 6);
 
+// Slot zero is replaced by the player after tyre preparation. A null player selects the demo grid.
+std::vector<GridCar> PickCareerGrid(const CareerData& d, const RaceEvent& event, uint8_t language, uint32_t& seed, size_t count, const GarageCar* player);
+
 } // namespace gt2::career

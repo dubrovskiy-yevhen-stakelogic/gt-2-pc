@@ -177,10 +177,8 @@ int main(int argc,char** argv){try{
                 }
             }
             if (!cockpit) {
-                // Stock car reflections are additive light. A blue chrome map
-                // on red paint reads as pink, so the renderer keeps the light
-                // and only part of the hue in every view. Compare it with the
-                // same range drawn without that option (blend 1).
+                // The main camera keeps the course palette. Only the mirror
+                // limits the blue cast of additive chrome on red paint.
                 gt2::modernCarReflections = false;
                 gt2::carReflections = true;
                 assets.UpdateCarReflection(slot, identity, axes);
@@ -207,8 +205,8 @@ int main(int argc,char** argv){try{
                                   (int(tinted[pixel]) - int(plain[pixel]));
                 }
                 if (lit < 64) throw std::runtime_error("stock reflection check found no reflection pixels: " + id);
-                if (!(untintedBlue > 0 && tintedBlue * 2 < untintedBlue))
-                    throw std::runtime_error("stock reflection keeps its blue hue: " + id);
+                if (!(untintedBlue > 0 && tintedBlue * 4 > untintedBlue * 3))
+                    throw std::runtime_error("stock reflection lost the course hue: " + id);
                 ++cases;
 
                 // The same check through the VR path: DrawStereo records the

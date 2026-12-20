@@ -671,7 +671,6 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     camera::RaceCamera frozenCam{};
     bool frozen = false;
     Phase phase = flow ? Phase::kPreRace : Phase::kRacing;
-    int hudSubFrame = 0;
     int menuSelected = 0; // the pre-race menu's selection (startItem below)
     bool racedOnce = false;
     gt2::raceui::PauseMenu pauseMenu; // 0x800A94C0 / 0x800A94C1
@@ -1475,7 +1474,6 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             raceAudio->SetPaused(phase != Phase::kRacing || (replaying && replayOver()));
             raceAudio->SetDriving(phase == Phase::kRacing && !(replaying && replayOver()) && (!online || online->Active()));
         }
-        if (phase != Phase::kPaused) hudSubFrame = frame & 0xF;
         if (online) {
             accumulator = online->CanPredict() ? stepSeconds * 4 : 0;
             if (!online->Active()) window.Input().Wheel().Stop();
@@ -2415,10 +2413,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             hf.lap = body.lap;                           // car + 0x634
             hf.position = int(int8_t(body.racePosition)); // car + 0x77C
             hf.finished = body.finishFlag != 0;          // car + 0x728
+            // The interpolated race clock already includes fractional steps and stops during the grid intro.
             hf.totalMs = hf.finished ? results.finishTime : int32_t(clock / 3);
             hf.lapMs = int32_t(clock / 3) - body.lastLineTime; // car + 0x7AC
             if (hf.lapMs < 0) hf.lapMs = int32_t(race.RaceClock() / 3) - body.lastLineTime; // (interpolated) the line was crossed in the last step
-            hf.subFrame = hudSubFrame; // stands in for the original's counter 0x8002F864
             for (int i = 0; i < results.count && i < 10; i++) hf.laps.push_back(results.laps[i].time);
             hf.resultsLapNumber = results.lapNumber;
             hf.bestLapMs = results.count > 0 ? results.best.time : -1;

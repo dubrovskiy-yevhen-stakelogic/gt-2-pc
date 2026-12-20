@@ -571,7 +571,13 @@ int32_t MenuPopupList::Update(const MenuListPad* pad, bool active) { // 0x800205
     if (r == -2) {
         // 0x8002055C reads pad +4 even when the pad is null (then RAM word 4, 0 in every dump we have).
         if (kind == MenuListKind::kGarage && pad && (pad->pressed & menu_list_pad::kStart)) {
-            if (moveToTop && cockpitRows_.empty()) moveToTop(widget.selection);
+            const int index = widget.selection;
+            if (moveToTop && cockpitRows_.empty() && index >= 0 && size_t(index) < garageRows.size()) {
+                moveToTop(index);
+                std::rotate(garageRows.begin(), garageRows.begin() + index, garageRows.begin() + index + 1);
+                if (currentCar == index) currentCar = 0;
+                else if (currentCar >= 0 && currentCar < index) ++currentCar;
+            }
             if (sound) sound(1);
         }
         return -1;

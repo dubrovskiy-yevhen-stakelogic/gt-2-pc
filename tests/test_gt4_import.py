@@ -21,6 +21,19 @@ from build_gt4_native import MAX_PAINTS, car_paint_counts, model_paint_limit, pa
 
 
 class ImportChecks(unittest.TestCase):
+    def test_mismatched_paint_discards_entire_row(self):
+        from build_gt4_paints import patch as apply_color
+        data = bytearray(100)
+        data[8:12] = b'Pat0'
+        struct.pack_into('<HH', data, 24, 2, 2)
+        struct.pack_into('<4I', data, 40, 48, 60, 48, 0)
+        struct.pack_into('<II4sII4s', data, 56, 0, 4, b'blue', 6, 4, b'gray')
+        self.assertIsNone(apply_color(data, 8, 0, 0, 8))
+        self.assertEqual(data[:8], bytes(8))
+        self.assertEqual(apply_color(data, 8, 1, 0, 8)[:4], b'blue')
+        with self.assertRaisesRegex(ValueError, 'Truncated'):
+            apply_color(data[:79], 8, 0, 0, 8)
+
     @staticmethod
     def apply_paint_delta(base, blob):
         data = blob if blob[:4] == b'GT4P' else gzip.decompress(blob)

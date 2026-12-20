@@ -307,7 +307,8 @@ int RunTitleMode(const DiscImage& disc, const GtfsVolume& vol, const TitleModeOp
     auto storeSettings = [&] {
         gt2::powerUnits = settings.powerUnits;
         gt2::ApplyPowerUnits();
-        gt2game::SetGraphicsFromPage(settings.graphics); // the PC SETTINGS page's graphics for the next race (unless the command line pinned them)
+        // Card loads restore PS1 options only. F10 may have changed graphics since the title opened.
+        if (!gt2game::GraphicsPinned()) settings.graphics = gt2game::CurrentGraphics();
         if (options.settingsPath.empty()) return;
         settings.options = shell::ReadGameOptions(save.state);
         settings.haveCareerOptions = true;
@@ -644,6 +645,7 @@ int RunTitleMode(const DiscImage& disc, const GtfsVolume& vol, const TitleModeOp
                     break;
                 }
                 case shell::kOptions:
+                    if (!gt2game::GraphicsPinned()) settings.graphics = gt2game::CurrentGraphics();
                     optionsScreen = std::make_unique<shell::OptionsScreen>(cardAssets, save.state, &settings);
                     music->Play(6, uint8_t(shell::OptionValue(save.state, shell::kMusicVolume)));
                     screen = Screen::kOptions;

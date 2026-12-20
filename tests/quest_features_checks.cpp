@@ -1,4 +1,6 @@
 #include "game/career/cheats.h"
+#include "game/career/events.h"
+#include <set>
 #include "game/career/results.h"
 #include "gt2vfs/gtfs.h"
 #include <chrono>
@@ -40,6 +42,27 @@ int main(int argc, char** argv) {
         if (argc > 1) {
             DiscImage disc(argv[1]); GtfsVolume vol(disc);
             auto data = CareerData::Load(disc, vol); data.strict = false;
+            for (const char* name : {"FREERACE01", "FREERACE02", "FREERACE03", "FREECHAMP0501"}) {
+                const auto row = data.race.FindEvent(name);
+                if (row < 0) continue;
+                const auto event = data.race.EventAt(size_t(row));
+                if (event.OpponentCount() != 1) continue;
+                gt2::career::GarageCar player{};
+                player.powerFlags = 220;
+                player.modelId = data.cars.At(0).carId;
+                uint32_t seed = 123, repeat = seed, other = 456;
+                auto grid = PickCareerGrid(data, event, 1, seed, 16, &player);
+                auto same = PickCareerGrid(data, event, 1, repeat, 16, &player);
+                auto next = PickCareerGrid(data, event, 1, other, 16, &player);
+                std::set<uint32_t> models{player.modelId};
+                bool changed = false;
+                for (size_t i = 1; i < 16; ++i) {
+                    Check(models.insert(grid.at(i).carId).second, "duplicate Event Synthesizer car");
+                    Check(grid[i].opponent == same.at(i).opponent, "unstable Event Synthesizer seed");
+                    changed |= grid[i].carId != next.at(i).carId;
+                }
+                Check(changed, "fixed Event Synthesizer grid");
+            }
             const auto catalogue = CheatCatalogue(data);
             Check(catalogue.size() > 500, "full car catalogue");
             for (size_t index : catalogue) {
