@@ -108,7 +108,7 @@ struct GraphicsSettings {
     bool affine = false;                   // true: the PS1's screen-linear texture mapping; false: perspective-correct
     bool distanceFade = false;              // presentation only; active when Draw Distance is a metre value; off in Vanilla()/LowSpec()
     bool edgeSmoothing = false;             // presentation only; off in Vanilla()/LowSpec()
-    bool bloom = false;                     // presentation only; off in Vanilla()/LowSpec()
+    bool bloom = true;                      // presentation only; off in Vanilla()/LowSpec()
     bool depthOfField = false;             // presentation only; opt-in; off in Vanilla()/LowSpec()
     bool modernCarReflections = false; // opt-in cube reflections for original GT2 bodies
     bool carReflections = true;        // false: no car reflections at all (Off); true: Original or Modern

@@ -300,7 +300,8 @@ public:
     static constexpr uint32_t kMenuCarCompositeVertexBase = kPaintProbeVertexBase + 6 * 40000;
     static constexpr uint32_t kNameTagVertexBase = kMenuCarCompositeVertexBase + 6;
     static constexpr uint32_t kEmoteWheelVertexBase = kNameTagVertexBase + 6 * 1536;
-    static constexpr uint32_t kImportedCourseVertexBase = kEmoteWheelVertexBase + 16384;
+    static constexpr uint32_t kLampVertexBase = kEmoteWheelVertexBase + 16384;
+    static constexpr uint32_t kImportedCourseVertexBase = kLampVertexBase + 16384;
     static constexpr uint32_t kImportedCourseVertexLimit = 2100000;
     static constexpr uint32_t kMaxVertices = kImportedCourseVertexBase + kImportedCourseVertexLimit;
     static constexpr uint32_t kNativeFontRow = 2048, kNativeFontRows = 144;

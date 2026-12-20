@@ -98,6 +98,9 @@ public:
         playerLampSlot_=slot;
         playerLampMask_=overrideLights || (courseNight_ && mask!=3) ? mask : -1;
     }
+    int WorkingLamps(int slot) const {
+        return size_t(slot)<slots_.size() ? slots_[size_t(slot)].workingLamps : 3;
+    }
     LampFit PlayerLamps(int slot) const {
         if (UsesGt4(slot)) return gt4Cars_[size_t(slot)].headlights;
         return size_t(slot)<slots_.size() ? slots_[size_t(slot)].headlights : LampFit{};
@@ -972,9 +975,12 @@ public:
         };
         if (same(s.damage.Dents(), damage.Dents())) return;
         s.damage = damage;
+        if (damage.Empty()) s.workingLamps=3;
         if (!s.pristineBody.empty()) {
             std::vector<SceneVertex> body = s.pristineBody;
             s.damage.DisplaceCarMesh(body, body.size(), &s.wheelRanges);
+            if (!UsesGt4(slot) && !damage.Empty())
+                s.workingLamps &= s.headlights.Mask(s.pristineBody,body);
             renderer_.SetVertices(kCarVertexBase + uint32_t(slot) * kCarVertexStride, body);
         }
         if (!s.pristineCockpitBody.empty()) {
@@ -1005,6 +1011,8 @@ public:
                 };
                 for (size_t i = 0; i < body.size(); ++i)
                     if (!fixed(uint32_t(i))) s.damage.Displace(body[i].pos);
+                if (!damage.Empty())
+                    s.workingLamps &= car.headlights.Mask(car.pristineVertices,std::span(body).first(car.count));
                 if (!s.damage.Empty()) {
                     // Only the displaced vertices' normals recompute — the rest keep their authored
                     // values bit-identically even while the car is dented — each in its own encoding:
@@ -3983,11 +3991,11 @@ private:
                     }
                     state.splitLamps.back().range.count+=3;
                     if(side && (range.states&3u)) {
-                        sx+=std::abs(x);sy+=y;front=std::max(front,z);++samples;
+                        sx+=std::abs(x);sy+=y;front+=z;++samples;
                     }
                 }
             }
-            if(samples) state.headlights={sx/samples,sy/samples,front+.045f};
+            if(samples) state.headlights={sx/samples,sy/samples,front/samples+.008f};
             state.count=exteriorCount;state.cockpitCount=cockpitCount;state.mirrorCount=uint32_t(mirrors.size());state.nativeInterior=car.nativeInterior;
             state.removedArea=(sourceArea-loadedArea)*double(scale)*scale;
             state.cockpit=importedFit;
@@ -4431,6 +4439,7 @@ private:
         // the side-mirror glass), rebuilt through VisualDamage::DisplaceCarMesh on SetCarDamage.
         gt2::VisualDamage damage;
         LampFit headlights;
+        int workingLamps=3;
         std::vector<SceneVertex> pristineBody;
         std::vector<SceneVertex> pristineCockpitBody;
         std::vector<SceneVertex> pristineCockpitMirrors;

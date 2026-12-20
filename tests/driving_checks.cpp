@@ -18,16 +18,34 @@ int main(){try{
         using namespace gt2view;
         LampFit fit;
         gt2::VisualDamage dents;
-        dents.Add({{-.61f,.45f,-1.85f},{0,0,1},.15f});
-        Check(fit.Mask(&dents)==2,"left impact extinguishes only left lamp");
-        dents.Add({{.61f,.45f,-1.85f},{0,0,1},.15f});
-        Check(fit.Mask(&dents)==0 && BrokenLenses(fit,0,&dents).size()==72,"two broken lenses");
+        std::vector<SceneVertex> original(4);
+        for (int i=0;i<4;++i) {
+            auto* p=original[i].pos;
+            p[0]=(i<2?-fit.offset:fit.offset)+(i%2?.06f:-.06f);
+            p[1]=fit.height;
+            p[2]=-fit.nose;
+        }
+        auto mask=[&] {
+            auto body=original;
+            dents.DisplaceCarMesh(body,body.size(),nullptr);
+            return fit.Mask(original,body);
+        };
+        dents.Add({{-.61f,.55f,-1.85f},{0,0,1},.10f});
+        Check(mask()==3,"shallow dent keeps both lamps");
         dents.Clear();
-        Check(fit.Mask(&dents)==3,"repair restores both lamps");
+        auto isolated=original;
+        isolated[0].pos[2]+=.25f;
+        Check(fit.Mask(original,isolated)==3,"one displaced vertex cannot break a lamp");
+        dents.Add({{-.61f,.45f,-1.85f},{0,0,1},.22f});
+        Check(mask()==2,"left impact extinguishes only left lamp");
+        dents.Add({{.61f,.45f,-1.85f},{0,0,1},.22f});
+        Check(mask()==0 && BrokenLenses(fit,0,&dents).size()==72,"two broken lenses");
+        dents.Clear();
+        Check(mask()==3,"repair restores both lamps");
         dents.Add({{.61f,.45f,1.85f},{0,0,-1},.32f});
-        Check(fit.Mask(&dents)==3,"rear damage leaves lamps working");
+        Check(mask()==3,"rear damage leaves lamps working");
         dents.Add({{.61f,.45f,-1.85f},{0,0,1},.01f});
-        Check(fit.Mask(&dents)==3,"light contact leaves lamps working");
+        Check(mask()==3,"light contact leaves lamps working");
         HeadlightFrame frame;
         frame.lamps={fit.offset,fit.height,fit.nose,3};
         float m[16]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
@@ -36,9 +54,22 @@ int main(){try{
             car[14]=z; AddLampBlocker(frame,m,car);
         }
         Check(frame.blockers.front()[2]==8-fit.nose && frame.blockers.back()[2]==20-fit.nose,"nearest shadow casters");
-        Check(LampGeometry(frame,true,true).size()==720 && LampGeometry(frame,false,false).empty(),"lamp vertex budget");
+        Check(LampGeometry(frame,true,true,2).size()==kLampVertexBudget && LampGeometry(frame,false,false).empty(),"lamp vertex budget");
+        const auto clearBeam=LampGeometry(frame,false,true,2);
+        Check(std::any_of(clearBeam.begin(),clearBeam.end(),[](const auto& v) { return v.pos[2]<-25.f; }),
+              "diverging beams pass on either side of a narrow car");
+        frame.blockers.front()[3]=1.35f; // a wider silhouette covers both axes
+        for (int q=0;q<3;++q) {
+            const auto beam=LampGeometry(frame,false,true,q);
+            Check(beam.size()==size_t(kBeamDetails[q].Vertices()),"beam detail budget");
+            Check(std::all_of(beam.begin(),beam.end(),[](const auto& v) {
+                return std::isfinite(v.pos[0]) && v.pos[2]>=-6.31f && v.color[0]>=0;
+            }),"beam detail respects the nearest car");
+        }
         frame.lamps[3]=1;
-        Check(LampGeometry(frame,false,true).size()==300 && LampGeometry(frame,true,false).size()==60,"independent beam and lens");
+        Check(LampGeometry(frame,false,true).size()==300 && LampGeometry(frame,true,false).size()==30,"independent beam and lens");
+        for (const auto& v : LampGeometry(frame,true,false))
+            Check(v.pos[2]==-fit.nose && v.color[0]<=.2f,"halo stays at the lens without a white core");
         frame.lamps[3]=0;
         Check(LampGeometry(frame,true,true).empty(),"broken lamps emit no light");
     }

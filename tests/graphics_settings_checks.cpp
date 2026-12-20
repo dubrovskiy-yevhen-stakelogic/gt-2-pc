@@ -20,14 +20,14 @@ static void Check(bool value, const char* message) {
 int main() {
     try {
         using gt2::shell::GraphicsSettings;
-        Check(!GraphicsSettings{}.distanceFade && !GraphicsSettings{}.edgeSmoothing && !GraphicsSettings{}.bloom,
-              "the three effects default off");
+        Check(!GraphicsSettings{}.distanceFade && !GraphicsSettings{}.edgeSmoothing && GraphicsSettings{}.bloom,
+              "only bloom defaults on");
         const GraphicsSettings vanilla = GraphicsSettings::Vanilla();
         Check(!vanilla.distanceFade && !vanilla.edgeSmoothing && !vanilla.bloom, "vanilla has no effects");
         const GraphicsSettings low = GraphicsSettings::LowSpec();
         Check(!low.distanceFade && !low.edgeSmoothing && !low.bloom, "low spec has no effects");
         Check(!GraphicsSettings::Modern().distanceFade && !GraphicsSettings::Modern().edgeSmoothing &&
-              !GraphicsSettings::Modern().bloom, "modern keeps effects opt-in");
+              GraphicsSettings::Modern().bloom, "modern enables bloom");
         // Parse / Serialize round-trip with exact keys and values
         GraphicsSettings g;
         Check(g.Parse("distance_fade", "0") && g.Parse("edge_smoothing", "0") && g.Parse("bloom", "0"), "keys parse");

@@ -30,9 +30,9 @@ Use the **arrow keys** to navigate, **Enter** to select and **Esc** to go back. 
 The following options are off by default in builds after 1.2.0.
 
 - **Race settings > CPU Skill > Advanced** varies braking, cornering and pace for offline GT2 opponents. It also gives half of the opponents with weaker tyres on both axles the player's tyre compound.
-- **Race settings > Visual car damage** adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
+- **Race settings > Visual car damage** is on by default. It adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
 - **Race settings > Car sound > Gain** makes your car louder in live races. Replays keep the original mix.
-- **Graphics > Distance Fade** blends distant objects into the sky when you set a draw distance in metres. Flat views also offer **Edge Smoothing** and **Bloom**. **Depth of Field** is available in the desktop flat view.
+- **Graphics > Distance Fade** blends distant objects into the sky when you set a draw distance in metres. Flat views also offer **Edge Smoothing** and **Bloom**. Bloom starts on in flat mode. Vanilla and Low Spec turn it off. **Depth of Field** is available in the desktop flat view.
 
 | Menu | What you can change |
 | --- | --- |
@@ -42,6 +42,34 @@ The following options are off by default in builds after 1.2.0.
 | **Controls** | Remap inputs and adjust steering and vibration. |
 | **Cockpit** | Adjust the seat, wheel and mirrors, or turn on clear glass. |
 | **Campaign** | In Simulation GT Mode, start a new campaign or restore the previous one from backup. |
+
+## Experimental headlights and visual damage
+
+![Renault Clio V6 with both headlights on during a night race](docs/images/headlights-clio-night.png)
+
+On Vulkan, press **H** to toggle the road beams on any player car in a single-screen race.
+Headlights start off. Open **F10 → Controls** to rebind **Headlights** on the keyboard or choose **Controller buttons → Headlights** to assign a gamepad button. The gamepad binding starts unassigned.
+Wheel and VR controller bindings are also available in their respective controls menus.
+
+**F10 → Graphics and performance → Headlights** controls the following effects. Glow, beams and car shadows start off.
+
+| Option | Effect |
+| --- | --- |
+| Headlight glow | Lights up the lenses and adds a warm halo. Hold **V** in chase view to see the front. |
+| Volumetric beams | Makes the light cones visible in the air. |
+| Beam quality | With volumetric beams enabled, switch between Standard (default), High and Ultra while driving. Higher levels smooth the edges and fade the light more gradually with distance. |
+| Headlight car shadows | Cars in the beams cast soft shadows on the course. Uses simplified silhouettes for up to four nearby cars. |
+| Breakable headlights | A deep dent around a headlight can break that lamp and cut its beam until repair. Light contact leaves it working. Enabled by default. Requires **Race settings → Visual car damage**. Set both before the race. |
+
+For lower GPU load, try disabling volumetric beams and car shadows first. Lens placement is estimated on models without separate lamp geometry.
+
+### Inspecting damage
+
+Turn on **F10 → Race settings → Visual car damage** before starting a race. Impacts can dent the body, and each headlight can fail independently if the surrounding bodywork crumples. Pit repairs restore both the body and the lights. These effects do not change how the car handles.
+
+![Dodge Viper with a damaged front corner and one headlight still working](docs/images/headlights-viper-damage.png)
+
+Hold **V** in chase view to check the front of your car. During a single-player replay, press **O** or **Square** from the trackside view to switch to the camera ahead of the car.
 
 ## Gran Turismo 4
 
@@ -57,12 +85,19 @@ You can keep GT2 handling and use GT4 engine sounds, or try the experimental GT4
 3. Follow the [installation guide](docs/GT4-CARS.md) for your platform. The browser does not load GT4 packs.
 
 The retail export adds **722 cars** to the Arcade garage and GT Mode’s GT4 Showroom.
-You can also enable **388 model replacements** in Graphics. Switching them off keeps the added cars available.
+You can also enable **388 model replacements** in **F10 → Content and media**. Switching them off keeps the added cars available.
 **Spec II v1.10** adds **744 cars** and supports replacements, but only exports car data.
 
-### Choose a circuit
+### Where to find GT4 circuits
 
-In single-player Arcade, choose your car and transmission, then press **Square / Delete** on the course screen.
+1. Start the **GT2 Arcade disc** and enter a single-player race.
+2. Choose your car and transmission. Stay on the original **Course Selection** screen shown below.
+3. Look for **GT4 CIRCUITS** at the bottom. Press **Square** on a gamepad, **Delete** on the keyboard or **X** on the left Quest controller to open the GT4 track list.
+
+![Arcade Course Selection with a red arrow pointing to the GT4 CIRCUITS shortcut below Fastest Lap](docs/images/gt4-circuits-shortcut.png)
+
+If the shortcut is missing, check that you started the **Arcade** disc in single-player mode and installed the [GT4 track data](#export-gt4-data). A cars-only pack does not unlock the track list.
+
 Use **L1 / R1** to switch categories, **Up / Down** to pick a course and **Left / Right** to choose a layout.
 Press **R2** for grid size, **Select** for race mode and **Cross / Enter** to start.
 
@@ -415,21 +450,6 @@ In menus, use the arrow keys to move, **Enter** (Cross) to confirm and **Backspa
 In a race, steer with **Left/Right**, accelerate with **Up** and brake with **Down**.
 Use **Space** for the handbrake, **R** for reverse, **Q/A** to shift up/down,
 **C** to change camera, **V** to look back and **Esc** to pause.
-On Vulkan, press **H** to toggle the road beams on any player car in a single-screen race.
-Headlights start off. Open **F10 → Controls** to rebind **Headlights** on the keyboard or assign a controller button.
-Wheel and VR controller bindings are also available in their respective controls menus.
-
-**F10 → Race settings** has four independent headlight options. All start off.
-
-| Option | Effect |
-| --- | --- |
-| Headlight glow | Lights up the lenses and adds a warm halo. Hold **V** in chase view to see the front. |
-| Volumetric beams | Makes the light cones visible in the air. |
-| Headlight car shadows | Cars in the beams cast soft shadows on the course. Uses simplified silhouettes for up to four nearby cars. |
-| Breakable headlights | A strong dent at either lamp breaks that lens and cuts its beam until repair. Set this before the race. It works with visual car damage off. |
-
-For lower GPU load, try disabling volumetric beams and car shadows first. Lens placement is estimated on models without separate lamp geometry.
-
 With automatic transmission, holding the brake after stopping engages reverse unless disabled in Controls.
 Desktop graphics settings offer 5% scale steps.
 

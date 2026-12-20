@@ -23,17 +23,26 @@ struct LampFit {
             const float score=back+std::abs(std::abs(v.pos[0])-fit.offset)*2+std::abs(v.pos[1]-fit.height);
             if (score<best) { best=score; fit.nose=-v.pos[2]; }
         }
-        fit.nose+=.035f;
+        fit.nose+=.008f;
         return fit;
     }
-    int Mask(const gt2::VisualDamage* damage) const {
+    // Check the displaced exterior uploaded to the renderer. Duplicate triangle
+    // corners must not turn one displaced vertex into a crushed lamp housing.
+    int Mask(std::span<const SceneVertex> original, std::span<const SceneVertex> deformed) const {
+        constexpr float crush=.12f, span=.08f;
+        float left[2]{1,1}, right[2]{-1,-1};
         int mask=3;
-        if (damage) for(int i=0;i<2;++i) {
-            const float x=i ? offset : -offset;
-            float p[]{x,height,-nose};
-            damage->Displace(p);
-            const float dx=p[0]-x, dy=p[1]-height, dz=p[2]+nose;
-            if (dx*dx+dy*dy+dz*dz>.055f*.055f) mask &= ~(1<<i);
+        for (size_t j=0;j<std::min(original.size(),deformed.size()) && mask;++j) {
+            const auto* p=original[j].pos;
+            const int side=p[0]>0;
+            if (!(mask & (1<<side)) || std::abs(p[2]+nose)>.26f ||
+                std::abs(p[1]-height)>.16f || std::abs(std::abs(p[0])-offset)>.23f) continue;
+            const auto* q=deformed[j].pos;
+            const float dx=q[0]-p[0], dy=q[1]-p[1], dz=q[2]-p[2];
+            if (dx*dx+dy*dy+dz*dz<crush*crush) continue;
+            left[side]=std::min(left[side],p[0]);
+            right[side]=std::max(right[side],p[0]);
+            if (right[side]-left[side]>=span) mask &= ~(1<<side);
         }
         return mask;
     }
@@ -83,15 +92,21 @@ inline std::vector<SceneVertex> BrokenLenses(const LampFit& fit,int mask,const g
     return vertices;
 }
 
-constexpr int kLampSegments=10, kLampLayers=5;
-constexpr uint32_t kLampVertexBudget=2*kLampSegments*(6+6*kLampLayers);
+struct BeamDetail {
+    int segments, layers, sections;
+    constexpr int Vertices() const { return 2*segments*layers*sections*6; }
+};
+constexpr BeamDetail kBeamDetails[] = {{10,5,1}, {16,10,2}, {24,16,3}};
+constexpr int kHaloSegments = 10;
+constexpr uint32_t kLampVertexBudget = 6*kHaloSegments + kBeamDetails[2].Vertices();
 
 // Nested light cones accumulate more scattering towards their axis. Additive
 // triangles test the same depth buffer as smoke and never write depth.
-inline std::vector<SceneVertex> LampGeometry(const HeadlightFrame& frame,bool glow,bool volume) {
+inline std::vector<SceneVertex> LampGeometry(const HeadlightFrame& frame,bool glow,bool volume,int quality=0) {
     std::vector<SceneVertex> out;
-    constexpr int segments=kLampSegments, layers=kLampLayers;
-    out.reserve(2*segments*((glow?6:0)+(volume?6*layers:0)));
+    const auto detail=kBeamDetails[std::clamp(quality,0,2)];
+    int segments=kHaloSegments;
+    out.reserve((glow?6*kHaloSegments:0)+(volume?detail.Vertices():0));
     for(int i=0;i<2;++i) {
         if(!(int(frame.lamps[3]) & (1<<i))) continue;
         const float side=i?1.f:-1.f, x=side*frame.lamps[0];
@@ -104,12 +119,12 @@ inline std::vector<SceneVertex> LampGeometry(const HeadlightFrame& frame,bool gl
             v.color[0]=power; v.color[1]=power*.94f; v.color[2]=power*.8f;
             return v;
         };
+        // The body supplies the bright lens. Keep the diffuse halo in the
+        // same plane so oblique views never expose a separate white disc.
+        segments=kHaloSegments;
         if(glow) for(int j=0;j<segments;++j) {
-            for(float r : {.165f,.46f}) {
-                const bool core=r<.2f;
-                out.push_back(vertex(j,0,.045f,core?1.55f:.36f,1));
-                for (int k : {j,j+1}) out.push_back(vertex(k,r,.015f,0,core?.49f:.8f));
-            }
+            out.push_back(vertex(j,0,0,.18f,1));
+            for (int k : {j,j+1}) out.push_back(vertex(k,.34f,0,0,.72f));
         }
         if(!volume) continue;
         float length=24;
@@ -118,15 +133,26 @@ inline std::vector<SceneVertex> LampGeometry(const HeadlightFrame& frame,bool gl
             if(std::abs(blocker[0]-x-side*.064f*blocker[2])<blocker[3] &&
                std::abs(blocker[1])<.8f) length=std::max(.1f,blocker[2]-1.7f);
         }
-        for(int layer=1;layer<=layers;++layer) {
-            const float t=float(layer)/layers;
-            auto ring=[&](int j,bool end) {
-                const float z=end?length:.04f;
-                return vertex(j,(.15f+.215f*z)*t,z,end?0.f:.027f*(1.2f-t),.44f);
-            };
-            for(int j=0;j<segments;++j) {
-                auto a=ring(j,false), b=ring(j+1,false), c=ring(j,true), d=ring(j+1,true);
-                out.insert(out.end(),{a,b,c,b,d,c});
+        segments=detail.segments;
+        // Normalize the shell weights so increasing detail does not amplify the light.
+        const bool standard=detail.sections==1;
+        for(int layer=1;layer<=detail.layers;++layer) {
+            const float t=float(layer)/detail.layers;
+            const float weight=standard ? .027f*(1.2f-t) : (.105f/detail.layers)*(1.f-t*t)*(1.45f-.8f*t);
+            for(int section=0;section<detail.sections;++section) {
+                auto ring=[&](int j,int step) {
+                    const float u=float(step)/detail.sections;
+                    const float z=length*u*u;
+                    const float fade=standard ? 1-u : (1-u*u)/(1+.16f*z);
+                    const float radius=standard ? .15f+.215f*z : .12f+.19f*z;
+                    return vertex(j,radius*t,z,weight*fade,standard?.44f:.38f);
+                };
+                auto a=ring(0,section), c=ring(0,section+1);
+                for(int j=1;j<=segments;++j) {
+                    auto b=ring(j,section), d=ring(j,section+1);
+                    out.insert(out.end(),{a,b,c,b,d,c});
+                    a=b; c=d;
+                }
             }
         }
     }

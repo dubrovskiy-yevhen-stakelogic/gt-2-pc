@@ -32,7 +32,7 @@ constexpr std::pair<uint16_t, int> kPadKeys[] = {
 };
 std::string g_fakePad, g_fakePad2;
 int g_rumbleScale = 100;
-bool g_vr = false, g_vrDeterministic = false;
+bool g_vrDeterministic = false;
 bool g_noFocus = false;
 bool g_windowed = false;
 VrOptions g_vrOptions;
@@ -48,10 +48,10 @@ void SetWindowedMode(bool on) { g_windowed = on; }
 bool WindowedMode() { return g_windowed; }
 
 void SetVrMode(bool on, bool deterministic) {
-    g_vr = on;
+    vrPresentation = on;
     g_vrDeterministic = deterministic;
 }
-bool VrMode() { return g_vr; }
+bool VrMode() { return vrPresentation; }
 bool VrDeterministic() { return g_vrDeterministic; }
 
 void SetFakePadScript(const std::string& script) { g_fakePad = script; }
@@ -100,7 +100,7 @@ std::vector<ScriptKey> ParseKeyScript(const std::string& s) {
 GameWindow::GameWindow(const std::string& title, int clientWidth, int clientHeight) {
     if (retainedBackend) {
         backend_ = std::move(retainedBackend); backend_->ConfigureVr(); backend_->SetTitle(title);
-    } else backend_ = g_vr ? CreateXrWindowBackend(title, clientWidth, clientHeight) : CreateWindowBackend(title, clientWidth, clientHeight);
+    } else backend_ = VrMode() ? CreateXrWindowBackend(title, clientWidth, clientHeight) : CreateWindowBackend(title, clientWidth, clientHeight);
     PrepareNativeUi(backend_->Renderer());
     input_.AttachWindow(backend_->NativeHandle());
     vrInput_ = backend_->CreateInputDevice();

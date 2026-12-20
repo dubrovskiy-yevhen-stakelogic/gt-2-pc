@@ -324,13 +324,11 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     // confirmed events (EventKind::Impact / Repair) below and clear everything on an authority restore.
     // The PC menu's Race settings page persists the preference (pc_features.h visualDamage); a race reads it once.
     const bool visualDamageEnabled = pc::visualDamage;
-    const bool breakLamps = pc::lampDamage;
-    const bool trackImpacts = visualDamageEnabled || breakLamps;
-    int workingLamps=3;
+    const bool breakLamps = visualDamageEnabled && pc::lampDamage;
     std::vector<gt2::VisualDamage> damage(race.CarCount());
     std::vector<bool> damagePushed(race.CarCount(), false); // the car's dents were on its slot at the last frame
     std::vector<int> ghostSlots(race.CarCount(), -1); // the alias slot the ghost look last used (-1 = none)
-    if (trackImpacts && !online) shellLog.visualDamage = &damage;
+    if (visualDamageEnabled && !online) shellLog.visualDamage = &damage;
     bool standingsPrinted = false;
     std::printf("race: %s, %zu car(s), %u lap(s), hold %u fields, player heading %d, chunk %d\n", trackName.c_str(), race.CarCount(), raceOptions.laps, race.HoldFrames(),
                 race.Telemetry(localCar).heading, race.CarAt(localCar).body.chunkIndex);
@@ -1007,7 +1005,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             // A restored (or freshly joined) authority starts pristine: the cleared lists are pushed once
             // by damagePushed at the end of the frame. Events confirmed after the restore still land below.
-            if (trackImpacts && online->Restores() != restores)
+            if (visualDamageEnabled && online->Restores() != restores)
                 for (auto& list : damage) list.Clear();
             int smokePuffs = 0; // presentation budget: a pile-up must not drain the tyre smoke's pool
             for (const auto& event : online->TakeEvents()) {
@@ -1016,7 +1014,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     if (event.b) { raceMusic.request = raceMusic.raceTrack; raceMusic.loop = 1; }
                     continue;
                 }
-                if (!trackImpacts || size_t(event.car) >= damage.size()) continue;
+                if (!visualDamageEnabled || size_t(event.car) >= damage.size()) continue;
                 if (event.kind == net::EventKind::Impact) {
                     if (event.e <= 0) continue; // quantized below the dent threshold: no visible effect
                     // Packed by RaceSession::Step: millimetres and thousandths; the normal is int8 x 127.
@@ -1634,7 +1632,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 race.Step(pads.data(), buttons);
                 // The step's impacts: one dent per event, its strength scaled to the depth cap (impact_events.h: car-local
                 // axes), plus one white smoke puff and a handful of dark shards at the first strong event of each car.
-                if (trackImpacts)
+                if (visualDamageEnabled)
                     for (size_t i = 0; i < damage.size(); i++) {
                         bool smoked = false;
                         SmokePool::CarInput pose;
@@ -2067,10 +2065,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         tagSpace(blended, 0, kSpaceSky);
         const size_t worldFirst = items.size(), worldBlendedFirst = blended.size();
         const auto fit = assets.PlayerLamps(carSlot);
-        if (breakLamps) {
-            if (damage[localCar].Empty()) workingLamps=3;
-            else workingLamps &= fit.Mask(&damage[localCar]);
-        }
+        const int workingLamps = breakLamps ? assets.WorkingLamps(carSlot) : 3;
         assets.SetPlayerLampMask(carSlot,pc::lampGlow && !headlights ? 0 : workingLamps,pc::lampGlow);
         { // the course as the original selects it (render list of the camera chunk, scenery masks and LODs, billboards)
             SceneAssets::TrackView view;
@@ -2254,9 +2249,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             items.push_back(lens);
         }
         if (renderer.headlights.lamps[3] && (pc::lampVolume || (pc::lampGlow && hiddenCar!=int(localCar)))) {
-            const auto vertices=LampGeometry(renderer.headlights,pc::lampGlow && hiddenCar!=int(localCar),pc::lampVolume);
-            constexpr uint32_t first = lensBase + 72;
-            static_assert(first + kLampVertexBudget <= SceneAssets::kBackdropVertexBase);
+            const auto vertices=LampGeometry(renderer.headlights,pc::lampGlow && hiddenCar!=int(localCar),pc::lampVolume,pc::lampQuality);
+            constexpr uint32_t first = SceneRenderer::kLampVertexBase;
+            static_assert(lensBase + 72 <= SceneAssets::kBackdropVertexBase);
+            static_assert(first + kLampVertexBudget <= SceneRenderer::kImportedCourseVertexBase);
             if (!vertices.empty()) {
                 renderer.SetVertices(first,vertices);
                 DrawItem light;

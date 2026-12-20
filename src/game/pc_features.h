@@ -8,8 +8,9 @@ inline bool expandedGarage = false;
 inline bool unlockSimulationEvents = false;
 inline bool simulationDamage = false; // Latched when loading a GT event; changing preferences must not change its replay.
 inline bool skipRaceReplays = false; // no automatic replay after a race finish or a pause-menu exit
-inline bool lampGlow = false, lampVolume = false, lampShadows = false, lampDamage = false;
-inline bool visualDamage = false; // dents on the car bodies from race impacts (presentation only); the PC menu's Race settings page toggles it, GT2_VISUAL_DAMAGE=0 forces it off
+inline bool lampGlow = false, lampVolume = false, lampShadows = false, lampDamage = true;
+inline int lampQuality = 0;
+inline bool visualDamage = true; // dents on the car bodies from race impacts (presentation only); the PC menu's Race settings page toggles it, GT2_VISUAL_DAMAGE=0 forces it off
 // Car sound: Gain / Original (the port menu's Race settings). The player's car volumes (intake / exhaust + 30%, turbo /
 // blow-off + 20%, tyres + 10%) ride RaceAudio::SetPlayerGainEnabled, which only the live race turns on: replays and the
 // attract demo always keep the original mix.

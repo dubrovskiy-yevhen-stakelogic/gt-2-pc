@@ -153,7 +153,7 @@ gt2view::RenderOptions RenderOptionsOf(const gt2::shell::GraphicsSettings& s) {
     o.affine = s.affine;
     o.distanceFade = s.distanceFade;
     o.edgeSmoothing = s.edgeSmoothing;
-    o.bloom = s.bloom;
+    o.bloom = s.bloom && !vrPresentation;
     o.depthOfField = s.depthOfField;
     gt2::modernCarReflections=s.modernCarReflections;
     gt2::carReflections=s.carReflections;

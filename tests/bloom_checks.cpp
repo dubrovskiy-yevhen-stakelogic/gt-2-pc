@@ -171,6 +171,9 @@ int main() {
 
         // The settings mapping stays direct.
         gt2::shell::GraphicsSettings settings;
+        gt2game::vrPresentation = true;
+        Check(!gt2game::RenderOptionsOf(gt2::shell::GraphicsSettings{}).bloom, "VR skips flat bloom");
+        gt2game::vrPresentation = false;
         settings.bloom = false;
         Check(gt2game::RenderOptionsOf(settings).bloom == settings.bloom, "RenderOptionsOf maps bloom off");
         settings.bloom = true;

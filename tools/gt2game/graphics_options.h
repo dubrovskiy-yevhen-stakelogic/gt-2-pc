@@ -17,6 +17,7 @@
 #include "gt2view/scene_renderer.h"
 
 namespace gt2game {
+inline bool vrPresentation = false;
 
 // The settings in effect (initially GraphicsSettings{} = the defaults).
 const gt2::shell::GraphicsSettings& CurrentGraphics();
