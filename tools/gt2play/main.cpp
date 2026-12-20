@@ -1111,7 +1111,7 @@ int main(int argc, char** argv) {
                 { // tyre smoke: the original's pool (guest RAM 0x800ADA0C) drawn by our sprite path (gt2view/particles.h)
                     const SmokePool guestSmoke = SmokeGuestMirror::ReadGuestPool(machine.bus.Ram());
                     const float up[3] = {-scene.cameraAxes[1][0], -scene.cameraAxes[1][1], -scene.cameraAxes[1][2]}; // rows: right, down, forward
-                    nativeScene.AppendSmokeItems(items, blended, guestSmoke, vp.data(), scene.cameraPosition.data(), scene.cameraAxes[0].data(), up,
+                    nativeScene.AppendSmokeItems(items, blended, guestSmoke, nullptr, vp.data(), scene.cameraPosition.data(), scene.cameraAxes[0].data(), up,
                                                  scene.cameraAxes[2].data(), float(scene.projectionDistance));
                 }
                 items.insert(items.end(), blended.begin(), blended.end());

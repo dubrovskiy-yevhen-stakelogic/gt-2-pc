@@ -645,6 +645,15 @@ int main(int argc, char** argv) {
             replay.stream = stream.Bytes();
             const auto loaded = gt2::ParseReplayFile(gt2::WriteReplayFile(replay, {}));
             Check(loaded.SimulationDamage() && loaded.raceBlock[9] == 1, "saved replay roundtrip preserves GT damage and event tables");
+            auto rally = replay;
+            rally.raceBlock[0xA] = 11;
+            rally.raceBlock[0x5A] = 2;
+            rally.cars.resize(2);
+            for (uint8_t kind : {uint8_t(1), uint8_t(2)}) {
+                rally.cars[1].slot[0x8E] = kind;
+                const auto saved = gt2::ParseReplayFile(gt2::WriteReplayFile(rally, {}));
+                Check(saved.cars.size() == 2 && saved.cars[1].kind() == kind, "saved rally retains CPU or ghost rival");
+            }
             auto copied = replay;
             copied.SetSimulationDamage(false);
             Check(!copied.SimulationDamage() && replay.SimulationDamage(), "replay damage is independent of later settings");

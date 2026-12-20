@@ -728,14 +728,15 @@ void LoadReplayRace(const DiscImage& disc, const GtfsVolume& vol, const ReplayFi
         data.entryKinds.push_back(e.kind());
         data.transmissions.push_back(e.transmission());
     }
-    if (replay.GameMode() == 11) { // a rally race: the opponent's input is the disc's ghost recording, not in the replay
+    // A-Spec stores an AI rival. A matching retail ghost would replace its inputs and car parameters.
+    if (replay.GameMode() == 11 && replay.cars.size() > 1 && replay.cars[1].kind() == sim::kEntryGhost) {
         const std::string event = replay.EventName();
         const char last = event.empty() ? 0 : event.back();
         if (last >= '1' && last <= '3')
             try {
                 std::optional<sim::CarParams> params;
                 if (const auto ghost = ReadDirtGhostFile(vol, char('a' + (last - '1')), course, event, params);
-                    ghost && ghost->GameMode() == 11 && ghost->cars.size() == 1 && replay.cars.size() > 1 &&
+                    ghost && ghost->GameMode() == 11 && ghost->cars.size() == 1 &&
                     ghost->cars[0].carId == replay.cars[1].carId &&
                     ghost->cars[0].gridSlot() == replay.cars[1].gridSlot()) {
                     if (params) data.params[1] = *params;

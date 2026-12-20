@@ -8,7 +8,13 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BASH = os.environ.get('GT2_TEST_BASH') or shutil.which('bash')
+BASH = os.environ.get('GT2_TEST_BASH')
+if not BASH and os.name == 'nt':
+    git = shutil.which('git')
+    if git:
+        BASH = shutil.which('bash', path=str(Path(git).resolve().parents[1] / 'bin'))
+elif not BASH:
+    BASH = shutil.which('bash')
 WORKFLOW = (ROOT / '.github/workflows/release.yml').read_text()
 JOBS = dict(re.findall(r'^  ([a-z][a-z0-9_-]*):\n(.*?)(?=^  [a-z][a-z0-9_-]*:|\Z)',
                        WORKFLOW, re.M | re.S))
@@ -56,7 +62,7 @@ class TaggedBuildChecks(unittest.TestCase):
             (repo / 'game.txt').write_text('newer development game\n')
             git('add', '.')
             git('commit', '-m', 'workflow revision with CI helper')
-            env = dict(os.environ, RUNNER_TEMP=runner.as_posix(),
+            env = dict(os.environ, RUNNER_TEMP=runner.as_posix(), GT2_STUBS=stubs.as_posix(),
                        GT2_APT_LOG=(base / 'apt.log').as_posix(),
                        PATH=str(stubs) + os.pathsep + os.environ['PATH'])
             for name, code in {
@@ -74,7 +80,13 @@ class TaggedBuildChecks(unittest.TestCase):
             self.assertFalse((repo / 'scripts/apt-install.sh').exists())
             self.assertEqual((repo / 'game.txt').read_text(), 'old release\n')
             # Exercise the real retry helper with stand-ins, never the host's APT.
-            command = 'bash "$RUNNER_TEMP/gt2-apt-install.sh" cmake ninja-build'
+            command = (
+                'stubdir=$(cd "$GT2_STUBS" && pwd) || exit 90; '
+                'export PATH="$stubdir:$PATH"; '
+                'for tool in sudo timeout apt-get; do '
+                '[[ -n "$GT2_STUBS" && "$(command -v "$tool")" -ef "$stubdir/$tool" ]] || exit 90; '
+                'done; bash "$RUNNER_TEMP/gt2-apt-install.sh" cmake ninja-build'
+            )
             subprocess.run([BASH, '-c', command], cwd=repo, env=env, check=True)
             log = (base / 'apt.log').read_text().splitlines()
             self.assertEqual(log, ['-o Acquire::Retries=3 update',

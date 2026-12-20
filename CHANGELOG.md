@@ -1,15 +1,33 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (unreleased)
 
-Single-player replays now have a front tracking camera. Press **O** or **Square** from the trackside view.
+### Headlights, damage and replays
 
-All new race and graphics options start disabled. Open the in-game menu to enable them.
+- On Vulkan, press **H** to toggle the player's headlights. You can rebind the action in the controls menu. Open **Graphics and performance > Headlights** to adjust the beam, shadows, lens glow and breakable lamps.
+- Visual car damage starts enabled. Impacts can dent the body and produce smoke and debris. With breakable headlights enabled, a deep dent near one lamp can put it out. Pit repairs restore the body and lights. These effects do not affect handling. (#235)
+- Press **O** or **Square** from the trackside replay view to follow the car from the front.
 
-- **Race settings > CPU Skill > Advanced** varies offline GT2 drivers' pace, braking and cornering. Half the opponents with worse tyres on both axles also get the player's compound. Replays retain the setting. (#234)
-- **Race settings > Visual car damage** adds dents, impact smoke and debris. Pit repairs clear dents. (#235)
-- **Graphics** adds distance fade with a finite draw distance, edge smoothing, bloom and depth of field. Post-processing is for flat views. (#236)
-- **Race settings > Car sound > Gain** boosts the player's engine and exhaust by 30%, turbo by 20% and tyres by 10% in live races. (#237)
+### Tracks and graphics
+
+- Download Arcade or Simulation textures directly from **Content and media > HD texture pack > Download HD packs** on Windows, PCVR and Quest. The installer checks SHA-256, respects custom data locations and preserves existing packs. Enable the pack and restart after installation.
+- Keep distant road copies hidden when combining **Entire course** and **Max** scenery detail. Align matching asphalt tiles on original GT2 roads and clip overlapping scenery at the Rome start. (#219, #246, #254)
+- Restore GT4 car bodies in the rear-view mirror and correct reflection colours on original GT2 cars. (#242, #252)
+- Add distance fade for finite draw distances. Flat views gain edge smoothing and bloom, with depth of field available on desktop. Bloom starts enabled in flat mode except on Vanilla and Low Spec. (#236)
+
+### Racing, controls and menus
+
+- Set **Race settings > CPU Skill** to **Advanced** for more varied offline GT2 opponents. Half the opponents with weaker tyres on both axles get the player's tyre compound. Replays retain the setting. (#234)
+- Choose **Race settings > Car sound > Gain** to boost the player's engine and exhaust by 30%, turbo by 20% and tyres by 10% in live races. (#237)
+- Give A-Spec rally events a non-contact CPU rival in the event car. Retain that choice when loading a saved rally. A-Spec uses the Simulation HD pack. (#226)
+- Vary Event Synthesizer grids, correct the race timer at the start and refresh the PAL garage list after sorting. Preserve graphics settings when loading a memory card. (#247, #250, #251, #253)
+- Correct pause, results and name-entry text across US Arcade revisions. Highlight submenus in blue and move visual damage into graphics settings. (#242)
+
+### Installation and GT4
+
+- Batch GT4 extraction and model conversion, recover interrupted Windows imports and skip incompatible paint data on replacement bodies. (#249)
+- Fix track loading with negative cell coordinates in Windows release builds.
+- Remove the offline HD preparation shortcut from player packages. Manual texture installation remains available.
 
 ## 1.2.0 - 2026-12-16
 
