@@ -42,6 +42,7 @@ public:
     void Play(int id, bool loop);
     // 0x8007C570: fades out and stops.
     void Stop();
+    void ResetForRetry();
     // Silence output without advancing the decoder, fade or playback cursor.
     void SetPaused(bool paused);
     // A non-looping track has played to its end sector (0x801F0674) and nothing else was requested since.

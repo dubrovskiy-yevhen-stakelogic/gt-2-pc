@@ -67,7 +67,7 @@ bool ParseLicenceLabel(const std::string& label, int& licence, int& test);
 // W / Page Down = R1, Home / S = start (held keys auto-repeat like the menus of gt2game: after 20 fields, every 5).
 // NEW RECORD (view 0x8005B494) with the keyboard widget: `name` = the name entered last in, the entered one out; true on
 // OK (CANCEL stays, as in the original), false when the window was closed.
-bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name, uint32_t timeMs);
+bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name);
 // RECORD (view 0x8005B4DC): the five best times of the career's licence `licence` (0 S .. 5 B) from test `test`; left /
 // right = the previous / next test, a face button (or Esc) leaves. Reached by the licence menu's "Records ..." row.
 void RunLicenceRecordsScreen(GameWindow& window, Panels& panels, const gt2::career::CareerState& career, int licence, int test);

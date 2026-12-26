@@ -1176,7 +1176,7 @@ bool ParseLicenceLabel(const std::string& label, int& licence, int& test) {
     return false;
 }
 
-bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name, uint32_t timeMs) {
+bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name) {
     const RaceMenuAssets& assets = panels.MenuAssets(Panels::Screen::kLicence);
     screens::NewRecordView view(assets); // the race overlay's effects (0x80060840) are not played here: no player in this path
     view.Enter(name);
@@ -1190,10 +1190,10 @@ bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name, u
         if (view.Update(&pad)) {
             name = view.keyboard.name;
             ok = true;
-            PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard, 128, timeMs));
+            PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard));
             break;
         }
-        PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard, 128, timeMs));
+        PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard));
     }
     std::copy(clear, clear + 3, window.Renderer().clearColor);
     std::printf("new record: %s \"%s\" (f%d)\n", ok ? "OK" : "window closed", view.keyboard.name.c_str(), window.Field());
@@ -1397,6 +1397,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             RaceFlow flow;
             flow.title = "Licence " + label + " (" + testName + ")";
             flow.licence = true;
+            flow.licenceBest = &s.licences[licence][testIndex].times[0];
             flow.raceEndMode = 3; // 0x801D5866 of a licence test
             for (uint32_t k = 0; k < 4; k++) flow.medalTimes[k] = test.MedalTime(k + 1); // 0x8003D7B8(record + 0x44, 1..4)
             { // 0x8002B170: a fourth prize counts for a never-passed test whose fourth-prize count reaches record + 0x74
@@ -1446,7 +1447,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
                     const int32_t rank = LicenceRecordRank(best, lap);
                     if (rank >= 0 && ctx.panels) {
                         std::string entered = EnteredName(s);
-                        if (RunNewRecordScreen(*ctx.window, *ctx.panels, entered, r.licenseTime)) {
+                        if (RunNewRecordScreen(*ctx.window, *ctx.panels, entered)) {
                             SetEnteredName(s, entered);
                             StoreLicenceRecord(best, lap, entered);
                             lines.push_back("New record  " + std::to_string(rank + 1) + ".  " + entered);

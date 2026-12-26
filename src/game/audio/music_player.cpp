@@ -73,6 +73,17 @@ void MusicPlayer::Stop() {
     ended_ = false;
 }
 
+void MusicPlayer::ResetForRetry() {
+    // A paused mixer cannot finish a queued fade before the next countdown.
+    std::lock_guard<std::mutex> lock(mutex_);
+    request_ = {};
+    state_ = State::kIdle;
+    loop_ = ended_ = false;
+    fade_ = fadeRate_ = 0;
+    fieldSamples_ = 0;
+    if (song_.is_open()) song_.close();
+}
+
 bool MusicPlayer::Ended() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return ended_ && !request_.pending;

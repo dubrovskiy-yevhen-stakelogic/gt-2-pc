@@ -754,7 +754,7 @@ void Hud::TurboGauge(const HudFrame& f, int x, int y) {
 void Hud::TimeBlock(int32_t ms, int speed, int x, int y, const HudFrame& f) {
     std::vector<gt2::HudFontSprite> s;
     text_.TimeRight(gt2::FormatRaceTime(uint32_t(ms)), x + 3, y, 7, 5, 0, 2, s);
-    if (ms != -1) {
+    if (ms != -1 && (f.gameMode != 3 || speed > 0)) {
         int readout = speed;
         if (f.metric) readout = int(std::lround(speed * 1.609344)); // ours: the readout is mph
         const std::string unit = strings_.At(strings_.Find(f.metric ? "km/h" : "mph"));

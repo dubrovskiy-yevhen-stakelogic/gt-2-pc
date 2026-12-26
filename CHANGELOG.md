@@ -7,7 +7,8 @@
 - Super Licence tests S-1 through S-10 now load in A-Spec 1.2.1. The game checks the prize car against the disc's catalogue and only advances the day after the test loads. (#256)
 - Choosing **Exit** from the pause menu after crossing the finish line skips the replay and keeps the result. (#257)
 - Music continues from the GT Mode menu when you open a licence test. (#258)
-- The **New Record** screen shows your licence time while you enter your name. (#260)
+- The **Record** field in the licence HUD shows the best saved time for the current test, including on retries. (#260)
+- Restarting a licence test clears music from the previous attempt before the countdown.
 - Rally previews in A-Spec now show a single demonstration car. The actual event still pairs you with the recorded rival. (#226)
 
 ### Tracks and graphics

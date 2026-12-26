@@ -25,6 +25,7 @@ namespace gt2 {
 class DiscImage;
 class GtfsVolume;
 } // namespace gt2
+namespace gt2::career { struct TimeRecord; }
 namespace gt2::shell {
 struct PcSettings;
 }
@@ -190,6 +191,7 @@ struct RaceFlow {
     int seriesRaces = 1;
     std::vector<int32_t> seriesPoints; // standings before this stage, by car slot
     std::vector<std::string> carNames;
+    const gt2::career::TimeRecord* licenceBest = nullptr; // Slot 0 changes when the player sets a record and retries.
     uint32_t medalTimes[4] = {};
     bool fourthPrizeCounts = false;
     // The pause menu's Exit ends the race (RaceExit::kExited, the result filled from the shell's state) instead of going back to

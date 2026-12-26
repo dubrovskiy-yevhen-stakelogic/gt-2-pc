@@ -655,6 +655,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
         raceCamera.SetPosition(ObjectPositionOfView(selectedView, config.oldCamera));
         raceCamera.Start(race);
         shellLog.Attach(race);
+        if (flow && flow->licence && musicPlayer) musicPlayer->ResetForRetry();
         raceMusic = initRaceMusic(&race.Shell().State());
         smoke.Reset();
         debris.Reset();
@@ -2434,6 +2435,10 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                 hf.laps.clear();
                 if (r.lastLap >= 0) hf.laps.push_back(r.lastLap);
                 hf.mapHighlight = int(localCar);
+            }
+            if (flow && flow->licenceBest) {
+                hf.licenseRecordMs = flow->licenceBest->time[0];
+                hf.licenseRecordSpeed = int16_t(flow->licenceBest->word10);
             }
             hf.recordMs = shell.courseRecord.time;
             hf.recordSpeed = shell.courseRecord.maxSpeed;
