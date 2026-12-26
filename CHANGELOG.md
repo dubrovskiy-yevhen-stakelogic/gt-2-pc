@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.1 - 2026-12-26
+
+### Career and licences
+
+- Super Licence tests S-1 through S-10 now load in A-Spec 1.2.1. The game checks the prize car against the disc's catalogue and only advances the day after the test loads. (#256)
+- Choosing **Exit** from the pause menu after crossing the finish line skips the replay and keeps the result. (#257)
+- Music continues from the GT Mode menu when you open a licence test. (#258)
+- The **New Record** screen shows your licence time while you enter your name. (#260)
+- Rally previews in A-Spec now show a single demonstration car. The actual event still pairs you with the recorded rival. (#226)
+
+### Tracks and graphics
+
+- Matching square asphalt tiles now line up even when one texture is rotated by 90 degrees. This also works without an HD texture pack. (#246)
+- With **Draw distance** set to **Entire course** and detail set to **Max**, nearby scenery stays visible when the camera changes sectors. (#219)
+- On macOS, the Arcade car selector now renders the car separately at **MSAA 1x** to address missing textures and labels. (#261)
+
 ## 1.3.0 - 2026-12-20
 
 ### Headlights, damage and replays

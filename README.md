@@ -27,7 +27,7 @@ Use the **arrow keys** to navigate, **Enter** to select and **Esc** to go back. 
 | [![HUD with Speed / RPM / gear switched on](docs/images/settings-hud.png)](docs/images/settings-hud.png) | [![Race settings with grid size, career options, physics, AI and audio](docs/images/settings-race.png)](docs/images/settings-race.png) |
 | **HUD → Speed / RPM / gear → ON** shows the instruments. New profiles start with them on. Change **Speed units** to switch between km/h and mph. | **Race settings** lets you race up to 16 cars in supported events, adjust career laps and tyre wear, and set CPU Handicap. Import [GT4 data](#gran-turismo-4) to choose physics and AI, engine sound and music. |
 
-In 1.3.0, visual car damage and flat-screen bloom start enabled. CPU Skill stays on Original and Car sound stays on Original unless you change them.
+Since 1.3.0, visual car damage and flat-screen bloom start enabled. CPU Skill stays on Original and Car sound stays on Original unless you change them.
 
 - **Race settings > CPU Skill > Advanced** varies braking, cornering and pace for offline GT2 opponents. It also gives half of the opponents with weaker tyres on both axles the player's tyre compound.
 - **Graphics and performance > Visual car damage** is on by default. It adds cosmetic dents, smoke and debris from the next race. Pit repairs clear dents.
@@ -72,6 +72,8 @@ Turn on **F10 → Graphics and performance → Visual car damage** before starti
 Hold **V** in chase view to check the front of your car. During a single-player replay, press **O** or **Square** from the trackside view to switch to the camera ahead of the car.
 
 ## Gran Turismo 4
+
+**In development — GT4 career mode.** This is our next major project. Version 1.3.1 still uses the GT2 career for Simulation Mode.
 
 Race GT2 and GT4 cars together on **81 GT4 layouts** with up to **16 cars**.
 You can keep GT2 handling and use GT4 engine sounds, or try the experimental GT4 physics and AI on tracks from either game.
@@ -363,11 +365,11 @@ The screenshots illustrate gameplay. Release history is in
 ## Version and bug reports
 
 Open the custom **GT2 settings menu** (F10 on desktop, the settings/menu button
-in VR) and read the version in its title, for example **v1.3.0**. Include that
+in VR) and read the version in its title, for example **v1.3.1**. Include that
 version, your platform and the steps to reproduce when reporting a bug. Older
 builds without a version label should be updated before comparing results.
 
-The sections above describe the 1.3.0 source kit. Check the version of your
+The sections above describe the 1.3.1 source kit. Check the version of your
 installed build; older releases do not include all of these features. See
 [the changelog](CHANGELOG.md) for release history.
 
