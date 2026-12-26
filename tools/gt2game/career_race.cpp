@@ -195,7 +195,8 @@ std::unique_ptr<EventPlan> PrepareEvent(const DiscImage& disc, const GtfsVolume&
     // The 30 Hz dirt recordings use the US slot even in events with a separate European model.
     const bool recorded = plan->dirt && !demo;
     const uint8_t language = recorded && EuropeanData(vol) ? uint8_t(1) : s.language;
-    plan->grid = PickCareerGrid(data, event, language, pick, recorded ? 1 : size_t(RaceOpponentCount() + 1),
+    // A rally demo shows the event car alone. Road grid expansion would duplicate it in every slot.
+    plan->grid = PickCareerGrid(data, event, language, pick, plan->dirt ? 1 : size_t(RaceOpponentCount() + 1),
                                 demo ? nullptr : &gt2::career::GarageCarAt(g, g.currentCar));
     if (recorded) {
         // Slot 0 becomes the player. The event supplies the rival for slot 1.
@@ -1175,7 +1176,7 @@ bool ParseLicenceLabel(const std::string& label, int& licence, int& test) {
     return false;
 }
 
-bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name) {
+bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name, uint32_t timeMs) {
     const RaceMenuAssets& assets = panels.MenuAssets(Panels::Screen::kLicence);
     screens::NewRecordView view(assets); // the race overlay's effects (0x80060840) are not played here: no player in this path
     view.Enter(name);
@@ -1189,10 +1190,10 @@ bool RunNewRecordScreen(GameWindow& window, Panels& panels, std::string& name) {
         if (view.Update(&pad)) {
             name = view.keyboard.name;
             ok = true;
-            PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard));
+            PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard, 128, timeMs));
             break;
         }
-        PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard));
+        PresentRecordFrame(window, panels, screens::BuildNewRecordFrame(assets, view.keyboard, 128, timeMs));
     }
     std::copy(clear, clear + 3, window.Renderer().clearColor);
     std::printf("new record: %s \"%s\" (f%d)\n", ok ? "OK" : "window closed", view.keyboard.name.c_str(), window.Field());
@@ -1247,7 +1248,16 @@ int RunCareerEvent(const DiscImage& disc, const GtfsVolume& vol, const CareerOpt
     const int32_t entry = CheckEntry(data, menu, infos, save.state, co.eventName, message);
     std::printf("entry check (0x8001973C): %d %s (message 0x%08X)\n", entry, EntryText(entry), message);
     if (entry != 1 && !co.force) return 1;
-    RunEventHeadless(disc, vol, data, menu, save.state, co.eventName, co.seed, raceOptions, seconds);
+    int32_t testNumber = 0;
+    if (co.eventName.starts_with("L") && LicenceTestOfName(co.eventName, testNumber)) {
+        MenuRaceContext ctx;
+        ctx.race = raceOptions;
+        ctx.headlessSeconds = seconds;
+        ctx.seed = co.seed;
+        RunMenuRace(disc, vol, save, co.eventName, 0, ctx);
+    } else {
+        RunEventHeadless(disc, vol, data, menu, save.state, co.eventName, co.seed, raceOptions, seconds);
+    }
     }
     std::printf("career before: %s\ncareer after:  %s\n", DescribeCareer(before).c_str(), DescribeCareer(save.state).c_str());
     if (!co.saveOut.empty()) {
@@ -1292,7 +1302,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
     // ---- licence tests (names starting with 'L'; the menus checked the entry with 0x80019B88)
     if (!name.empty() && name[0] == 'L') {
         const LicenseData lic = LicenseData::Load(vol);
-        AdvanceDay(s); // 0x80013628: licence tests count as races for the day counter (retries / other tests of the overlay do not)
+        bool firstTest = true;
         // The race overlay's licence menu can switch to another test of the licence (its selector, row 0): the race of that
         // test is built like the first (0x8004E320 -> 0x8004C7A0 = ovl4 0x80010078's code) and started at once.
         std::string testName = name;
@@ -1313,7 +1323,12 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         PrizeBlock licencePrizes{};
         {
             const LicenseTest first = lic.Test(testName.substr(0, 3) + "00");
-            const RaceEvent row = ParseRaceEvent(first.bytes, lic.Names(), first.row);
+            RaceEvent row = ParseRaceEvent(first.bytes, lic.Names(), first.row);
+            // A-Spec replaces the Super prize in the career database but retains the old licence row.
+            if (row.prizeCars[0] && !FindCatalogueRow(data.tables, row.prizeCars[0])) {
+                const int32_t index = data.race.FindEvent(first.name);
+                if (index >= 0) row.prizeCars = data.race.EventAt(size_t(index)).prizeCars;
+            }
             auto prizeSheet = std::make_unique<TuneSheet>();
             std::vector<uint8_t> prizeScratch(0x400, 0);
             PreparePrizes(licencePrizes, row, ctx.seed, data, *prizeSheet, BuildScratch{prizeScratch.data()});
@@ -1325,6 +1340,10 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
         options.license = &test;
         LoadRaceTrack(disc, vol, test.course, options, rd);
         BuildLicenseCar(vol, lic, test, rd);
+        if (firstTest) {
+            AdvanceDay(s);
+            firstTest = false;
+        }
         RaceOptions ro = ctx.race;
         ro.laps = 255; // the licence dump's lap count (0x801D586B)
         ro.license = &test;
@@ -1348,7 +1367,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
             const bool licenceWon = !heldBefore && LicenceHeld(s, licence); // W+0
             bool carWon = false;                                             // W+0x2C
             if (licenceWon) lines.push_back(std::string("Licence ") + kLicenceNames[licence] + " obtained!");
-            if (!goldBefore && LicenceAllGold(s, licence)) {
+            if (!goldBefore && LicenceAllGold(s, licence) && licencePrizes.prizeCarCount > 0) {
                 // 0x8004E104 -> 0x8004DF04: prize block car 0 (0x801D55CC) into the garage (0x8005E7F0; full garage: no car).
                 const int32_t added = AddPreparedCar(s.garage, licencePrizes.prizeCars[0]);
                 carWon = added != 0;
@@ -1427,7 +1446,7 @@ bool RunMenuRace(const DiscImage& disc, const GtfsVolume& vol, career::CareerSav
                     const int32_t rank = LicenceRecordRank(best, lap);
                     if (rank >= 0 && ctx.panels) {
                         std::string entered = EnteredName(s);
-                        if (RunNewRecordScreen(*ctx.window, *ctx.panels, entered)) {
+                        if (RunNewRecordScreen(*ctx.window, *ctx.panels, entered, r.licenseTime)) {
                             SetEnteredName(s, entered);
                             StoreLicenceRecord(best, lap, entered);
                             lines.push_back("New record  " + std::to_string(rank + 1) + ".  " + entered);

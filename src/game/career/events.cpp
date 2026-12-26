@@ -308,16 +308,18 @@ void PreparePrizes(PrizeBlock& p, const RaceEvent& event, uint32_t vsyncCounter,
     for (size_t k = 0; k < 4; k++) {
         const uint32_t id = event.prizeCars[k];
         if (id == 0) break;
+        const auto catalogue = CatalogueCarConfig(d.tables, id);
+        if (!catalogue) continue;
         const CarInfoRecord& info = CarInfoOf(d.cars, id);
         const uint32_t r = NextRandom(seed);
         const char paint = char(info.paintIds.at(r % uint32_t(info.PaintCount())));
-        CarConfig config = *CatalogueCarConfig(d.tables, id);
+        CarConfig config = *catalogue;
         const int32_t value = CataloguePrice(d.tables, id);
         const bool flag15 = AnalysePurchase(sheet, id, config, d);
         const bool flag14 = GearboxFlag(d.tables, id);
         std::array<uint8_t, 7> fitted{};
         const bool haveParts = FittedParts(d, id, fitted);
-        BuildGarageCar(p.prizeCars[k], id, id, uint32_t(int32_t(int8_t(paint))), config, value, flag15, flag14, haveParts ? fitted.data() : nullptr, d.tables, scratch);
+        BuildGarageCar(p.prizeCars[size_t(p.prizeCarCount)], id, id, uint32_t(int32_t(int8_t(paint))), config, value, flag15, flag14, haveParts ? fitted.data() : nullptr, d.tables, scratch);
         p.prizeCarCount = int8_t(p.prizeCarCount + 1);
     }
 }

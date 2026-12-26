@@ -505,7 +505,9 @@ public:
             // A Draw Distance may reach a distant-copy scenery list; if such a broad proxy surrounds the camera and the
             // PS1 did not author it for this view, keep the authored visibility: its wall otherwise covers the course.
             const bool authored = inst.list >= 32 || ((authoredMask >> (inst.list & 31)) & 1u);
-            if (!authored && distanceSquared < radius * radius) continue;
+            // At full range and maximum detail the near LOD is fixed. A change of camera
+            // sector must not remove it just because the eye is inside its bounding sphere.
+            if (!authored && distanceSquared < radius * radius && !(view.extendedDistance < 0 && view.maxDetail)) continue;
             // Level of detail as the original picks it (0x8001F7F8 -> 0x8007AE38 / 0x8007AEF4, track.h): the camera-space
             // translation squared in quarter metres, scaled by k(h, lodDivisor), against the list's thresholds; beyond the
             // last threshold the instance is not drawn. gt2play --prims checks this rule against the original's own calls.

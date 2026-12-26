@@ -86,6 +86,14 @@ inline size_t AlignAsphalt(const gt2::Track& track,std::vector<std::vector<gt2::
         std::vector<std::pair<size_t,int>> neighbours;
         int flip=-1;
     };
+    // Encode a tile orientation as an optional U/V exchange followed by two reflections.
+    auto orient=[](int corner,int transform) {
+        if(transform&4)corner=((corner&1)<<1)|(corner>>1);
+        return corner^(transform&3);
+    };
+    auto compose=[&](int first,int second) {
+        return orient(first&3,second)|((first^second)&4);
+    };
     struct Side { size_t tile;int a,b; };
     std::map<Edge,Side> sides;
     std::vector<Tile> tiles;
@@ -120,11 +128,17 @@ inline size_t AlignAsphalt(const gt2::Track& track,std::vector<std::vector<gt2::
                 auto& t=tiles[other.tile];
                 if(t.uv->tpage!=uv.tpage || t.uv->clut!=uv.clut ||
                    t.u0!=*ul || t.u1!=*uh || t.v0!=*vl || t.v1!=*vh)continue;
-                auto delta=[&](int x,int y){return (uv.u[x]!=t.uv->u[y])+2*(uv.v[x]!=t.uv->v[y]);};
-                int flip=delta(a,other.a);
-                if(flip!=delta(b,other.b))continue;
-                t.neighbours.emplace_back(id,flip);
-                tiles[id].neighbours.emplace_back(other.tile,flip);
+                auto corner=[&](const gt2::TrackUvSet& set,int k) {
+                    return (set.u[k]==*uh)+2*(set.v[k]==*vh);
+                };
+                const int x=corner(uv,a), y=corner(uv,b);
+                const int u=corner(*t.uv,other.a), v=corner(*t.uv,other.b);
+                const int swap=(x^y)==(u^v)?0:4;
+                if(swap && *uh-*ul!=*vh-*vl)continue;
+                const int forward=swap|(orient(x,swap)^u);
+                if(orient(y,forward)!=v)continue;
+                t.neighbours.emplace_back(id,forward);
+                tiles[id].neighbours.emplace_back(other.tile,swap|(orient(u,swap)^x));
             }
         }
     }
@@ -137,8 +151,13 @@ inline size_t AlignAsphalt(const gt2::Track& track,std::vector<std::vector<gt2::
         for(size_t j=0;j<queue.size();++j) {
             auto& t=tiles[queue[j]];
             for(auto [k,mask]:t.neighbours)if(tiles[k].flip<0) {
-                tiles[k].flip=t.flip^mask;
+                tiles[k].flip=compose(mask,t.flip);
                 queue.push_back(k);
+            }
+            if(t.flip&4)for(size_t k=0;k<4;++k) {
+                const int u=t.uv->u[k]-t.u0;
+                t.uv->u[k]=uint8_t(t.u0+t.uv->v[k]-t.v0);
+                t.uv->v[k]=uint8_t(t.v0+u);
             }
             if(t.flip&1)for(auto& u:t.uv->u)u=uint8_t(t.u0+t.u1-u);
             if(t.flip&2)for(auto& v:t.uv->v)v=uint8_t(t.v0+t.v1-v);

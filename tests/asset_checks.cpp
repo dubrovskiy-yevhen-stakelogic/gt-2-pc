@@ -362,6 +362,11 @@ void Fixtures() {
         Require(gt2view::AlignAsphalt(road,uv)==1 && uv[0][1].u[0]==31 && uv[0][1].u[3]==31 &&
                 uv[0][1].v==atlas.v,"shared asphalt edge samples match");
         uv[0][1]=atlas;
+        std::swap(uv[0][1].u,uv[0][1].v);
+        Require(gt2view::AlignAsphalt(road,uv)==1 && uv[0][1].u[0]==31 && uv[0][1].u[3]==31 &&
+                uv[0][1].v==atlas.v,"rotated square asphalt tiles share both edge endpoints");
+        Require(gt2view::AlignAsphalt(road,uv)==0,"aligned asphalt is stable");
+        uv[0][1]=atlas;
         uv[0][1].clut=1;
         Require(gt2view::AlignAsphalt(road,uv)==0,"unrelated palettes stay separate");
         uv[0][1]=atlas;

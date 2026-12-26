@@ -79,11 +79,11 @@ void Panels::Overlay(const std::vector<gt2::raceui::Gp0Prim>& prims) {
 
 void Panels::SetSound(bool on) {
     soundOn_ = on;
-    if (!on) sfx_.reset();
+    if (!on) CloseSound();
 }
 
-void Panels::Sound(int id) {
-    if (!soundOn_ || soundFailed_ || id < 0) return;
+void Panels::EnsureAudio() {
+    if (!soundOn_ || soundFailed_) return;
     if (!sfx_) {
         try {
             sfx_ = std::make_unique<gt2::audio::MenuAudio>();
@@ -103,14 +103,30 @@ void Panels::Sound(int id) {
             return;
         }
     }
-    sfx_->Sound(id);
+}
+
+void Panels::Sound(int id) {
+    if (id < 0) return;
+    EnsureAudio();
+    if (sfx_) sfx_->Sound(id);
+}
+
+void Panels::LicenceMusic(bool play, uint8_t volume) {
+    if (play == licencePlaying_ || licenceTrack_ < 0) return;
+    if (play) EnsureAudio();
+    if (!sfx_) return;
+    if (play) {
+        sfx_->SetMusicVolume(volume);
+        sfx_->RequestMusic(licenceTrack_);
+    } else sfx_->StopMusic();
+    licencePlaying_ = play;
 }
 
 void Panels::SoundFrame() {
     if (sfx_) sfx_->Frame();
 }
 
-void Panels::CloseSound() { sfx_.reset(); }
+void Panels::CloseSound() { licencePlaying_ = false; sfx_.reset(); }
 
 void Panels::Upload() {
     view_.UploadVram(vram_);

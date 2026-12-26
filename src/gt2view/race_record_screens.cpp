@@ -401,10 +401,15 @@ bool NewRecordView::Update(const MenuListPad* pad) { // ovl0 0x8004E658
     return true;
 }
 
-std::vector<MenuPrim> BuildNewRecordFrame(const RaceMenuAssets& a, const NameEntry& keyboard, int headerAlpha) {
+std::vector<MenuPrim> BuildNewRecordFrame(const RaceMenuAssets& a, const NameEntry& keyboard, int headerAlpha, uint32_t timeMs) {
     std::vector<MenuPrim> prims = shell::TitleFrameStart();
     MenuOt ot;
     AddRaceViewHeader(ot, a, a.Text(a.ovl0.Get<uint32_t>(NewRecordView::kView + 0x10)), a.ovl0.Get<uint32_t>(NewRecordView::kView + 0x0C), headerAlpha);
+    if (timeMs) {
+        std::vector<HudFontSprite> glyphs;
+        a.FontAt(kSmallFont).TimeRight(FormatRaceTime(timeMs), 284, 90, 6, 5, 0, 0, glyphs);
+        AddSprites(ot[0], glyphs, 0x02808080u, 1);
+    }
     keyboard.Draw(ot[0]); // 0x8004E7D8
     ot.Emit(prims, 0x200);
     return prims;

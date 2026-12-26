@@ -671,6 +671,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
     Phase phase = flow ? Phase::kPreRace : Phase::kRacing;
     int menuSelected = 0; // the pre-race menu's selection (startItem below)
     bool racedOnce = false;
+    bool exitAfterFinish = false;
     gt2::raceui::PauseMenu pauseMenu; // 0x800A94C0 / 0x800A94C1
     std::vector<std::string> resultLines;
     // The race overlay's menus (RaceFlow: licenceMenu / eventMenu with the panels): every row of the original's list.
@@ -1280,6 +1281,12 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     } else { // the replay of the race just driven: on as after its end (state 13)
                         leave = endReplay();
                     }
+                } else if (flow && !testRun && !flow->mapDemo && !flow->pauseExitEnds &&
+                           race.CarAt(localCar).body.finishFlag != 0) {
+                    // Exit during the finish animation skips the replay but keeps the normal result callback.
+                    exitAfterFinish = true;
+                    phase = Phase::kRacing;
+                    lastTime = Clock::now();
                 } else if (flow && flow->pauseExitEnds) { // game mode 6: the race ends here (0x800153B8), the post-race views follow
                     race.EndGhostRace();
                     const sim::RaceShellState& s = race.Shell().State();
@@ -1744,7 +1751,9 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
             }
             // The flow: the shell ended the race task (0x8002A700 after the finish and the results wait).
             if (!replaying && replayDriver.mode == ReplayDriver::Mode::kRecord && replayDriver.stream.Ended()) writeReplay(); // recorded to its end (300 / 60 fields after the finish)
-            if (flow && !replaying && race.RaceTaskOver() && race.CarAt(localCar).body.finishFlag != 0) {
+            if (flow && !replaying && (race.RaceTaskOver() || exitAfterFinish) && race.CarAt(localCar).body.finishFlag != 0) {
+                const bool skipFinishReplay = exitAfterFinish;
+                exitAfterFinish = false;
                 const sim::RaceShellState& s = race.Shell().State();
                 result.finished = true;
                 result.steps = steps;
@@ -1775,7 +1784,7 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
                     else result.recordedStream = lastStream;
                     result.playerDirt = uint16_t(int32_t(race.CarAt(localCar).body.dirtiness << 12) / 600000); // 0x800131AC -> 0x801DE8B8
                     if (flow->raceEnded) flow->raceEnded(result);                                        // 0x80017964
-                    const bool skipReplay = gt2::pc::skipRaceReplays || lastStream.empty(); // ours: the menu / post-race views without the replay
+                    const bool skipReplay = skipFinishReplay || gt2::pc::skipRaceReplays || lastStream.empty(); // ours: the menu / post-race views without the replay
                     if (flow->licenceMenu || flow->machineTest) { // the machine test: 0x80017200 after the replay (M + 0x5D1)
                         if (skipReplay) {
                             // 0x8001736C -> 0x8004E104 applied at once: the record / NEW RECORD, then the menu (as state 13 -> 6)
@@ -2476,6 +2485,8 @@ RaceViewResult RunRaceView(GameWindow& window, Panels* panels, const DiscImage& 
 
         // ---- the flow's panels over the scene (a replay without a flow: its pause menu)
         if (panels && (flow || phase == Phase::kPaused)) {
+            if (flow && flow->licenceMenu && config.sound && config.music)
+                panels->LicenceMusic(phase == Phase::kPreRace, pc && pc->haveCareerOptions ? pc->options.musicVolume : uint8_t(0xF0));
             if (fieldFrame) panels->SoundFrame();
             panels->Clear();
             if (phase == Phase::kPreRace && (flow->licenceMenu || flow->eventMenu || flow->machineTest)) {

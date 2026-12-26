@@ -171,7 +171,9 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
             menuAudio->Sound(id);
         }
     };
+    int pageTrack = -1;
     actions.onMusic = [&](int track) {
+        if (track >= 0) pageTrack = track;
         std::printf("menu: music track %d\n", track);
         if (menuAudio) {
             // 0x800228D4 reads the options' music volume (0x801C9993, career + 0xB3) at every track start.
@@ -286,6 +288,7 @@ int RunMenuSession(GameWindow& window, const DiscImage& disc, const GtfsVolume& 
             if (race) {
                 if (!panels) panels = std::make_unique<gt2game::Panels>(renderer, disc, vol);
                 try {
+                    panels->SetLicenceTrack(pageTrack);
                     ran = race(save, name, pendingPath, &window, panels.get());
                 } catch (const std::exception& e) {
                     std::printf("menu: race %s failed: %s\n", name.c_str(), e.what());

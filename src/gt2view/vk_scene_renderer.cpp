@@ -2046,7 +2046,13 @@ void VkSceneRenderer::Draw(const std::vector<DrawItem>& items, const std::string
     PrepareCourseBatchIndices(items);
     const bool hasMenuCar = std::any_of(items.begin(), items.end(),
         [](const DrawItem& item) { return item.space == kSpaceMenuCar && item.vertexCount != 0; });
-    if (hasMenuCar && ClampSamples(options_.msaa) != VK_SAMPLE_COUNT_1_BIT) {
+    // Keep the car pass separate from the textured menu on Metal, even at 1x.
+#ifdef __APPLE__
+    const bool separateMenuCar = true;
+#else
+    const bool separateMenuCar = ClampSamples(options_.msaa) != VK_SAMPLE_COUNT_1_BIT || std::getenv("GT2_MENU_CAR_TARGET") != nullptr;
+#endif
+    if (hasMenuCar && separateMenuCar) {
         EnsureMenuCarTarget(extent_);
         menuCarActive_ = menuCarColor_.image != VK_NULL_HANDLE;
         if (menuCarActive_) BindRearView(menuCarColor_.view, true);
@@ -2985,7 +2991,7 @@ void VkSceneRenderer::UploadCompositeBlack() {
 
 void VkSceneRenderer::EnsureMenuCarTarget(VkExtent2D extent) {
     const VkSampleCountFlagBits samples = ClampSamples(options_.msaa);
-    if (samples == VK_SAMPLE_COUNT_1_BIT || extent.width == 0 || extent.height == 0 || colorFormat_ == VK_FORMAT_UNDEFINED) return;
+    if (extent.width == 0 || extent.height == 0 || colorFormat_ == VK_FORMAT_UNDEFINED) return;
     if (menuCarColor_.image && menuCarExtent_.width == extent.width && menuCarExtent_.height == extent.height && menuCarSamples_ == samples) return;
     vkDeviceWaitIdle(device_);
     DestroyImage(menuCarColor_);
@@ -2996,7 +3002,7 @@ void VkSceneRenderer::EnsureMenuCarTarget(VkExtent2D extent) {
     menuCarSamples_ = samples;
     menuCarColor_ = CreateImage(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                 VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    menuCarMsaa_ = CreateImage(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
+    if (samples != VK_SAMPLE_COUNT_1_BIT) menuCarMsaa_ = CreateImage(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_COLOR_BIT);
     menuCarDepth_ = CreateImage(extent, kDepthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, samples, VK_IMAGE_ASPECT_DEPTH_BIT);
     CreatePipelineSet(samples, menuCarPipelines_);
     menuCarInitialized_ = false;
@@ -3006,7 +3012,8 @@ void VkSceneRenderer::EnsureMenuCarTarget(VkExtent2D extent) {
 // The menu/showroom car is 3D but sits in the middle of a 2D frame. Render only its items into a
 // multisampled target, resolve, and let the 2D list composite it at the same position.
 void VkSceneRenderer::RecordMenuCarPass(const std::vector<DrawItem>& items) {
-    if (!menuCarColor_.image || !menuCarMsaa_.image) return;
+    const bool resolve = menuCarSamples_ != VK_SAMPLE_COUNT_1_BIT;
+    if (!menuCarColor_.image || (resolve && !menuCarMsaa_.image)) return;
     Transition(cmd_, menuCarColor_.image, VK_IMAGE_ASPECT_COLOR_BIT,
         menuCarInitialized_ ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -3014,20 +3021,20 @@ void VkSceneRenderer::RecordMenuCarPass(const std::vector<DrawItem>& items) {
         VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
         menuCarInitialized_ ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    Transition(cmd_, menuCarMsaa_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+    if (resolve) Transition(cmd_, menuCarMsaa_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
     Transition(cmd_, menuCarDepth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
         VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT);
     RenderTarget target;
-    target.colorView = menuCarMsaa_.view;
+    target.colorView = resolve ? menuCarMsaa_.view : menuCarColor_.view;
     target.colorFormat = colorFormat_;
     target.depthView = menuCarDepth_.view;
     target.depthFormat = kDepthFormat;
     target.extent = menuCarExtent_;
     target.samples = menuCarSamples_;
-    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, menuCarColor_.view, true, true});
+    BeginTargetRendering(target, {VK_ATTACHMENT_LOAD_OP_CLEAR, resolve ? menuCarColor_.view : VK_NULL_HANDLE, resolve, true});
     recordMenuCar_ = true;
     RecordItems(items, 0, items.size(), menuCarExtent_, menuCarPipelines_, items.size());
     // The GS destination alpha is a reflection weight. Resolve opaque model

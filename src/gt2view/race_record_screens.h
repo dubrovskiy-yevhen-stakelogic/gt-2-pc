@@ -131,7 +131,7 @@ public:
 };
 
 // 0x800479AC with the view 0x8005B494: the header (0x80047024) and 0x8004E7D8 (the keyboard into ot[0]).
-std::vector<MenuPrim> BuildNewRecordFrame(const RaceMenuAssets& assets, const NameEntry& keyboard, int headerAlpha = 128);
+std::vector<MenuPrim> BuildNewRecordFrame(const RaceMenuAssets& assets, const NameEntry& keyboard, int headerAlpha = 128, uint32_t timeMs = 0);
 
 // ---------------------------------------------------------------- RECORD (view 0x8005B4DC)
 

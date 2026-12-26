@@ -83,6 +83,8 @@ public:
     // when enabled (SetSound) and plays next to the race's own; CloseSound() before the GT-mode menus open theirs.
     void SetSound(bool on);
     void Sound(int id);
+    void SetLicenceTrack(int track) { licenceTrack_ = track; }
+    void LicenceMusic(bool play, uint8_t volume);
     void Sounds(const std::vector<int>& ids) {
         for (int id : ids) Sound(id);
     }
@@ -90,6 +92,9 @@ public:
     void CloseSound();
 
 private:
+    void EnsureAudio();
+    int licenceTrack_ = -1;
+    bool licencePlaying_ = false;
     gt2view::PanelView view_;
     bool arcade_ = false; // the US Arcade disc: race overlay screens only, no GT-mode menu font (panel.cpp)
     gt2::MenuFonts fonts_;
